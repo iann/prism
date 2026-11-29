@@ -319,6 +319,31 @@
   line-gap-override: 0%;
   size-adjust: 134.59%;
 }
+/*
+ * The platform emoji face, range-limited to emoji codepoints.
+ *
+ * Emoji in event titles and the like are drawn with a colour font, and on
+ * Linux that has to be named explicitly: a generic family can claim a symbol
+ * first and paint it monochrome. But the platform emoji fonts also carry
+ * glyphs for ASCII — Noto Color Emoji has '0'–'9', '#' and '*' for keycaps —
+ * so naming them in a text stack means that whenever a real text face fails
+ * to load, the clock's figures and the temperature are drawn by the bitmap
+ * emoji face: grey, soft, wide and quite unlike the type around them.
+ *
+ * unicode-range closes that hole. This face is only ever selected for emoji,
+ * so digits, letters and punctuation keep their text face (or the system's
+ * own text fallback) however the webfonts behave. Add ranges here, never a
+ * whole block that includes ASCII.
+ */
+@font-face {
+  font-family: 'Prism Emoji';
+  src:
+    local('Apple Color Emoji'), local('Segoe UI Emoji'), local('Noto Color Emoji'),
+    local('Noto Emoji');
+  unicode-range:
+    u+200d, u+203c, u+2049, u+20e3, u+2300-23ff, u+2600-27bf, u+2b00-2bff, u+fe0f,
+    u+1f000-1faff;
+}
 :root {
   --font-dm-sans: 'DM Sans', 'DM Sans Fallback';
   --font-inter: 'Inter', 'Inter Fallback';
