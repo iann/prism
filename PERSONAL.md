@@ -1269,6 +1269,17 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 5a60d002
 
+150. **Keep digits out of the emoji font**
+
+    The platform emoji fonts name ASCII glyphs for keycaps, so once they sat
+    in the text stacks a failed webfont load handed the clock's figures and
+    the temperature to Noto Color Emoji's bitmap digits: grey, soft and spaced
+    wide. Replaces the raw emoji families with one `Prism Emoji` face limited
+    by `unicode-range` to emoji codepoints, so emoji still render in colour
+    while digits, letters and punctuation always keep a text face.
+
+    Commit: 16a722ab
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
