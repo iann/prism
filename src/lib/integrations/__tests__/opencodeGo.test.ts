@@ -115,7 +115,7 @@ describe('generateOutlookProse', () => {
     expect(body.messages[1]?.content).toContain('Every label must appear.');
   });
 
-  it('defaults to hy4-flash-free when no primary model is configured', async () => {
+  it('defaults to hy4-flash when no primary model is configured', async () => {
     delete process.env.OPENCODE_GO_MODEL;
     const fetchSpy = jest
       .spyOn(global, 'fetch' as never)
@@ -126,7 +126,7 @@ describe('generateOutlookProse', () => {
 
     const call = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(call[1].body)) as { model: string };
-    expect(body.model).toBe('hy4-flash-free');
+    expect(body.model).toBe('hy4-flash');
   });
 
   it('retries once when the first answer is too long', async () => {
