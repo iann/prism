@@ -12,6 +12,7 @@ import { useAuth, useFamily } from '@/components/providers';
 import { GRID_COLS } from '@/lib/constants/grid';
 import { useScreenSafeZones } from '@/lib/hooks/useScreenSafeZones';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { useIsFullDesktop } from '@/lib/hooks/useIsFullDesktop';
 import { useAutoHideUI } from '@/lib/hooks/useAutoHideUI';
 import { useTaskLists } from '@/lib/hooks/useTaskLists';
 import { useRecipes } from '@/lib/hooks/useRecipes';
@@ -34,6 +35,8 @@ const ChoreModal = lazy(() => import('@/app/chores/ChoreModal').then(m => ({ def
 const TaskModal = lazy(() => import('@/app/tasks/TaskModal').then(m => ({ default: m.TaskModal })));
 const MealModal = lazy(() => import('@/app/meals/MealsView').then(m => ({ default: m.MealModal })));
 import { WIDGET_REGISTRY } from '@/components/widgets/widgetRegistry';
+import { WeatherRadarWidget } from '@/components/widgets/WeatherRadarWidget';
+import { FloatingCardStack } from './FloatingCardStack';
 import { renderScreensaverPreview } from '@/components/screensaver/ScreensaverWidgetPreview';
 import { SCREENSAVER_WIDGET_CLASS, screensaverOutlineClass } from '@/components/screensaver/Screensaver';
 import type { WidgetConfig } from '@/lib/hooks/useLayouts';
@@ -121,7 +124,16 @@ export function Dashboard({
     return undefined; // No cache → enable all hooks immediately
   });
 
-  const data = useDashboardData(initialVisibleWidgets);
+  // The conditional radar is not a saved layout widget, but it still needs the
+  // shared weather stream when a user has removed the normal Weather tile.
+  const dashboardDataWidgets = useMemo(() => {
+    if (!initialVisibleWidgets) return undefined;
+    const next = new Set(initialVisibleWidgets);
+    next.add('weather');
+    return next;
+  }, [initialVisibleWidgets]);
+
+  const data = useDashboardData(dashboardDataWidgets);
 
   const [showAddMessage, setShowAddMessage] = useState(false);
   const [showAddTask, setShowAddTask] = useState(false);
@@ -219,6 +231,7 @@ export function Dashboard({
   }, [slug, data.layouts.loading, data.layouts.allLayouts.length, layout.activeLayout, router]);
 
   const isMobile = useIsMobile();
+  const isFullDesktop = useIsFullDesktop();
   // The wall's dock replaces the rail and top bar (#922, #924).
   const wallDock = !isMobile && !layout.isEditing;
   const { uiHidden, wallDockTucked } = useAutoHideUI();
@@ -227,6 +240,14 @@ export function Dashboard({
   // stays on screen and the dashboard keeps its room (#1232).
   const dockRoom = usePageDockRoomPx();
   const bottomOffset = wallDock && !wallDockTucked ? dockRoom : 0;
+
+  // The conditional radar is not a saved layout widget, but it still needs the
+  // shared weather stream when a user has removed the normal Weather tile.
+  const weatherRadar = isFullDesktop && !layout.isEditing ? (
+    <FloatingCardStack bottomOffset={bottomOffset}>
+      <WeatherRadarWidget data={data.weather.data} />
+    </FloatingCardStack>
+  ) : null;
 
   // Grid control state shared between LayoutEditor toolbar and LayoutGridEditor
   const { allSizeNames } = useScreenSafeZones();
@@ -810,6 +831,7 @@ export function Dashboard({
             </Suspense>
           )}
         </DashboardLayout>
+        {weatherRadar}
         <ConfirmDialog {...confirmDialogProps} />
       </AppShell>
     </div>
