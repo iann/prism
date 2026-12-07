@@ -15,7 +15,10 @@ export function buildWindyEmbedUrl(lat: number, lon: number): string {
     ['overlay', 'radar'],
     ['product', 'radar'],
     ['level', 'surface'],
-    ['play', '1'],
+    // Paused. The kitchen kiosk has no stable hardware GPU path, so Windy's
+    // WebGL runs through SwiftShader; autoplay pins the CPU and throttles the
+    // Pi. A still radar frame shows the same precipitation without the loop.
+    ['play', '0'],
     ['menu', ''],
     ['calendar', ''],
     ['lat', coordinate(lat)],
