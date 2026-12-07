@@ -8,7 +8,7 @@ Meals, chores and to-dos show up next to the events. Google calendars sync both 
 
 ## Set it up
 
-Calendar settings live in **Manage calendars**, on the Calendar page itself: open the **View** menu (the gear beside the view dropdown) and tap **Manage calendars** at its foot. Each mention of Manage calendars below means this window.
+Calendar settings live in **Manage calendars**, on the Calendar page itself: open the **View** menu (the gear beside the view dropdown) and tap **Manage calendars** at its foot. On a phone, which has no View menu, it is in the header menu: *Calendar > header menu > **Manage calendars***. Each mention of Manage calendars below means this window.
 
 ### Setting up calendar sources
 
@@ -157,7 +157,7 @@ Multi-day events, such as trips and holidays, draw as one continuous bar across 
 
 Events that have ended are dimmed in every view, the agenda included. To clear them out of the agenda and list views instead, turn on **Hide ended events in the agenda and list** under **Past Events** in **Manage calendars**. A short agenda then shows only what is still to come. The day, week and month grids keep ended events dimmed, so a past day never looks empty. The setting is the household's, and changing it needs a parent.
 
-On a dashboard, a calendar widget showing the agenda opens at the next event: the one happening now, or the next to start (on a later day when today's are all over). Events that are over stay above it, dimmed, and scrolling up shows them. All-day events never count as the next event. When an event ends, the list moves to the new next event by itself. After you scroll it, it stays put while you use it and goes back about 30 seconds after you stop. A widget that fits the whole list does not scroll. The agenda on the Calendar page still starts at the top.
+On a dashboard, a calendar widget showing the agenda opens at the next event: the one happening now, or the next to start (on a later day when today's are all over). Events that are over stay above it, dimmed, and scrolling up shows them. All-day events never count as the next event, but a day that still has an all-day event is never skipped: when that is all it has left, the list opens at that day. When an event ends, the list moves to the new next event by itself. After you scroll it, it stays put while you use it and goes back about 30 seconds after you stop. A widget that fits the whole list does not scroll. The agenda on the Calendar page still starts at the top.
 
 ### Display modes: inline vs cards
 
@@ -179,7 +179,7 @@ In **cards mode** you can drag any of these from one day to another:
 - Chores
 - Tasks
 
-Dragging works in Day, List, Schedule, 2W, Month, 3 Months and Agenda, and on the dashboard CalendarWidget as well. A drag starts after the pointer moves 5px, so a single tap still opens the card for editing.
+Dragging works in Day, List, Schedule, 2W, Month, 3 Months and Agenda, and on the dashboard CalendarWidget as well. With a mouse, a drag starts after the pointer moves 5px, so a single click still opens the card for editing. On a touch screen, press and hold a card for half a second, then drag. A swipe that starts on a card scrolls the calendar instead.
 
 If the API refuses the move (moving one occurrence of a recurring event can be restricted, for example), the error appears as a `moveError` chip on the cell you dragged from, so a failed move is always visible.
 
@@ -208,8 +208,9 @@ Tasks, chores and meals on the calendar widget open their own edit windows, the 
 The gear next to the view dropdown opens View Options. Which toggles you see depends on the view:
 
 - **Hide weekends**: multi-week views only, since those are the only views where hiding weekends makes sense.
+- **Grid lines**: on unless you turn it off. Draws the lines between days and hours in every view, and in Agenda the line beside each day's events and a line between days. Off draws none.
 - **Merge calendars**: puts all events in one column in Day and List views instead of one column per person.
-- **Show notes column**: Day and Schedule views only. Shows the calendar notes panel beside the events.
+- **Notes column**: Day and List views only. Shows the calendar notes panel beside the events.
 - **Overlay toggles**: show or hide events, meals, chores and tasks separately. A badge on the View Options button tells you when any of these is changed from its default.
 - **Display mode**: Inline or Cards. You can set it here too, on top of the per-view default.
 - **Reset to defaults**: puts every option back.
@@ -219,7 +220,7 @@ These settings are saved in the browser's localStorage, separately for the subpa
 
 ### Calendar Notes
 
-Click the **sticky note icon** in the calendar header to open a notes panel beside the Day or List view. Each note belongs to one calendar date. The whole family shares the same notes, and there are no per-person notes. A note saves itself after 2 seconds without typing and when you click away, and it supports light Markdown through keyboard shortcuts.
+To open a notes panel beside the Day or List view, go to **View > Notes column** in the calendar header. Each note belongs to one calendar date. The whole family shares the same notes, and there are no per-person notes. A note saves itself after 2 seconds without typing and when you click away, and it supports light Markdown through keyboard shortcuts.
 
 While you are typing in a note:
 
@@ -229,7 +230,7 @@ While you are typing in a note:
 - **Ctrl+Shift+S** Strikethrough
 - **Ctrl+Shift+L** Bullet list (typing `- ` at the start of a line does the same)
 
-When nobody is logged in, notes are read-only, so the screensaver and babysitter view can show them without letting anyone edit them.
+When nobody is logged in, notes are read-only, so a screen that is idle and the babysitter view can show them without letting anyone edit them.
 
 ### Hiding an event
 
@@ -259,6 +260,7 @@ Subscription and read-only calendars are left out of the picker automatically.
 
 - On a phone the calendar shows only the **Agenda view**: a list of upcoming events that you can swipe to dismiss.
 - The view switcher is hidden.
+- **Manage calendars** is in the header menu.
 - The header just says "Upcoming Events."
 - Swipe left or right to move between periods.
 
@@ -282,7 +284,7 @@ A connection can expire or be revoked. A password change can do it, so can withd
 
 Prism tells you when this happens. A **Sync paused** badge appears on the Calendar page next to **Review N**, and a matching line appears on the Calendar dashboard widget. Either one opens **Manage calendars**, where the **Reconnect** button restores the connection for every calendar on that account at once.
 
-The badge says as little as possible: how many calendars are affected, and which service if they are all on the same one. It never names a calendar or an account, because anyone walking past can read a wall display. It also stays off the screensaver.
+The badge says as little as possible: how many calendars are affected, and which service if they are all on the same one. It never names a calendar or an account, because anyone walking past can read a wall display. It also stays off the photo frame.
 
 Set `PRISM_DISABLE_CALENDAR_CRON=true` in your `.env` if you only want syncs you start yourself, for example on a low-power device where you don't want background work. You can always sync by hand with **Sync Now** in **Manage calendars**.
 

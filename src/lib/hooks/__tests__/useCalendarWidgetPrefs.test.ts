@@ -72,8 +72,8 @@ describe('useCalendarWidgetPrefs', () => {
       second.result.current.setOverlays({ events: true, meals: false, chores: true, tasks: false });
     });
 
-    expect(localStorage.getItem('prism-calendar-bordered:calendar')).toBe('true');
-    expect(localStorage.getItem('prism-calendar-bordered:calendar-2')).toBe('false');
+    expect(localStorage.getItem('prism-calendar-grid-lines:calendar')).toBe('true');
+    expect(localStorage.getItem('prism-calendar-grid-lines:calendar-2')).toBe('false');
     expect(localStorage.getItem('prism-calendar-notes-visible:calendar')).toBe('true');
     expect(localStorage.getItem('prism-calendar-notes-visible:calendar-2')).toBe('false');
     expect(localStorage.getItem('prism-calendar-display-mode:calendar')).toBe('cards');

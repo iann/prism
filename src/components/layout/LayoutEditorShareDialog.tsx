@@ -78,7 +78,7 @@ export function LayoutEditorShareDialog({
     type: 'prism-layout',
     version: EXPORT_VERSION,
     mode,
-    name: layoutName || (mode === 'screensaver' ? 'Screensaver' : 'Dashboard'),
+    name: layoutName || (mode === 'screensaver' ? 'Photo frame' : 'Dashboard'),
     description: '',
     author: '',
     tags: [],

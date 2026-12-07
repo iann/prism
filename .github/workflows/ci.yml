@@ -284,6 +284,12 @@ jobs:
       - name: Seed database
         run: npm run db:seed
 
+      # The browser tests run against a production build (`next start`), not
+      # a dev server that compiles each page on first request (see
+      # src/lib/testing/e2eServer.ts).
+      - name: Build
+        run: npm run build
+
       # The calendar job runs the dev server in Tokyo, the chromium-chicago
       # project's browser in Chicago, and the default project's browser in
       # UTC, so a date passed between them in the wrong form shows.
@@ -388,6 +394,12 @@ jobs:
 
       - name: Seed database
         run: npm run db:seed
+
+      # The browser tests run against a production build (`next start`), not
+      # a dev server that compiles each page on first request (see
+      # src/lib/testing/e2eServer.ts).
+      - name: Build
+        run: npm run build
 
       # Detect whether Linux baselines have been captured yet. Until they
       # are, the compare run would fail every push because Playwright reports

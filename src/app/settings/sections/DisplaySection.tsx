@@ -1,8 +1,8 @@
 'use client';
 
-import { PHOTO_DATE_SETTING, PHOTO_ON_THIS_DAY_SETTING, PHOTO_PLACE_SETTING } from '@/lib/photos/caption';
 import { useState, useEffect, useCallback } from 'react';
-import { Sun, Moon, Monitor, Share2, Store, ChevronDown } from 'lucide-react';
+import { Sun, Moon, Monitor, Share2, Store, ChevronDown, SunMoon } from 'lucide-react';
+import { DARK_AT_NIGHT } from '@/lib/themes/themeMode';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -100,7 +100,7 @@ export function DisplaySection() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-3" role="group" aria-label="Light or dark">
+          <div className="flex flex-wrap gap-3" role="group" aria-label="Light or dark">
             <Button
               variant={theme === 'light' ? 'default' : 'outline'}
               onClick={() => setTheme('light')}
@@ -116,6 +116,15 @@ export function DisplaySection() {
             >
               <Moon className="h-4 w-4 mr-2" />
               Dark
+            </Button>
+            {/* The screen's own night (#1415), which a laptop can know too. */}
+            <Button
+              variant={theme === DARK_AT_NIGHT ? 'default' : 'outline'}
+              onClick={() => setTheme(DARK_AT_NIGHT)}
+              className="flex-1"
+            >
+              <SunMoon className="h-4 w-4 mr-2" />
+              Light by day, dark at night
             </Button>
             {/* A named screen keeps Light or Dark (#1340): a laptop editing it
                 cannot know what the screen's own system prefers. */}
@@ -328,8 +337,8 @@ export function DisplaySection() {
 
       {/* One screen's own settings live in that screen's editor (#1159), opened from More (#1313). */}
       <p className="text-sm text-muted-foreground" data-screen-settings-moved>
-        One screen&apos;s own settings, like when it rests, the screensaver, orientation, performance
-        and the on-screen keyboard, are in that screen&apos;s editor: choose More &gt; Edit layout on
+        One screen&apos;s own settings, like when it goes idle, what it shows idle and at night,
+        orientation, performance and the on-screen keyboard, are in that screen&apos;s editor: choose More &gt; Edit layout on
         the screen, or choose it in{' '}
         <a href="/settings?section=displays" className="underline">Settings &gt; Screens</a> from a phone.
       </p>
@@ -508,10 +517,17 @@ function AuroraToggle() {
   );
 }
 
+/** What a new screen can start as: one a named screen keeps (#1340, #1415). */
+const START_MODES = [
+  ['light', 'Light', Sun], ['dark', 'Dark', Moon], [DARK_AT_NIGHT, 'Light by day, dark at night', SunMoon],
+] as const;
+type StartMode = (typeof START_MODES)[number][0];
+
 /**
  * The household's starting light or dark (#1340): a screen named with no
  * choice of its own copies it once, and a browser nobody named uses it until
- * it chooses. Light or Dark only, as a named screen keeps; a household that
+ * it chooses. Light, Dark or Light by day, dark at night (#1415), as a named
+ * screen keeps; a household that
  * never chose follows each device's system, as before.
  */
 export function NewScreensStartAs() {
@@ -526,7 +542,7 @@ export function NewScreensStartAs() {
     return () => { live = false; };
   }, []);
 
-  const save = useCallback(async (next: 'light' | 'dark') => {
+  const save = useCallback(async (next: StartMode) => {
     setMode(next);
     try {
       await fetch('/api/settings', {
@@ -542,17 +558,17 @@ export function NewScreensStartAs() {
   return (
     <div className="mt-6" data-new-screens-start-as>
       <h4 className="text-sm font-medium" id="new-screens-start-as">New screens start as</h4>
-      <div className="mt-2 flex gap-3" role="group" aria-labelledby="new-screens-start-as">
-        {(['light', 'dark'] as const).map((m) => (
+      <div className="mt-2 flex flex-wrap gap-3" role="group" aria-labelledby="new-screens-start-as">
+        {START_MODES.map(([m, label, Icon]) => (
           <Button key={m} variant={mode === m ? 'default' : 'outline'} aria-pressed={mode === m}
             onClick={() => void save(m)} className="flex-1">
-            {m === 'light' ? <Sun className="h-4 w-4 mr-2" /> : <Moon className="h-4 w-4 mr-2" />}
-            {m === 'light' ? 'Light' : 'Dark'}
+            <Icon className="h-4 w-4 mr-2" />
+            {label}
           </Button>
         ))}
       </div>
       <p className="text-xs text-muted-foreground mt-1">
-        {mode === 'light' || mode === 'dark'
+        {START_MODES.some(([m]) => m === mode)
           ? 'A screen named from now on starts as this, unless its browser already chose. Browsers that are not named use it too. Screens already named keep theirs.'
           : 'Not chosen: a new screen starts as its own system prefers.'}
       </p>
@@ -566,7 +582,7 @@ function NightSkyCard() {
     <Card>
       <CardHeader>
         <CardTitle>Night sky</CardTitle>
-        <CardDescription>All screens. Whether the night sky shows, and when, is chosen for each dashboard in its editor.</CardDescription>
+        <CardDescription>All screens. Whether the night sky shows, and when, is chosen for each screen in its editor: Screen &gt; When idle.</CardDescription>
       </CardHeader>
       <CardContent>
         <AuroraToggle />
@@ -661,61 +677,9 @@ function WallpaperSettingsCard() {
                 onCheckedChange={setAutoOrientation}
               />
             </div>
-            <PhotoCaptionSettings />
           </>
         )}
       </CardContent>
     </Card>
-  );
-}
-
-/**
- * When and where photos were taken, on the wall and the screensaver (#958).
- * Household settings: the date shows unless turned off; the place only when
- * turned on, because finding it sends a photo's rough location to
- * OpenStreetMap's geocoder.
- */
-function PhotoCaptionSettings() {
-  const [values, setValues] = useState<{ date: boolean; place: boolean; onThisDay: boolean } | null>(null);
-  useEffect(() => {
-    fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((d) => setValues({
-      date: d?.settings?.[PHOTO_DATE_SETTING] !== false,
-      place: d?.settings?.[PHOTO_PLACE_SETTING] === true,
-      onThisDay: d?.settings?.[PHOTO_ON_THIS_DAY_SETTING] === true,
-    })).catch(() => setValues({ date: true, place: false, onThisDay: false }));
-  }, []);
-  const save = async (key: string, field: 'date' | 'place' | 'onThisDay', value: boolean) => {
-    const before = values;
-    setValues((v) => (v ? { ...v, [field]: value } : v));
-    const res = await fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value }) }).catch(() => null);
-    if (!res?.ok) setValues(before);
-  };
-  if (!values) return null;
-  return (
-    <>
-      <div className="flex items-center justify-between">
-        <div>
-          <span className="text-sm font-medium">Show when photos were taken</span>
-          <p className="text-xs text-muted-foreground">A short line in a free corner, like &ldquo;March 2019&rdquo;</p>
-        </div>
-        <Switch checked={values.date} onCheckedChange={(v) => void save(PHOTO_DATE_SETTING, 'date', v)} aria-label="Show when photos were taken" />
-      </div>
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <span className="text-sm font-medium">Show where photos were taken</span>
-          <p className="text-xs text-muted-foreground">
-            Names the town for photos that have a location. To find it, Prism sends the photo&rsquo;s rough location (to about a kilometre) to OpenStreetMap, once per photo.
-          </p>
-        </div>
-        <Switch checked={values.place} onCheckedChange={(v) => void save(PHOTO_PLACE_SETTING, 'place', v)} aria-label="Show where photos were taken" />
-      </div>
-      <div className="flex items-center justify-between">
-        <div>
-          <span className="text-sm font-medium">On this day</span>
-          <p className="text-xs text-muted-foreground">On a date with photos from earlier years, show those more often</p>
-        </div>
-        <Switch checked={values.onThisDay} onCheckedChange={(v) => void save(PHOTO_ON_THIS_DAY_SETTING, 'onThisDay', v)} aria-label="On this day" />
-      </div>
-    </>
   );
 }

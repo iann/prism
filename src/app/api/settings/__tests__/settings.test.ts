@@ -429,15 +429,15 @@ describe('PATCH /api/settings', () => {
       expect(mockInsert).not.toHaveBeenCalled();
     });
 
-    // Placed in the first-paint script by the root layout, so only the three
-    // known words may be stored (#808).
+    // Placed in the first-paint script by the root layout, so only the four
+    // known words may be stored (#808, #1415).
     it.each(['sepia', "dark';alert(1)//", 1, null])('rejects the default mode %p', async (value) => {
       const res = await PATCH(makePatchRequest({ key: 'defaultThemeMode', value }));
       expect(res.status).toBe(400);
       expect(mockInsert).not.toHaveBeenCalled();
     });
 
-    it.each(['light', 'dark', 'system'])('accepts the default mode %s', async (value) => {
+    it.each(['light', 'dark', 'system', 'dark-at-night'])('accepts the default mode %s', async (value) => {
       const res = await PATCH(makePatchRequest({ key: 'defaultThemeMode', value }));
       expect(res.status).toBe(200);
     });
@@ -455,6 +455,26 @@ describe('PATCH /api/settings', () => {
 
     it.each(['dim', 'hide'])('accepts the past events mode %p', async (value) => {
       const res = await PATCH(makePatchRequest({ key: 'calendarPastEvents', value }));
+      expect(res.status).toBe(200);
+    });
+
+    // New and unnamed screens' idle and night look (#1351): every unnamed browser reads it.
+    it.each([
+      'photos',
+      { day: 'photos', night: 'photos', switch: { by: 'sun', duskOffset: 30, dawnOffset: -30 }, nightLevel: 40 },
+      { day: 'lamp', night: 'photos', switch: { by: 'sun', duskOffset: 30, dawnOffset: -30 }, nightLevel: 0 },
+      { day: 'photos', night: 'photos', switch: { by: 'clock', from: '21:00', to: '21:00' }, nightLevel: 0 },
+    ])('refuses the starting idle and night look %p', async (value) => {
+      const res = await PATCH(makePatchRequest({ key: 'screenStartingDay', value }));
+      expect(res.status).toBe(400);
+      expect(mockInsert).not.toHaveBeenCalled();
+    });
+
+    it('accepts a starting idle and night look', async () => {
+      const res = await PATCH(makePatchRequest({
+        key: 'screenStartingDay',
+        value: { day: 'photos', night: 'off', switch: { by: 'sun', duskOffset: 30, dawnOffset: -30 }, nightLevel: 50 },
+      }));
       expect(res.status).toBe(200);
     });
 

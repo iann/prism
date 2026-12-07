@@ -337,6 +337,11 @@ export const tasks = pgTable('tasks', {
   completedAt: timestamp('completed_at'),
   completedBy: uuid('completed_by').references(() => users.id, { onDelete: 'set null' }),
 
+  // How it repeats (#1495): an RRULE, as a repeating event stores. Ticking it
+  // makes the next task, which names this one in repeatOfId.
+  recurrenceRule: text('recurrence_rule'),
+  repeatOfId: uuid('repeat_of_id').references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
+
   // External sync tracking
   taskSourceId: uuid('task_source_id').references(() => taskSources.id, { onDelete: 'set null' }),
   externalId: varchar('external_id', { length: 255 }),
@@ -367,6 +372,7 @@ export const tasks = pgTable('tasks', {
   listIdIdx: index('tasks_list_id_idx').on(table.listId),
   assignedToIdx: index('tasks_assigned_to_idx').on(table.assignedTo),
   dueDateIdx: index('tasks_due_date_idx').on(table.dueDate),
+  repeatOfIdx: index('tasks_repeat_of_id_idx').on(table.repeatOfId),
   completedIdx: index('tasks_completed_idx').on(table.completed),
   taskSourceIdx: index('tasks_task_source_idx').on(table.taskSourceId),
   externalIdIdx: index('tasks_external_id_idx').on(table.externalId),
@@ -414,6 +420,9 @@ export const chores = pgTable('chores', {
 
   lastCompleted: timestamp('last_completed'),
   nextDue: date('next_due'),
+  // The day the waiting round was normally due, while it is postponed
+  // (#1185). The round after it is counted from this day. Null otherwise.
+  roundDue: date('round_due'),
   // Optional time-of-day for the chore (HH:mm). Null = "top of day" / floats.
   // Used by time-grid calendar views to place the chore at a specific hour.
   nextDueTime: varchar('next_due_time', { length: 5 }),
@@ -469,6 +478,23 @@ export const choreCompletions = pgTable('chore_completions', {
   choreApprovedByIdx: index('chore_completions_chore_approved_by_idx').on(table.choreId, table.approvedBy),
 }));
 
+
+/**
+ * A chore round postponed or skipped (#1185), for History. Kept apart from
+ * chore_completions: neither counts as done, earns points or needs approval.
+ */
+export const choreRoundEvents = pgTable('chore_round_events', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  choreId: uuid('chore_id').references(() => chores.id, { onDelete: 'cascade' }).notNull(),
+  action: varchar('action', { length: 20 }).notNull().$type<'postponed' | 'skipped'>(),
+  byUser: uuid('by_user').references(() => users.id, { onDelete: 'set null' }),
+  dueWas: date('due_was').notNull(),
+  dueNow: date('due_now').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  createdAtIdx: index('chore_round_events_created_at_idx').on(table.createdAt),
+  choreIdIdx: index('chore_round_events_chore_id_idx').on(table.choreId),
+}));
 
 export const shoppingListSources = pgTable('shopping_list_sources', {
   id: uuid('id').defaultRandom().primaryKey(),

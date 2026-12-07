@@ -267,6 +267,8 @@ describe('surface class contracts', () => {
     );
 
     expect(alphaCards).toEqual([
+      // The completions list keeps its surface readable over a busy page.
+      'src/app/chores/ChoreCompletionsList.tsx:bg-card/85',
       // Help section buttons use a quiet surface over the page background.
       'src/app/help/HelpView.tsx:bg-card/85',
       // The settings navigation is a translucent surface at larger widths.
@@ -320,6 +322,7 @@ describe('surface class contracts', () => {
       'src/components/layout/CommunityGallery.tsx:border-border/70',
       'src/components/layout/CommunityGallery.tsx:hover:border-primary/40',
       'src/components/layout/CoordinateEditor.tsx:border-border/50',
+      'src/components/layout/Dock.tsx:border-border/60',
       'src/components/layout/LayoutPreview.tsx:border-border/30',
       'src/components/layout/LayoutPreview.tsx:border-border/30',
       // Theme gallery card boundary is decorative.

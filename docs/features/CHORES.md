@@ -9,7 +9,7 @@ Household jobs that come round again: empty the dishwasher, feed the pets, take 
 - **Title** (required) and an optional description.
 - **Category**: Cleaning, Laundry, Dishes, Yard, Pets, Trash or Other. It sets the chore's icon.
 - **Assigned to**: one family member, or nobody, which means anyone can do it.
-- **Frequency**: daily, weekly, every two weeks, monthly, quarterly, every six months, yearly, or custom (every so many days).
+- **Frequency**: daily, weekly, every two weeks, monthly, quarterly, every six months, yearly, or **Custom**, which repeats every so many days (1 to 365): pick **Custom** and fill in **Repeat every**.
 - **Times a day** (daily chores only): **Once**, or 2, 3 or 4 times, for a job such as feeding the cat morning and evening. The row then counts the day's ticks, for example *1 of 2*.
 - **Reset day** (optional): which day of the week a weekly chore comes back, which day of the month (1 to 28) for a monthly one, or the date (for example 03-15) for a yearly one.
 - **Time of day** (optional): places the chore at that hour in the calendar's time views. Without one it sits at the top of the day.
@@ -53,6 +53,15 @@ A parent's own tick always counts at once.
 
 When the chore is done, its next due date moves on by its frequency (or to its reset day), and it drops off the do list until then.
 
+#### Postponing or skipping a round
+
+The **…** at the end of a chore's row on the do list has:
+
+- **Postpone a day** and **Postpone a week**: the chore moves to that day and says *Postponed*. A chore that is already late moves a day or a week from today. It keeps its usual repeat: once it is done, the next round is due on its normal day, not a day or a week later than that. Anyone who can tick the chore can postpone it.
+- **Skip this round**: asks for a parent's PIN and lets this round go. It earns no points and does not count as done; the next round comes on its normal day.
+
+History lists each postpone and skip with who did it, or *On the wall* for a postpone made at the wall without a PIN.
+
 #### On the wall, without the PIN
 
 *Settings > Security > Require the PIN for every change* decides whether the wall asks for a PIN to tick a chore.
@@ -60,7 +69,7 @@ When the chore is done, its next due date moves on by its frequency (or to its r
 - **On**: every tick asks who you are and for your PIN, as it always has.
 - **Off** (the default on new installs): anyone at the wall can tick a chore without a PIN. The tick goes to the person it is assigned to. A chore for anyone asks *Who did it?* and offers the family to choose from. **Undo** appears for a short while in case of a wrong tap, and takes back only that wall's own tick.
 
-With the switch off, a tick without a PIN works only on a screen Prism knows: one that has been named (in its editor, **Screen > Name this device**, and then listed in *Settings > Screens*), or a device a parent trusted. On a wall that is not named yet, sign in to tick, or name the screen first.
+With the switch off, a tick without a PIN works only on a screen Prism knows: one that has been named (on the device, More > Edit layout > Screen > **Name this screen**, and then listed in *Settings > Screens*), or a device a parent trusted. On a wall that is not named yet, sign in to tick, or name the screen first.
 
 Ticks made this way are written to the activity log, and the household's walls can make up to 60 of them a minute between them. The wall can never approve a chore: on one that requires approval, its tick waits for a parent like any other. Approving, editing and settings always need a parent.
 

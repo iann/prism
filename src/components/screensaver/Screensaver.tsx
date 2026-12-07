@@ -40,8 +40,9 @@ import { useEditing } from '@/lib/hooks/useEditing';
 import { PollingScopeContext } from '@/lib/hooks/pollingScope';
 import { useResetOn } from '@/lib/hooks/useResetOn';
 import { useWallScene } from './useScene';
-import { setCalmIdle } from './calmMode';
+import { setCalmIdle, setScreenResting } from './calmMode';
 import { IdleDim } from './idleDim';
+import { idleInk, PhotoShade } from './IdleBackdrop';
 
 // Only displays that choose the sky load its star catalogue.
 const NightSky = React.lazy(() => import('./nightSky/NightSky').then((m) => ({ default: m.NightSky })));
@@ -55,7 +56,9 @@ const NightSky = React.lazy(() => import('./nightSky/NightSky').then((m) => ({ d
  */
 export const SCREENSAVER_WIDGET_CLASS =
   'h-full w-full ' +
-  '**:bg-transparent! [&_.bg-card]:bg-white/10! ' +
+  // Every backing goes, except one a widget marks to keep (data-keep-bg): a
+  // calendar's colour on its name chip, the bus widget's status dots.
+  '[&_*:not([data-keep-bg])]:bg-transparent! [&_.bg-card]:bg-white/10! ' +
   // Force white text for legibility over the photo — EXCEPT elements marked
   // data-keep-color (e.g. the birthdays "days until" urgency coloring), which
   // keep their own color but still get the shadow.
@@ -111,7 +114,8 @@ export function Screensaver() {
   const isIdle = idle && !calm;
   useEffect(() => {
     setCalmIdle(idle && calm);
-    return () => setCalmIdle(false);
+    setScreenResting(idle);
+    return () => { setCalmIdle(false); setScreenResting(false); };
   }, [idle, calm]);
   // Going idle and waking are the fades Auto performance times.
   useAutoPerformance(idle);
@@ -201,7 +205,7 @@ export function Screensaver() {
         }`}
         // Today's materials (#929): one ink, warm after dusk, and the shades
         // under the corners and the foot solved for this photo.
-        style={{ '--ss-ink': night ? 'rgb(255 226 190)' : 'white', ...shadeVars } as React.CSSProperties}
+        style={{ '--ss-ink': idleInk(night), ...shadeVars } as React.CSSProperties}
         data-screensaver-night={night || undefined}
         data-screensaver
       >
@@ -229,16 +233,7 @@ export function Screensaver() {
           // A light dim over the photo, and the shades only where text sits,
           // as on the wall (#799, #929). The sky is already dark where it matters.
           <>
-            <div className="pointer-events-none absolute inset-0 bg-black/25" />
-            <div
-              className="pointer-events-none absolute inset-0"
-              data-screensaver-shade
-              style={{ backgroundImage: [
-                'radial-gradient(45% 40% at 0% 0%, rgb(0 0 0 / var(--ds-shade-tl, 0.35)), transparent)',
-                'radial-gradient(45% 40% at 100% 0%, rgb(0 0 0 / var(--ds-shade-tr, 0.35)), transparent)',
-                'linear-gradient(to top, rgb(0 0 0 / var(--ds-shade-bottom, 0.35)), transparent 35%)',
-              ].join(', ') }}
-            />
+            <PhotoShade />
             {/* When it was taken, and where if shown (#958). */}
             <PhotoCaption photo={pinnedId ? { id: pinnedId, takenAt: null } : photos[currentIndex] ? { id: photos[currentIndex]!.id, takenAt: photos[currentIndex]!.takenAt } : null} />
           </>

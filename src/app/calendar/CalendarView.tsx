@@ -11,13 +11,10 @@ import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addDays, addW
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
-  KeyboardSensor,
-  useSensor,
-  useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import { useCalendarDragSensors } from '@/lib/hooks/useCalendarDragSensors';
 import { toast } from '@/components/ui/use-toast';
 import {
   ChevronLeft,
@@ -239,10 +236,7 @@ function CalendarViewHydrated() {
 
   const { moveChore, moveTask, moveMeal, moveEvent } = useWeekMutations({ refresh: refreshAll });
 
-  const dndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor),
-  );
+  const dndSensors = useCalendarDragSensors();
 
   const [moveError, setMoveError] = useState<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -481,7 +475,7 @@ function CalendarViewHydrated() {
                 ) : undefined}
                 onReset={() => {
                   setDisplayMode('inline');
-                  setWeeksBordered(false);
+                  setWeeksBordered(true);
                   setHideWeekends(false);
                   setShowNotes(false);
                   setMergedView(false);
@@ -507,6 +501,11 @@ function CalendarViewHydrated() {
               </Button>
             )}
           </>}
+          // A phone hides the view options, so Manage calendars sits in the
+          // header's menu instead (#1314).
+          overflow={isMobile ? [
+            { label: t('toolbar.manageCalendars'), icon: CalendarCog, onClick: () => setShowManageCalendars(true) },
+          ] : undefined}
         />
 
         {!isMobile && calendarGroups.length > 0 && (
@@ -599,6 +598,7 @@ function CalendarViewHydrated() {
                 <AgendaView
                   events={visibleEvents}
                   days={30}
+                  bordered={weeksBordered}
                   onEventClick={setSelectedEvent}
                   displayMode={displayMode}
                   bucketsByDate={overlaysActive ? filteredBucketsByDate : undefined}
@@ -772,6 +772,7 @@ function CalendarViewHydrated() {
                     dueTime: updated.dueTime,
                     completed: updated.completed,
                     listId: updated.listId,
+                    recurrenceRule: updated.recurrenceRule ?? null,
                   }),
                 });
                 if (!res.ok) {

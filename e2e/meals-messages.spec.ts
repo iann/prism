@@ -44,7 +44,12 @@ test.describe('Meals and Messages pages', () => {
     }
     try {
       await page.goto('/meals');
-      await expect(page.locator('[data-meals-tonight]')).toHaveText(`Tonight: ${name}`, { timeout: 60_000 });
+      // The seed may already plan a dinner tonight, and Tonight names the
+      // first, so it names a dinner, not necessarily this one.
+      const tonight = page.locator('[data-meals-tonight]');
+      await expect(tonight).toHaveText(/^Tonight: \S/, { timeout: 60_000 });
+      const first = (await tonight.textContent())!.replace(/^Tonight: /, '');
+      await expect(page.locator('[data-meal-row]').filter({ hasText: first }).first(), 'Tonight names a planned dinner').toBeVisible();
       const row = page.locator('[data-meal-row]').filter({ hasText: name }).first();
       await expect(row.locator('[data-meal-photo]')).toBeVisible();
       const heights = await page.locator('[data-meal-row]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
@@ -54,6 +59,48 @@ test.describe('Meals and Messages pages', () => {
     } finally {
       for (const id of meals) await page.request.delete(`/api/meals/${id}`);
       await page.request.delete(`/api/recipes/${recipe.id}`);
+    }
+  });
+
+  // #1496: one entry puts a meal on several days, such as leftovers.
+  test('Meals: one entry puts a meal on each day picked', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const name = `Lasagna ${Date.now()}`;
+    type Row = { id: string; name: string; dayOfWeek: string };
+    const mine = async (): Promise<Row[]> => {
+      // The weeks around today, as the page asks; the form plans this week.
+      const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+      const data = await (await page.request.get(`/api/meals?from=${day(-8)}&to=${day(8)}`)).json();
+      return ((data.meals ?? data) as Row[]).filter((m) => m.name === name);
+    };
+    try {
+      await page.goto('/meals');
+      await page.getByRole('button', { name: 'Add', exact: true }).first().click({ timeout: 30_000 });
+      await page.getByRole('menuitem', { name: 'Add meal' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add Meal' });
+      await expect(dialog).toBeVisible({ timeout: 10_000 });
+      await dialog.getByPlaceholder('Meal name...').fill(name);
+      const want = ['tuesday', 'wednesday', 'thursday'];
+      for (const day of want) {
+        const button = dialog.locator(`[data-meal-day="${day}"]`);
+        if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+      }
+      // The day the form opened on, when it is not one of the three.
+      for (const day of DAYS.filter((d) => !want.includes(d))) {
+        const button = dialog.locator(`[data-meal-day="${day}"][aria-pressed="true"]`);
+        if (await button.count()) await button.click();
+      }
+      await expect(dialog.locator('[data-meal-day][aria-pressed="true"]')).toHaveCount(3);
+      const posted: number[] = [];
+      page.on('response', (r) => { if (new URL(r.url()).pathname === '/api/meals' && r.request().method() === 'POST') posted.push(r.status()); });
+      await dialog.getByRole('button', { name: 'Add Meal' }).click({ timeout: 10_000 });
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(() => posted, { timeout: 15_000 }).toEqual([201, 201, 201]);
+
+      await expect.poll(async () => (await mine()).map((m) => m.dayOfWeek).sort()).toEqual(['thursday', 'tuesday', 'wednesday']);
+      await expect(page.locator('[data-meal-row]').filter({ hasText: name })).toHaveCount(3);
+    } finally {
+      for (const m of await mine()) await page.request.delete(`/api/meals/${m.id}`);
     }
   });
 

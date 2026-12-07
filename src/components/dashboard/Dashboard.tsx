@@ -9,7 +9,6 @@ import { AppShell, usePageDockRoomPx } from '@/components/layout/AppShell';
 import { DashboardLayout, DashboardHeader, ScreenJobs } from '@/components/layout/DashboardGrid';
 import { LayoutGridEditor, SCREENSAVER_THEME } from '@/components/layout/LayoutGridEditor';
 import { useAuth, useFamily } from '@/components/providers';
-import { GRID_COLS } from '@/lib/constants/grid';
 import { useScreenSafeZones } from '@/lib/hooks/useScreenSafeZones';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useIsFullDesktop } from '@/lib/hooks/useIsFullDesktop';
@@ -45,11 +44,11 @@ import { backgroundOf } from '@/lib/screenDay';
 import type { ScreenPlan } from '@/lib/screenSwitches';
 import { loadBase } from '@/lib/displays/displaySettingsSync';
 import { screenEditLink } from '@/lib/displays/editPlace';
-import { TodayScene } from '@/components/today/TodayScene';
+import { TodayScene, shoppingListId } from '@/components/today/TodayScene';
 import { PhoneToday } from '@/components/today/PhoneToday';
 import { isBuiltInView } from '@/lib/newLook';
 import { TODAY_TEMPLATE } from '@/lib/constants/layoutTemplates';
-import type { ChoreLike } from '@/lib/today/quietLines';
+import type { ChoreLike, TaskLike } from '@/lib/today/quietLines';
 import { useEventSheet } from '@/components/calendar/useEventSheet';
 import { usePinFreeEveryday, useWhoDidIt } from './useEveryday';
 import { WidgetErrorBoundary } from '@/components/dashboard/WidgetErrorBoundary';
@@ -58,7 +57,7 @@ import { WidgetExpandProvider, useWidgetExpand } from '@/components/dashboard/Wi
 import { useDashboardData } from './useDashboardData';
 import { useDashboardLayout, editLink } from './useDashboardLayout';
 import { remoteEditHost, setHostPlan } from '@/lib/displays/remoteEdit';
-import { useScreenSchedule } from './useScreenSchedule';
+import { useScreenSchedule, zoomFor } from './useScreenSchedule';
 import { useRemoveBirthday } from './useRemoveBirthday';
 import { useIdleSwitchCheck } from '@/components/layout/useIdleSwitchCheck';
 import { buildWidgetProps } from './useWidgetProps';
@@ -68,7 +67,9 @@ import { useResetOn } from '@/lib/hooks/useResetOn';
 import { setDashboardShown, shownWhenIdle, useCalmIdle } from '@/components/screensaver/calmMode';
 import { useScreenDay } from '@/components/screensaver/useScreenDay';
 import { usePreviewScene } from '@/components/screensaver/useScene';
-import type { ScreenState } from '@/lib/throughTheDay';
+import { CanvasBackdrop, idleInk } from '@/components/screensaver/IdleBackdrop';
+import { canvasCaption, canvasDarkness, type CanvasToggles } from '@/lib/canvasScene';
+import { useViewportSize } from '@/lib/hooks/useViewportSize';
 import { useScreensaverMotion } from '@/components/screensaver/useScreensaverMotion';
 
 class WidgetBoundary extends React.Component<
@@ -180,7 +181,7 @@ export function Dashboard({
   // day's slider stands in its switch (#1294). Only while editing.
   const [previewId, setPreviewId] = useState<string | null>(null);
   // Whether the device in use has a name; one that has none can be named in
-  // Through the day, and then opens its own screen's editor.
+  // the Screen tab, and then opens its own screen's editor.
   const [deviceNamed] = useState(() => !!loadBase()?.displayId);
   const activeLayoutId = layout.activeLayout?.id;
   const openNamedScreen = useCallback((displayId: string) => {
@@ -262,48 +263,41 @@ export function Dashboard({
   }, [isMobile]);
   const { day: screenDay } = useScreenDay();
   const calmIdle = useCalmIdle() && !layout.isEditing;
-  const fadedIds = useMemo(
-    () => calmIdle ? new Set(layout.activeWidgets.filter(w => !shownWhenIdle(w)).map(w => w.i)) : undefined,
-    [calmIdle, layout.activeWidgets],
-  );
+
   // The widgets that stay drift while idle, so a screen that shows the same
   // board all night does not hold every edge on the same pixels (part 2).
   const { drift, outlines: ssOutlines } = useScreensaverMotion();
   const idleDrift = calmIdle && drift;
-  // Through the day (#1152): the state the editor is showing, if any. The
-  // Through the day sheet's strip sets it: Active is the dashboard in use,
-  // Resting and Night are the idle screen by day and by night.
-  const previewState: ScreenState | null = !layout.isEditing ? null
-    : layout.editTab !== 'idle' ? 'active'
-      : layout.idleHalf === 'night' ? 'night' : 'resting';
+  // The canvas's toggles (#1348), In use | Idle and Day | Night: the state
+  // the editor draws, all four of them, whatever the time.
+  const preview: CanvasToggles | null = layout.isEditing
+    ? { idle: layout.editTab === 'idle', night: layout.idleHalf === 'night' }
+    : null;
   const shownBackground = layout.isEditing ? layout.editingBackground : backgroundOf(screenDay);
   // One function says what the screen shows (#1344): the veil, the dim and
-  // the backdrop all go by the screen's rule.
-  const scene = usePreviewScene({ previewState, calmIdle, background: shownBackground });
+  // the backdrop all go by the screen's rule, on the wall and on the canvas.
+  const scene = usePreviewScene({ preview, calmIdle, background: shownBackground });
   const sceneNight = scene.night;
-  const previewBackdrop = previewState ? scene.look : null;
-  // The preview draws the dim over the dashboard look only; the wall dims
-  // every look (#1348).
-  const previewDim = previewState === 'night' && previewBackdrop === 'dashboard' ? scene.dim : 0;
+  // Day | Night starts at the time it is now, so opening the editor at night
+  // draws the night, as before.
+  const { setIdleHalf } = layout;
+  useResetOn(layout.isEditing, () => { if (layout.isEditing) setIdleHalf(scene.clockNight ? 'night' : 'day'); });
+  // The darkness over the canvas: the wall's, over every look (#1348).
+  const darkness = layout.isEditing ? canvasDarkness(scene) : null;
+  // The canvas is a frame of the screen's own size, so this is the screen's.
+  const viewport = useViewportSize();
+  // Idle with the dashboard as its look, on the wall or on the canvas
+  // (#1348): the widgets that do not stay fade.
+  const fading = calmIdle || (layout.isEditing && scene.state !== 'active' && scene.look === 'dashboard');
+  const fadedIds = useMemo(
+    () => fading ? new Set(layout.activeWidgets.filter(w => !shownWhenIdle(w)).map(w => w.i)) : undefined,
+    [fading, layout.activeWidgets],
+  );
 
-  // The screen shape the editor's guides are drawn for: the dashboard's, or
-  // the one picked on Look, which is saved with Done like the rest (#1341).
+  // The screen shape the editor's guides are drawn for: the dashboard's.
   const screenGuideOrientation = layout.editingOrientation;
-  const setScreenGuideOrientation = layout.setEditingOrientation;
 
   const [enabledSizes] = useState<string[]>(allSizeNames);
-  const [gridScrollY, setGridScrollY] = useState(0);
-  const [gridVisibleRows, setGridVisibleRows] = useState(GRID_COLS);
-  const [gridScrollX, setGridScrollX] = useState(0);
-  const [gridVisibleCols, setGridVisibleCols] = useState(GRID_COLS);
-  const scrollToGridRef = useRef<((row: number, col?: number) => void) | null>(null);
-
-  const handleScrollInfo = useCallback((info: { scrollY: number; visibleRows: number; scrollX: number; visibleCols: number; totalRows: number; totalCols: number }) => {
-    setGridScrollY(info.scrollY);
-    setGridVisibleRows(info.visibleRows);
-    setGridScrollX(info.scrollX);
-    setGridVisibleCols(info.visibleCols);
-  }, []);
 
   // Dashboard management callbacks for LayoutEditor
   // Only offered inside the layout editor, so the next dashboard opens in edit
@@ -339,6 +333,19 @@ export function Dashboard({
       console.error('Failed to create dashboard:', err);
     }
   }, [layout.activeLayout, data.layouts, router]);
+
+  // A dashboard made from a switch's New dashboard... (#1349): blank, kept in
+  // the editor so the switch can show it.
+  const saveLayout = data.layouts.saveLayout;
+  const handleNewDashboard = useCallback(async (name: string): Promise<string | null> => {
+    try {
+      const made = await saveLayout({ name, widgets: [{ i: 'clock', x: 16, y: 16, w: 16, h: 16, visible: true }], isDefault: false });
+      return made?.id ?? null;
+    } catch (err) {
+      console.error('Failed to create dashboard:', err);
+      return null;
+    }
+  }, [saveLayout]);
 
   const handleRenameDashboard = useCallback(async (newName: string) => {
     if (!layout.activeLayout) return;
@@ -394,6 +401,9 @@ export function Dashboard({
       },
     },
   });
+  // A ring on Glance's tasks line ticks the task, as the Tasks widget does (#1498).
+  const tickTask = (taskId: string) =>
+    (widgetProps.tasks?.onTaskToggle as ((id: string, completed: boolean) => void) | undefined)?.(taskId, true);
 
   const handleLogin = async () => {
     await requireAuth('Login', 'Select your profile');
@@ -484,6 +494,8 @@ export function Dashboard({
         lists: data.shopping.lists as unknown as Array<{ id: string; name: string; items: Array<{ checked: boolean }> }>,
         birthdays: data.birthdays.birthdays,
         onTickChore: widgetProps.chores?.onChoreComplete as ((id: string) => void) | undefined,
+        tasks: data.tasks.tasks as unknown as TaskLike[],
+        onTickTask: tickTask,
         onAddShopping: widgetProps.shopping?.onAddClick as (() => void) | undefined,
       }}
       topOffset={uiHidden || wallDock || layout.isEditing ? 0 : 56}
@@ -506,12 +518,14 @@ export function Dashboard({
   const idleToggles = layout.isEditing && layout.editTab === 'idle' && !isMobile;
 
   // Always this wrapper, styled or not, so a change of text size does not
-  // remount the dashboard under it.
+  // remount the dashboard under it. While editing, the text size picked on
+  // Look shows at once (#1350), before Done saves it.
+  const zoomStyle = layout.isEditing ? zoomFor(layout.editingFontScale, schedule.pageScale) : schedule.zoomStyle;
   if (isMobile) {
     // Today reads as a phone Today (#928); a grid layout keeps its cards.
     const phoneToday = todayPage;
     return (
-      <div style={schedule.zoomStyle}>
+      <div style={zoomStyle}>
         <AppShell
           user={activeUser ? { id: activeUser.id, name: activeUser.name, avatarUrl: activeUser.avatarUrl, color: activeUser.color } : undefined}
           onLogout={activeUser ? clearActiveUser : undefined}
@@ -533,13 +547,15 @@ export function Dashboard({
                   lists: data.shopping.lists as unknown as Array<{ id: string; name: string; items: Array<{ checked: boolean }> }>,
                   birthdays: data.birthdays.birthdays,
                   onTickChore: widgetProps.chores?.onChoreComplete as ((id: string) => void) | undefined,
+                  tasks: data.tasks.tasks as unknown as TaskLike[],
+                  onTickTask: tickTask,
                   onAddShopping: widgetProps.shopping?.onAddClick as (() => void) | undefined,
                 }}
               />
               {eventSheet.element}
               {whoDidIt.element}
               {showAddShopping && (
-                <AddShoppingItemModal open={showAddShopping} onOpenChange={setShowAddShopping}
+                <AddShoppingItemModal open={showAddShopping} onOpenChange={setShowAddShopping} defaultListId={shoppingListId(layout.activeWidgets)}
                   onItemCreated={() => { data.shopping.refresh(); }} />
               )}
             </WidgetErrorBoundary>
@@ -552,7 +568,7 @@ export function Dashboard({
   }
 
   return (
-    <div style={schedule.zoomStyle}>
+    <div style={zoomStyle}>
       <AppShell
         user={activeUser ? { id: activeUser.id, name: activeUser.name, avatarUrl: activeUser.avatarUrl, color: activeUser.color } : undefined}
         onLogout={activeUser ? clearActiveUser : undefined}
@@ -596,9 +612,11 @@ export function Dashboard({
               onEditTabChange={layout.setEditTab}
               dashboardDirty={layout.dashboardDirty}
               idleDirty={layout.idleDirty}
+              idleLayoutDirty={layout.idleLayoutDirty}
+              screenDayDirty={layout.screenDayDirty}
               lookDirty={layout.lookDirty}
-              defaultPending={layout.defaultDirty}
-              onMakeDefault={layout.makeDefault}
+              fontScale={layout.editingFontScale}
+              onFontScaleChange={layout.setEditingFontScale}
               onSaveDashboard={layout.handleSave}
               editingScreensaver={layout.editingScreensaver}
               screensaverWidgets={layout.ssLayout}
@@ -619,16 +637,11 @@ export function Dashboard({
               deviceNamed={deviceNamed}
               onDeviceNamed={openNamedScreen}
               screenGuideOrientation={screenGuideOrientation}
-              onScreenGuideOrientationChange={setScreenGuideOrientation}
-              gridScrollY={gridScrollY}
-              gridVisibleRows={gridVisibleRows}
-              gridScrollX={gridScrollX}
-              gridVisibleCols={gridVisibleCols}
-              scrollToGridRef={scrollToGridRef}
               allDashboards={data.layouts.allLayouts.map(l => ({ id: l.id, name: l.name, slug: l.slug, isDefault: l.isDefault, view: l.view }))}
               currentDashboardId={layout.activeLayout?.id}
               onSwitchDashboard={handleSwitchDashboard}
               onCreateDashboard={handleCreateDashboard}
+              onNewDashboard={handleNewDashboard}
               onRenameDashboard={handleRenameDashboard}
               onDeleteDashboard={handleDeleteDashboard}
               view={layout.activeLayout?.view}
@@ -638,10 +651,22 @@ export function Dashboard({
               // As the grid being edited draws the selected widget.
               hideEmptyByDefault={layout.editingScreensaver || calmIdle}
               idleToggles={!layout.editingScreensaver && idleToggles}
+              canvasCaption={canvasCaption({
+                name: (previewLayout ?? layout.activeLayout)?.name ?? 'This dashboard',
+                scene,
+                width: viewport.width,
+                height: viewport.height,
+                glance: isBuiltInView((previewLayout ?? layout.activeLayout)?.view),
+                saved: !!previewLayout,
+              })}
             />
           )}
 
           {layout.editingScreensaver ? (
+            // The photo frame over the photo the wall shows, or the night sky
+            // (#1348), in the wall's ink.
+            <div className="contents" style={{ '--ss-ink': idleInk(sceneNight) } as React.CSSProperties} data-canvas-photo-frame>
+            <CanvasBackdrop look={scene.look === 'sky' ? 'sky' : 'photos'} lat={scene.lat} lon={scene.lon} eclipse={scene.eclipse} />
             <LayoutGridEditor
               layout={layout.ssLayout}
               onLayoutChange={layout.handleSsLayoutChange}
@@ -658,11 +683,10 @@ export function Dashboard({
               className="mx-4"
               screenGuideOrientation={screenGuideOrientation}
               enabledSizes={enabledSizes}
-              onScrollInfo={handleScrollInfo}
-              scrollToRef={scrollToGridRef}
               selectedWidgetId={selectedWidgetId}
               onSelectedWidgetChange={setSelectedWidgetId}
             />
+            </div>
           ) : previewLayout ? (
             // Another dashboard as it is saved, for a moment in its switch
             // (#1294): seen on the canvas, not edited. Open on its row edits it.
@@ -717,8 +741,6 @@ export function Dashboard({
                   bottomOffset={bottomOffset + editorBarRoom}
                   screenGuideOrientation={screenGuideOrientation}
                   enabledSizes={enabledSizes}
-                  onScrollInfo={handleScrollInfo}
-                  scrollToRef={scrollToGridRef}
                   selectedWidgetId={selectedWidgetId}
                   onSelectedWidgetChange={setSelectedWidgetId}
                 />
@@ -726,14 +748,14 @@ export function Dashboard({
             </WidgetErrorBoundary>
           )}
 
-          {/* The editor's Night preview: the dim over this dashboard, or the
-              black of a screen set to go off (#1152). Under the editing bar. */}
-          {previewState === 'night' && (previewBackdrop === 'off' || previewDim > 0) && (
+          {/* The canvas's night (#1348): darker over every look, as the wall
+              is, or the black of a screen set to go off (#1152). */}
+          {darkness && (
             <div
               aria-hidden
               className="pointer-events-none fixed inset-0 z-150 bg-black"
-              style={{ opacity: previewBackdrop === 'off' ? 1 : previewDim }}
-              data-preview-night={previewBackdrop === 'off' ? 'off' : 'dim'}
+              style={{ opacity: darkness.opacity }}
+              data-preview-night={darkness.kind}
             />
           )}
           {eventSheet.element}
@@ -752,7 +774,7 @@ export function Dashboard({
               onChoreCreated={() => { data.chores.refresh(); }} />
           )}
           {showAddShopping && (
-            <AddShoppingItemModal open={showAddShopping} onOpenChange={setShowAddShopping}
+            <AddShoppingItemModal open={showAddShopping} onOpenChange={setShowAddShopping} defaultListId={shoppingListId(layout.activeWidgets)}
               onItemCreated={() => { data.shopping.refresh(); }} />
           )}
 
@@ -790,6 +812,7 @@ export function Dashboard({
                         dueTime: updated.dueTime,
                         completed: updated.completed,
                         listId: updated.listId,
+                        recurrenceRule: updated.recurrenceRule ?? null,
                       }),
                     });
                     if (!res.ok) throw new Error('Failed to update task');

@@ -43,9 +43,17 @@ import { isInstallableTheme, MAX_INSTALLED_THEMES, type Theme } from '@/lib/them
 import { BUILTIN_THEMES, getBuiltinTheme, DEFAULT_THEME_ID } from '@/lib/themes/appThemes';
 import { applyThemeVars, applyThemeChrome, themeTokens } from '@/lib/themes/applyTheme';
 import { sharedGet } from '@/lib/utils/sharedGet';
+import { useScreenNight } from '@/components/screensaver/useScreenNight';
+import {
+  DARK_AT_NIGHT,
+  isThemeMode as isUpstreamThemeMode,
+  NIGHT_HINT_KEY,
+  noteHouseholdDefaultMode,
+  type ThemeMode as UpstreamThemeMode,
+} from '@/lib/themes/themeMode';
 
 /** Theme modes supported by the display brightness control. */
-export type ThemeMode = 'light' | 'dark' | 'system' | 'sunset';
+export type ThemeMode = UpstreamThemeMode | 'sunset';
 
 interface ThemeContextValue {
   /** Current brightness setting. */
@@ -110,7 +118,7 @@ function useSystemDark(): boolean {
 }
 
 function isThemeMode(value: string | null): value is ThemeMode {
-  return value === 'light' || value === 'dark' || value === 'system' || value === 'sunset';
+  return isUpstreamThemeMode(value) || value === 'sunset';
 }
 
 /** A palette id this display can actually resolve: a builtin or a personal theme. */
@@ -193,6 +201,10 @@ export function ThemeProvider({
   const storedMode = useStoredString(STORAGE_KEY);
   const theme: ThemeMode = isThemeMode(storedMode) ? storedMode : defaultTheme;
   const systemDark = useSystemDark();
+  // Light by day, dark at night (#1415): the screen's own night, the one its
+  // idle night sky and dimming go by, whether or not it is idle.
+  const byNight = theme === DARK_AT_NIGHT;
+  const night = useScreenNight(byNight);
   const mounted = useHydrated();
 
   const storedSunsetOffset = useStoredString(SUNSET_OFFSET_STORAGE_KEY);
@@ -211,6 +223,11 @@ export function ThemeProvider({
     !initialPaletteIsExplicit && isKnownColorTheme(legacyColorTheme)
       ? legacyColorTheme
       : serverColorTheme;
+
+  // The household's starting mode, for a screen being named to copy (#1415).
+  useEffect(() => {
+    if (defaultTheme !== 'sunset') noteHouseholdDefaultMode(defaultTheme);
+  }, [defaultTheme]);
 
   const [installedThemes, setInstalledThemes] = useState<Theme[]>([]);
   const palette = useMemo(
@@ -273,8 +290,9 @@ export function ThemeProvider({
       );
     }
     if (theme === 'system') return systemDark ? 'dark' : 'light';
+    if (theme === DARK_AT_NIGHT) return night ? 'dark' : 'light';
     return theme;
-  }, [colorTheme, theme, now, sunsetWeather, sunsetOffsetMinutes, systemDark]);
+  }, [colorTheme, theme, now, sunsetWeather, sunsetOffsetMinutes, systemDark, night]);
 
   const hasAppliedThemeRef = useRef(false);
   const previousAppliedThemeRef = useRef<{
@@ -287,6 +305,15 @@ export function ThemeProvider({
   // the same stored value before the first paint.
   useEffect(() => {
     if (!mounted) return;
+
+    // For the first-paint script: a reload at night paints dark from the first frame.
+    if (byNight) {
+      try {
+        localStorage.setItem(NIGHT_HINT_KEY, night ? '1' : '0');
+      } catch {
+        // Storage refused: the first frame may paint light.
+      }
+    }
 
     const root = document.documentElement;
     const applyTheme = () => {
@@ -321,7 +348,7 @@ export function ThemeProvider({
 
     hasAppliedThemeRef.current = true;
     previousAppliedThemeRef.current = { resolvedTheme, colorTheme };
-  }, [resolvedTheme, colorTheme, palette, mounted]);
+  }, [resolvedTheme, colorTheme, palette, mounted, byNight, night]);
 
   // Apply the palette's variables whenever it or the light/dark mode changes.
   //

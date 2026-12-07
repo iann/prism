@@ -44,10 +44,10 @@ export const LAYOUTS_REFRESH_MS = 60 * 1000;
 /** The query parameter that opens a dashboard in edit mode. */
 export const EDIT_PARAM = 'edit';
 
-/** What the canvas shows (#782): the dashboard in use, or the screen idle (from Through the day). */
+/** What the canvas shows (#782): the dashboard in use, or the screen idle; the canvas's In use | Idle (#1348). */
 export type EditTab = 'dashboard' | 'idle';
 
-/** Which half of a day and night pair the idle view previews and edits. */
+/** Day or night on the canvas, in use or idle: the canvas's Day | Night (#1348). */
 export type IdleHalf = 'day' | 'night';
 
 /** The background the idle view shows: the one there is, or the previewed half. */
@@ -133,12 +133,15 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
   // rejects a null start here; editing always begins by resetting it.)
   const [editedBackground, setEditedBackground] = useState<IdleBackground | null>(savedBackground);
   const editingBackground = editedBackground === null ? savedBackground : editedBackground;
-  // The screen shape the guides are drawn for, and Make the default, wait for
-  // Done like everything else in the editor (#1341). Null follows the saved one.
-  const savedOrientation: 'landscape' | 'portrait' = activeLayout?.orientation === 'portrait' ? 'portrait' : 'landscape';
-  const [editedOrientation, setEditedOrientation] = useState<'landscape' | 'portrait' | null>(null);
-  const editingOrientation = editedOrientation ?? savedOrientation;
-  const [defaultPending, setDefaultPending] = useState(false);
+  // The screen shape the templates are offered for: the dashboard's own. Its
+  // control is gone (#1350); the column stays.
+  const editingOrientation: 'landscape' | 'portrait' = activeLayout?.orientation === 'portrait' ? 'portrait' : 'landscape';
+  // The text size, on Look (#1350), waits for Done like everything else in
+  // the editor (#1341). Null follows the saved one. Which dashboard new and
+  // unnamed screens show is set in Settings > Screens, at once (#1351).
+  const savedFontScale = activeLayout?.fontScale ?? 100;
+  const [editedFontScale, setEditedFontScale] = useState<number | null>(null);
+  const editingFontScale = editedFontScale ?? savedFontScale;
 
   // The upgrade from v1.30.1 (#1154), once per dashboard opened: a dashboard
   // with no photo frame arrangement of its own showed the one this browser
@@ -191,8 +194,7 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
     setEditingWidgets(current);
     setEditedSs(null);
     setEditedBackground(null);
-    setEditedOrientation(null);
-    setDefaultPending(false);
+    setEditedFontScale(null);
     setEditTab('dashboard');
     setIdleHalf('day');
     setIsEditing(true);
@@ -244,22 +246,20 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
 
   // Which tabs hold changes not yet saved, for the dot on each.
   const dashboardDirty = isEditing && withoutIdleTicks(editingWidgets) !== withoutIdleTicks(preEditWidgets);
-  const idleDirty = isEditing && (
-    ssDirty
-    || !sameIdleBackground(editingBackground, savedBackground)
-    || idleTicks(editingWidgets) !== idleTicks(preEditWidgets)
-  );
-  // Look's dot: the screen shape changed. Dashboard's: Make the default pressed.
-  const lookDirty = isEditing && editingOrientation !== savedOrientation;
-  const defaultDirty = isEditing && defaultPending && !activeLayout?.isDefault;
+  // The photo frame's arrangement or which widgets stay (Widgets), and the
+  // screen's idle looks and night rule (Screen, #1349).
+  const idleLayoutDirty = isEditing && (ssDirty || idleTicks(editingWidgets) !== idleTicks(preEditWidgets));
+  const screenDayDirty = isEditing && !sameIdleBackground(editingBackground, savedBackground);
+  const idleDirty = idleLayoutDirty || screenDayDirty;
+  // Look's dot: the text size changed.
+  const lookDirty = isEditing && editingFontScale !== savedFontScale;
 
   // The running photo frame gets the edited arrangement once it is saved to
   // the dashboard, which is fetched again on save.
   const finishEditing = useCallback(() => {
     setEditedSs(null);
     setEditTab('dashboard');
-    setEditedOrientation(null);
-    setDefaultPending(false);
+    setEditedFontScale(null);
     setIsEditing(false);
   }, []);
 
@@ -269,11 +269,15 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
         ...(activeLayout ? { id: activeLayout.id } : {}),
         name: name || activeLayout?.name || 'My Layout',
         widgets: editingWidgets,
-        // Make the default is kept here until Done (#1341); saving it as the
-        // default unsets the one before.
-        isDefault: defaultPending || (activeLayout?.isDefault ?? true),
+        // A dashboard saved here for the first time is the one new and
+        // unnamed screens show. A saved one keeps whatever Settings > Screens
+        // set (#1351): Done never sends it, so a change made there while the
+        // editor was open stays.
+        ...(activeLayout ? {} : { isDefault: true }),
         orientation: editingOrientation,
       };
+      // The text size only when it changed, as Settings > Text Size saved it: 100% as none.
+      if (editingFontScale !== savedFontScale) saveData.fontScale = editingFontScale === 100 ? null : editingFontScale;
       // Done saves only what changed (#1162). A dashboard with no screensaver
       // layout or background of its own keeps none until someone sets one;
       // saving the default it was showing would pin it there for good.
@@ -291,7 +295,7 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
     } finally {
       finishEditing();
     }
-  }, [activeLayout, editingWidgets, ssLayout, ssDirty, editingBackground, savedBackground, screenDay, setScreenDay, defaultPending, editingOrientation, layouts, finishEditing]);
+  }, [activeLayout, editingWidgets, ssLayout, ssDirty, editingBackground, savedBackground, screenDay, setScreenDay, editingOrientation, editingFontScale, savedFontScale, layouts, finishEditing]);
 
   // Save-As supports two modes:
   //   - { id }: overwrite an existing dashboard. Preserves the target's
@@ -345,8 +349,7 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
     setEditingWidgets(preEditWidgets);
     setEditedSs(null);
     setEditedBackground(null);
-    setEditedOrientation(null);
-    setDefaultPending(false);
+    setEditedFontScale(null);
     setEditTab('dashboard');
     setIsEditing(false);
   }, [preEditWidgets]);
@@ -385,9 +388,6 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
     setEditedSs(presetWidgets);
   }, []);
 
-  // Make the default, done on Done (#1341).
-  const makeDefault = useCallback(() => setDefaultPending(true), []);
-
   return {
     isEditing, setIsEditing,
     editingWidgets, setEditingWidgets,
@@ -397,9 +397,9 @@ export function useDashboardLayout(layouts: LayoutsData, slug?: string) {
     // the dashboard's own Stays / Fades.
     editingScreensaver: isEditing && editTab === 'idle' && !['dashboard', 'off'].includes(shownIdleSource(editingBackground, idleHalf)),
     editingBackground, setEditingBackground: setEditedBackground,
-    dashboardDirty, idleDirty, lookDirty, defaultDirty,
-    editingOrientation, setEditingOrientation: setEditedOrientation,
-    makeDefault,
+    dashboardDirty, idleDirty, idleLayoutDirty, screenDayDirty, lookDirty,
+    editingOrientation,
+    editingFontScale, setEditingFontScale: setEditedFontScale,
     ssLayout,
     activeWidgets,
     activeLayout,

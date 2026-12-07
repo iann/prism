@@ -22,6 +22,7 @@ import { useLatestRef } from './useLatestRef';
 import { useLocalDateKey } from '@/lib/hooks/useLocalDateKey';
 import { useFetchOnMount } from './useFetchOnMount';
 import { sharedGet } from '@/lib/utils/sharedGet';
+import { MAX_CALENDAR_EVENTS } from '@/lib/utils/calendarRange';
 
 interface UseCalendarEventsOptions {
   /** Number of days to fetch events for (used only when rangeStart/rangeEnd are omitted). */
@@ -33,7 +34,11 @@ interface UseCalendarEventsOptions {
    */
   rangeStart?: Date;
   rangeEnd?: Date;
-  /** Max events to request. Defaults to 500; the calendar page raises this. */
+  /**
+   * Max events to request. Defaults to MAX_CALENDAR_EVENTS, the cap sized so a
+   * window never truncates. The API returns the oldest events first, so a
+   * lower cap spent on the past month left no upcoming events (#1395).
+   */
   limit?: number;
   /** Auto-refresh interval in milliseconds (0 = disabled) */
   refreshInterval?: number;
@@ -86,7 +91,7 @@ export function useCalendarEvents(
     daysToShow = 7,
     rangeStart,
     rangeEnd,
-    limit = 500,
+    limit = MAX_CALENDAR_EVENTS,
     refreshInterval = 5 * 60 * 1000,
     refreshOffsetMs = 0,
     useDemoFallback = true,

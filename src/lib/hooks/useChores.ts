@@ -123,6 +123,7 @@ export function useChores(options: UseChoresOptions = {}): UseChoresResult {
           lastCompleted: string | null;
           nextDue: string | null;
           nextDueTime: string | null;
+          roundDue?: string;
           timesPerDay?: number;
           doneToday?: number;
           kind?: 'chore' | 'reminder';
@@ -156,6 +157,8 @@ export function useChores(options: UseChoresOptions = {}): UseChoresResult {
           lastCompleted: chore.lastCompleted ? new Date(chore.lastCompleted) : undefined,
           nextDue: chore.nextDue || undefined,
           nextDueTime: chore.nextDueTime ?? null,
+          // The round's normal day while it is postponed (#1185).
+          ...(chore.roundDue ? { roundDue: chore.roundDue } : {}),
           timesPerDay: chore.timesPerDay ?? 1,
           doneToday: chore.doneToday ?? 0,
           kind: chore.kind ?? 'chore',

@@ -15,6 +15,19 @@ export interface FamilyMember {
 }
 
 /**
+ * Signed out, /api/family hides member ids (id is ''), and these helpers are
+ * called before a spec signs in. A spec that sends the id (createdBy,
+ * completedBy) needs the real one: on the seeded test database, read it by
+ * name. Without a test database the member is returned as it came.
+ */
+export function withSeededId(member: FamilyMember): FamilyMember {
+  if (member.id || process.env.E2E_HAS_TEST_DB !== '1') return member;
+  const name = member.name.replace(/'/g, "''");
+  const id = runTestDb(`SELECT id FROM users WHERE name = '${name}' ORDER BY created_at LIMIT 1`, { tuplesOnly: true });
+  return id ? { ...member, id } : member;
+}
+
+/**
  * Get all family members from the API.
  */
 export async function getFamilyMembers(page: Page): Promise<FamilyMember[]> {
@@ -40,7 +53,7 @@ export async function getFirstParent(page: Page): Promise<FamilyMember> {
   const members = await getFamilyMembers(page);
   const parent = members.find((m: FamilyMember) => m.role === 'parent');
   if (!parent) throw new Error('No parent found');
-  return parent;
+  return withSeededId(parent);
 }
 
 /**
@@ -50,7 +63,7 @@ export async function getFirstChild(page: Page): Promise<FamilyMember> {
   const members = await getFamilyMembers(page);
   const child = members.find((m: FamilyMember) => m.role === 'child');
   if (!child) throw new Error('No child found');
-  return child;
+  return withSeededId(child);
 }
 
 /** Default PIN — override via E2E_PIN environment variable. */
