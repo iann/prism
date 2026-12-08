@@ -307,6 +307,8 @@ describe('surface class contracts', () => {
       // Event descriptions use a subtle content boundary.
       'src/app/goals/GoalsView.tsx:border-border/50',
       'src/app/settings/sections/BirthdaysCard.tsx:border-border/50',
+      // Recent RUM event rows use a subtle divider inside the health card.
+      'src/app/settings/sections/DashboardHealthCard.tsx:border-border/60',
       'src/app/settings/sections/DisplaySection.tsx:hover:border-primary/50',
       // Event descriptions use a subtle content boundary.
       'src/components/calendar/EventSheet.tsx:border-border/50',
