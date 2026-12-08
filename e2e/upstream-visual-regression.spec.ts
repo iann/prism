@@ -93,14 +93,11 @@ test.describe('Upstream visual regression', () => {
     });
     await loginViaAPI(page, parentName);
     await page.goto('/');
-    const startScreensaver = page.getByRole('button', { name: 'Start screensaver' });
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await expect(startScreensaver).toBeVisible({ timeout: 30_000 });
     await waitForStableUi(page, 700);
-    await startScreensaver.click();
-    await expect(page.locator('[data-dock-more-panel]')).toBeHidden();
+    // The personal fork has no dock More panel; start the frame directly.
+    await page.evaluate(() => window.dispatchEvent(new Event('prism:screensaver')));
     await expect(page.locator('[data-screensaver]')).toHaveCSS('opacity', '1');
-    await expect(page.getByRole('button', { name: 'Screensaver settings' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Photo frame settings' })).toBeVisible();
     // The grid's lazy widget imports show a visible "Loading..." fallback.
     // Keep that fallback out of the screensaver baseline.
     await expect(page.locator('[data-screensaver]').getByText('Loading...', { exact: true })).toHaveCount(0, { timeout: 30_000 });
@@ -110,8 +107,8 @@ test.describe('Upstream visual regression', () => {
       mask: dynamicMasks(page),
     });
 
-    await page.getByRole('button', { name: 'Screensaver settings' }).click();
-    await expect(page.getByRole('heading', { name: 'Screensaver' })).toBeVisible();
+    await page.getByRole('button', { name: 'Photo frame settings' }).click({ force: true });
+    await expect(page.getByRole('heading', { name: 'Photo frame' })).toBeVisible();
     await expect(page).toHaveScreenshot('upstream-screensaver-settings-dark.png', {
       ...SCREENSHOT_OPTIONS,
       mask: dynamicMasks(page),
