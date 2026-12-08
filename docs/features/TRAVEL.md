@@ -165,7 +165,7 @@ Add national park entries to your pins. The "Has NP" filter shows how many parks
 
 #### Personal globe wallpaper
 
-The globe works well as a screensaver. Add the Travel Map widget to your screensaver layout for a slowly turning Earth that shows where your family has been.
+The globe works well on the photo frame. Add the Travel Map widget to a dashboard's photo frame arrangement (More > Edit layout > Screen > When idle > **Arrange the photo frame**) for a slowly turning Earth that shows where your family has been.
 
 ## Details
 
@@ -222,7 +222,7 @@ There are three possible causes:
 
 MapLibre's globe projection works the GPU hard. On low-power hardware you can:
 
-- set the screen's **Performance** to Reduced or Minimal, in its editor under **More > Edit layout > Look > This screen**
+- set the screen's **Performance** to Reduced or Minimal, in its editor under **More > Edit layout > Screen > Advanced**
 - turn off other widgets to leave the GPU more room
 - switch to the flat Mercator map, which looks plainer but is lighter, by setting `projection: 'mercator'` where the globe starts up.
 

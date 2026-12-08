@@ -642,6 +642,18 @@ html.editor-moving {
   }
 }
 
+/* The canvas editor's header (#1350): once the frame draws the screen,
+   Editing and the dashboard menu there, the plain title is kept for screen
+   readers only. */
+[data-canvas-header]:not(:empty) ~ [data-canvas-title] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* The calm idle screen (docs/DESIGN.md "Idle screen"): a glass card that stays
    goes fully clear, so the clock and weather sit straight on the photo. The
    text turns light in either mode and carries a soft dark shadow, which is
@@ -677,6 +689,14 @@ html[data-wallpaper] .widget-cell[data-fill="none"] svg { filter: drop-shadow(0 
 /* The weather widget's sun arc over a photo (#672): its faint guide lines
    wash out on a light photo, so it gets the corner tiles' soft shadow. */
 html[data-wallpaper] [data-sun-arc] { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)); }
+
+/* Events on a see-through card (#1442, docs/DESIGN.md "Events"): Glass,
+   Frosted or None. The event is only a tint of the person's colour, with no
+   ground of its own, so it fades with the card. A ground of the same glass
+   stacked a second layer and read as a white block. */
+.widget-cell:is([data-fill="glass"], [data-fill="frosted"], [data-fill="none"]) {
+  --ds-event-ground: transparent;
+}
 
 /* Water (#799, docs/DESIGN.md "Water"). While a wallpaper shows, the clock and
    weather corner tiles sit straight on the photo, awake as on the idle screen,
@@ -835,7 +855,7 @@ html.performance-mode[data-wallpaper] .widget-cell[data-fill="glass"]:not([data-
     --weather-condition-surface-snowy: 187 60% 88%;
     --weather-condition-surface-stormy: 266 62% 88%;
 
-    /* The Through the day switches' colours (#1294) take their hue from the
+    /* The Screen tab's switch colours (#1294, #1349) take their hue from the
        theme's primary and these for the rest: deeper on a light panel,
        lighter on a dark one, so each reads against its ground. */
     --day-switch-s: 65%;

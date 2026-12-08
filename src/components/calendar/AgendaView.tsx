@@ -56,6 +56,8 @@ export interface AgendaViewProps {
   /** Open scrolled to the next event, the ones that are over above it
    *  (#1369). The dashboard widget sets it; the Calendar page does not. */
   startAtNext?: boolean;
+  /** Grid lines (#1406): the rail beside each day's rows and a line between days. */
+  bordered?: boolean;
 }
 
 /**
@@ -122,6 +124,7 @@ export function AgendaView({
   mealColor,
   onItemClick,
   startAtNext = false,
+  bordered = true,
 }: AgendaViewProps) {
   const { displayTimezone, timeFormat } = useTimeFormat();
   const t = useTranslations('calendar');
@@ -190,9 +193,11 @@ export function AgendaView({
   return (
     <div ref={startAtNext ? listRef : undefined} data-agenda-list className="overflow-auto h-full -mr-2 pr-2">
       <div className="flex flex-col gap-(--agenda-group-gap)">
-        {eventsByDay.map(({ date, dayKey, rows, noSchool }) => (
+        {eventsByDay.map(({ date, dayKey, rows, noSchool }, i) => (
           <AgendaDaySection
             key={date.toISOString()}
+            bordered={bordered}
+            divided={bordered && i > 0}
             date={date}
             dayKey={dayKey}
             rows={rows}
@@ -215,6 +220,8 @@ function AgendaDaySection({
   maxEvents,
   cards = false,
   enableDnd = false,
+  bordered,
+  divided,
 }: {
   date: Date;
   dayKey: string;
@@ -223,6 +230,9 @@ function AgendaDaySection({
   maxEvents: number;
   cards?: boolean;
   enableDnd?: boolean;
+  bordered: boolean;
+  /** A line above this day, separating it from the one before. */
+  divided: boolean;
 }) {
   const { displayTimezone } = useTimeFormat();
   const t = useTranslations('calendar');
@@ -236,9 +246,11 @@ function AgendaDaySection({
       ref={cards && enableDnd ? droppable.setNodeRef : undefined}
       data-scroll-anchor={`day-${dayKey}`}
       data-no-school={noSchool || undefined}
+      data-agenda-day=""
       data-droppable-day={cards && enableDnd ? droppable.droppableId : undefined}
       className={cn(
         'rounded',
+        divided && 'border-t border-border pt-3',
         cards && enableDnd && droppable.isOver && 'ring-2 ring-seasonal-accent shadow-xs bg-card/40 p-1',
       )}
       style={noSchool ? { backgroundColor: 'hsl(var(--seasonal-subtle) / 0.9)' } : undefined}
@@ -253,7 +265,7 @@ function AgendaDaySection({
         <span className="text-caption text-muted-foreground" data-agenda-day-date>{d.monthDay(date)}</span>
       </div>
 
-      <div className="flex flex-col gap-(--agenda-row-gap) pl-2 border-l-2 border-border">
+      <div data-agenda-rail="" className={cn('flex flex-col gap-(--agenda-row-gap) pl-2', bordered && 'border-l-2 border-border')}>
         {displayRows.map((row) => (
           <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} />
         ))}
@@ -404,7 +416,8 @@ function AgendaRowItem({ row, anchor, cards = false }: { row: AgendaRow; anchor:
 
   const transformStyle: React.CSSProperties = {
     transform: CSS.Translate.toString(draggable.transform),
-    touchAction: row.dragId ? 'none' : undefined,
+    // Panning stays the browser's; a drag waits for a long press (#1493).
+    touchAction: row.dragId ? 'manipulation' : undefined,
     zIndex: draggable.isDragging ? 50 : undefined,
     ...(cards
       ? { borderLeft: `3px solid ${row.stripeColor}` }

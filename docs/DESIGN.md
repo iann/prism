@@ -154,6 +154,9 @@ the text in the normal text colour (#801).
   `color-mix(in srgb, <colour> var(--ds-event-tint), hsl(var(--card)))`.
 - Never white text on a saturated block. Normal text on every preset member
   colour's tint reaches 4.5:1 in both modes (checked).
+- On a see-through card (Glass, Frosted or None) the event has no ground of
+  its own (`--ds-event-ground: transparent`): it is only the tint, so it fades
+  with the card (#1442). On Glass it still reaches 4.5:1 (checked).
 - A rounded end means the event starts or ends that day; a chevron means it
   continues. That is meaning, keep it.
 

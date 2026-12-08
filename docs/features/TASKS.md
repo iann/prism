@@ -47,7 +47,7 @@ Microsoft To Do's steps come in as subtasks, indented under their task. A step h
 
 It works the same as Microsoft: both ways, newest change wins, and it syncs the title, notes, completed state and due date. Subtasks come in too, indented under their task in the order Google keeps them, each with its own due date and notes, and ticking one off in Prism ticks it off in Google. Ticking a task leaves its subtasks as they are, as Google does. Attachments are not imported.
 
-**No public web address?** Google's browser sign-in has to send you back to an address Google accepts, and an install that only runs on your home network has none. Use *Connect without a public URL (advanced)* on the same card and paste a refresh token (a long-lived key that lets Prism sign in again on its own) made in Google's OAuth Playground, with `https://www.googleapis.com/auth/tasks` among the scopes. Prism then takes you straight to the list picker. CALENDAR.md has the full walkthrough; the only change for tasks is the scope.
+**No public web address?** Google's browser sign-in has to send you back to an address Google accepts, and an install that only runs on your home network has none. Use *Connect without a public URL (advanced)* on the same card and paste a refresh token (a long-lived key that lets Prism sign in again on its own) made in Google's OAuth Playground, with `https://www.googleapis.com/auth/tasks` among the scopes. Prism then takes you straight to the list picker. CALENDAR.md has the full walkthrough; the only change for tasks is the scope. To add another list later, use **Connect** on that list in the same card: Prism reuses the token it already has and opens the list picker, with nothing to paste again. If the stored token was made without the Tasks scope, paste a new one that has it.
 
 #### Removed tasks are held for review
 
@@ -71,7 +71,7 @@ Task sources from Apple Reminders (CalDAV) work the same way.
 - When the dashboard opens, it syncs if the last sync was more than 5 minutes ago.
 - It syncs again in the background every 5 minutes.
 - Syncing pauses while the browser tab is hidden and starts again when you come back to it.
-- The screensaver keeps syncing too when it shows the Tasks widget.
+- The photo frame keeps syncing too when it shows the Tasks widget.
 
 The manual sync button is always there, which helps right after you add a task on the other service.
 
@@ -89,6 +89,14 @@ Both need someone logged in, parent or child. The text box records the logged-in
 Tap a task's row to mark it done. The row gets a line through it and fades. The **Undo** button in the page header can reverse it for 30 seconds. To edit a task instead, use the small gear at the end of its row.
 
 If the task syncs with Microsoft To Do or Google Tasks, the completed state goes to that service on the next sync.
+
+### Repeating tasks
+
+In the task's window, **Repeat** offers Daily, Weekly, Every weekday, Monthly, Yearly or **Custom…** (every so many days, weeks, months or years, and when it ends), the same choices as a repeating event. A repeating task with no due date starts today.
+
+Ticking a repeating task marks it done and adds the next one, due on the rule's next date after both its due date and today, so a task ticked late is not overdue again at once. Unticking it takes the next one back, unless someone has already changed it. A repeat set to end after a number of times, or on a date, stops adding tasks when it ends.
+
+The repeat is Prism's own. A task that syncs with Microsoft To Do or Google Tasks sends each new task there as a plain task.
 
 ### Deleting tasks
 
@@ -108,6 +116,8 @@ You can sort:
 - **By due date**: overdue first, then today, then later dates, with undated tasks last.
 - **By priority**: high, then medium, then low.
 - **By title**: A to Z.
+
+The dashboard's Tasks widget has its own fixed order: overdue tasks first, then the rest by priority (high, medium, low), then by due date with undated tasks last. It lists as many as fit and counts the rest in its footer, so an overdue task is not hidden behind tasks that are not due yet.
 
 ### Grouping
 

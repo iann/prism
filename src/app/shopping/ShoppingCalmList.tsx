@@ -36,7 +36,7 @@ export function groupForCalmList(items: ShoppingItem[], order: string[]) {
   return { groups: cats.map((c) => ({ category: c, items: byCat.get(c)! })), inCart: items.filter((i) => i.checked) };
 }
 
-export function ShoppingCalmList({ items, order, allCategories, onToggle, onEdit, onAdd, onFile, label, color }: {
+export function ShoppingCalmList({ items, order, allCategories, onToggle, onEdit, onAdd, onFile, label, color, showChecked = true, focusAdd = false, onAddFocused }: {
   items: ShoppingItem[];
   /** This list's categories, in order. */
   order: string[];
@@ -52,6 +52,11 @@ export function ShoppingCalmList({ items, order, allCategories, onToggle, onEdit
   label: (category: string) => string;
   /** The category's colour; shown muted beside its heading. */
   color: (category: string) => string;
+  /** The page's Show / Hide Checked Items: hidden, the checked-off section is left out. */
+  showChecked?: boolean;
+  /** The page's Add was tapped before this list was on screen: focus the field once, then say so. */
+  focusAdd?: boolean;
+  onAddFocused?: () => void;
 }) {
   const [draft, setDraft] = useState('');
   // The item just added, waiting for its category; null shows the add field.
@@ -63,6 +68,12 @@ export function ShoppingCalmList({ items, order, allCategories, onToggle, onEdit
     if (wasFiling.current && !filing) addRef.current?.focus();
     wasFiling.current = !!filing;
   }, [filing]);
+  useEffect(() => {
+    if (!focusAdd || !addRef.current) return;
+    addRef.current.scrollIntoView?.({ block: 'center' });
+    addRef.current.focus();
+    onAddFocused?.();
+  }, [focusAdd, filing, onAddFocused]);
   // Every category, this list's own first (#1076): a list that shows one
   // category would otherwise offer a single choice.
   const own = order.filter((c) => c !== 'other');
@@ -175,7 +186,7 @@ export function ShoppingCalmList({ items, order, allCategories, onToggle, onEdit
         </section>
       ))}
 
-      {inCart.length > 0 && (
+      {showChecked && inCart.length > 0 && (
         <section className="flex flex-col" data-shopping-cart>
           <button
             type="button"

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  *
  * Help describes the app as it is after the new look (#1308): Glance, the bar
- * at the bottom, screens and Through the day each have a topic, What's new
+ * at the bottom and screens each have a topic, What's new
  * links to the full changelog, and no topic still sends anyone to a control
  * that is gone.
  */
@@ -44,9 +44,12 @@ describe('Help after the new look (#1308)', () => {
     render(<HelpView />);
     const names = topics();
     const at = names.indexOf('Getting Started');
-    expect(names.slice(at + 1, at + 4)).toEqual(['Glance', 'Getting Around', 'Screens & Through the Day']);
+    expect(names.slice(at + 1, at + 4)).toEqual(['Glance', 'Getting Around', 'Screens']);
     // The scroll spec reaches for the last topic.
     expect(names.at(-1)).toBe('Troubleshooting');
+    // Idle has its own topic, under its own name (#1352).
+    expect(names).toContain('Idle and night');
+    expect(names).not.toContain('Screensaver');
   });
 
   it("What's new links to the full changelog in a new tab", () => {
@@ -68,18 +71,40 @@ describe('Help after the new look (#1308)', () => {
     render(<HelpView />);
     const text = allTopicText();
     for (const direction of [
-      'More > Edit layout > Through the day',
       'More > Edit layout > Screen',
-      'Base dashboard',
-      'When nobody is using it',
+      // The Screen tab holds the screen's day (#1349).
+      'More > Edit layout > Screen > Shows',
+      'More > Edit layout > Screen > When idle',
+      'Idle after',
+      'Same as new screens',
+      'Arrange the photo frame',
+      'Someone using the screen sees the dashboard for that time.',
       'More > Edit layout > Widgets',
       'More > This screen > Away mode',
+      // The editor's shell (#1350): the header, its menu, and Look.
+      'Hallway screen · Editing Main dashboard',
+      'the header menu > Export',
+      // Settings > Screens holds new and unnamed screens, and Photos the captions (#1351).
+      'Settings > Screens > New and unnamed screens show',
+      'Settings > Photos > Captions and On this day',
+      'More > Edit layout > Look > Text size',
+      'More > Edit layout > Look > All widgets',
+      'Stays when idle',
+      'there is no Screen tab',
       'Settings > Security > Require the PIN for every change',
-      'Look > This screen',
       // A phone's own cards (#1354).
       'More > This phone > Cards',
       'More > This phone > Reorder',
       'More > Screens > Away mode',
+      // One model (#1352): the screen owns time, the dashboard owns content.
+      'The screen owns time and the dashboard owns content',
+      'In use',
+      'More > This screen > Idle now',
+      'More > Edit layout > Screen > When idle > Advanced',
+      'Settings > Photos > Pinned Photos',
+      'Settings > Bus Tracking',
+      // Naming a device is a button at the top of its Screen tab (#1448).
+      'More > Edit layout > Screen > Name this screen',
     ]) expect(text).toContain(direction);
     for (const gone of [
       'Nothing was removed',
@@ -95,21 +120,77 @@ describe('Help after the new look (#1308)', () => {
       '—',
       // A screen's name, dashboard and switches moved to the Screen tab (#1326).
       'Through the day > Name this device',
+      // Naming is Screen > Name this screen now, not a trip to Shows (#1448).
+      'To name a device, open the editor on it',
+      'Shows and choose Edit on Normally, or Add a time: each asks for a name first',
       'Through the day > Shows',
-      'Screen > Shows',
       'Other screens',
       'Name of screen',
       'Dashboard it shows',
       'go to Through the day',
+      // Through the day is gone, and its words with it (#1349).
+      'Through the day',
+      'Through the Day',
+      'Base dashboard',
+      'When nobody is using it',
+      'Rest after',
+      'How dark',
+      'Dim this dashboard',
+      'Look > This screen',
+      'editor\'s More',
+      'Screensaver motion',
       // The round button is only a page's Add (#1354).
       'Dashboard options',
+      // The Dashboard and More tabs, and Settings > Text Size, are gone (#1350).
+      'Edit layout > Dashboard',
+      'Dashboard > Make the default',
+      'The Dashboard tab',
+      'More > Export',
+      'More > Import',
+      'More > Share to the gallery',
+      'Reset this layout',
+      'More > Overview',
+      'Screen shape',
+      'See it at a screen size',
+      'Settings > Text Size',
+      'Stays when resting',
+      // Settings > Screens holds it now, and a row has no dashboard picker (#1351).
+      'Show on new and unnamed screens',
+      'Settings > Appearance, the Background Wallpaper card has',
+      'and the dashboard it shows',
+      // One model (#1352): no screensaver, no resting, no old places.
+      'Screensaver',
+      'screensaver',
+      'resting',
+      'never rests',
+      '(Settings > Bus)',
+      'chosen for each dashboard',
     ]) expect(text).not.toContain(gone);
   });
 
   it('on a phone, still has the topics a phone needs', () => {
     mobile = true;
     render(<HelpView />);
-    expect(topics()).toEqual(expect.arrayContaining(['Glance', 'Getting Around', 'Screens & Through the Day', 'Mobile Dashboard']));
+    expect(topics()).toEqual(expect.arrayContaining(['Glance', 'Getting Around', 'Screens', 'Mobile Dashboard']));
     expect(topics()).not.toContain('Dashboard Editor');
+  });
+});
+
+describe('directions are marked so the browser check follows them (#1423)', () => {
+  it('every "A > B" in every topic is inside a <Go>', () => {
+    render(<HelpView />);
+    const loose: string[] = [];
+    // What's new quotes past release notes, which describe the app as it was.
+    for (const name of topics().filter((t) => t !== "What's new")) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.textContent?.includes('>') && !n.parentElement?.closest('[data-help-go]')) {
+          loose.push(`${name}: ${n.parentElement?.textContent?.trim().slice(0, 80)}`);
+        }
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Help' }));
+    }
+    expect(loose).toEqual([]);
   });
 });

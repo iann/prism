@@ -97,30 +97,42 @@ test.describe('Authentication', () => {
       await modal.getByRole('button', { name: 'Letters' }).click();
       const letters = modal.locator('[data-pin-letters]');
       await expect(letters).toBeVisible();
-      const m = await modal.evaluate((el) => {
-        const card = (el.querySelector('[data-pin-letters]') as HTMLElement).closest('.bg-card')!.getBoundingClientRect();
-        const pad = el.querySelector('[data-pin-letters]')!.getBoundingClientRect();
-        const keys = [...el.querySelectorAll('[data-pin-letters] button')].map((b) => b.getBoundingClientRect());
-        return {
-          inside: pad.left >= card.left - 0.5 && pad.right <= card.right + 0.5,
-          narrowest: Math.min(...keys.map((k) => k.width)),
-          lowest: Math.min(...keys.map((k) => k.height)),
-          overflow: document.documentElement.scrollWidth - window.innerWidth,
-        };
-      });
-      expect(m.inside, 'the letters fit in the card').toBe(true);
-      expect(m.narrowest, 'a letter key is wide enough to tap').toBeGreaterThanOrEqual(30);
-      expect(m.lowest, 'and tall enough').toBeGreaterThanOrEqual(40);
-      expect(m.overflow).toBeLessThanOrEqual(0);
+      // Measured on the wall and on a phone (#1425): every key at least 40px
+      // tall, and the whole card on screen with nothing to scroll.
+      for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size);
+        const m = await modal.evaluate((el) => {
+          const card = (el.querySelector('[data-pin-letters]') as HTMLElement).closest('.bg-card')!.getBoundingClientRect();
+          const pad = el.querySelector('[data-pin-letters]')!.getBoundingClientRect();
+          const keys = [...el.querySelectorAll('[data-pin-letters] button')].map((b) => b.getBoundingClientRect());
+          return {
+            inside: pad.left >= card.left - 0.5 && pad.right <= card.right + 0.5,
+            onScreen: card.top >= 0 && card.bottom <= window.innerHeight,
+            narrowest: Math.min(...keys.map((k) => k.width)),
+            lowest: Math.min(...keys.map((k) => k.height)),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          };
+        });
+        const at = `at ${size.width}x${size.height}`;
+        expect(m.inside, `the letters fit in the card ${at}`).toBe(true);
+        expect(m.onScreen, `the card is on screen ${at}`).toBe(true);
+        expect(m.narrowest, `a letter key is wide enough to tap ${at}`).toBeGreaterThanOrEqual(30);
+        expect(m.lowest, `and tall enough ${at}`).toBeGreaterThanOrEqual(40);
+        expect(m.overflow, `nothing scrolls sideways ${at}`).toBeLessThanOrEqual(0);
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
 
       for (const ch of ['k', 'i', 't', 'e']) await modal.getByRole('button', { name: ch, exact: true }).click();
       await modal.getByRole('button', { name: 'Numbers' }).click();
       for (const d of ['4', '2']) await modal.getByRole('button', { name: d, exact: true }).click();
       await expect(page.getByRole('button', { name: child.name, exact: true })).toBeVisible({ timeout: 10_000 });
     } finally {
-      await logout(page);
+      // The child's own PIN goes back whatever happened above, and at its
+      // own length: a retry after a failed restore would otherwise read the
+      // passcode's 6 and leave every later child sign-in failing.
+      await logout(page).catch(() => undefined);
       await loginViaAPI(page, parent.name);
-      await set({ pinKind: 'digits', pinLength: kid.pinLength ?? PIN.length, pin: PIN });
+      expect((await set({ pinKind: 'digits', pinLength: PIN.length, pin: PIN })).ok()).toBe(true);
     }
   });
 
@@ -166,7 +178,9 @@ test.describe('Signed-in devices', () => {
       };
       expect(await cookieDays()).toBeLessThanOrEqual(7.01);
       await card.locator('[data-keep-signed-in]').click();
-      await expect(card.locator('[data-keep-signed-in]')).toHaveAttribute('aria-pressed', 'true');
+      // The click is the first request to its route, which the dev server
+      // compiles then: on CI that took longer than the default 5 seconds.
+      await expect(card.locator('[data-keep-signed-in]')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
       expect(await cookieDays()).toBeGreaterThan(360);
 
       // The phone shows by name; signing it out ends its session.

@@ -85,7 +85,7 @@ The page is one screen tall, so a drag springs back. It shows the parts that are
 
 A dashboard with a grid layout keeps its cards on a phone: a single column of summary cards, or tiles. In their usual order they are Weather, Calendar, Bus Tracker (once a route is set up), Chores, Tasks, Shopping, Meals, Recipes, Messages, Birthdays (when one is coming up), Goals (when there are goals) and Wishes. **Clock** and **Photos** are off until you turn them on in **More > This phone > Cards**.
 
-Tap a card to open the full page for that feature. You can reorder the cards and hide any of them from **More > This phone**.
+Tap a card to open the full page for that feature. While the bus is moving, the Bus Tracker card shows a small map of it, and a tap opens the full map in a sheet (see [Bus Tracking](BUS.md#on-a-phone)). You can reorder the cards and hide any of them from **More > This phone**.
 
 ### Calendar on mobile
 
@@ -109,15 +109,15 @@ The usual gestures:
 - **Long-press** gives the other actions (edit, delete, drag). Some lists start a drag on long-press so that swiping up and down still scrolls.
 - **Swipe left or right** moves between calendar periods. A swipe has to travel 50px, so a stray sideways movement while scrolling doesn't count.
 
-### Screensaver + Away mode behavior on PWA
+### Idle and Away mode on an installed app
 
-A phone never shows the screensaver; it dims and locks itself. An installed PWA on a larger screen does not start the screensaver or Away mode by itself either, unless it is a screen named in its editor (More > Edit layout > Screen > **Name this device**). Without a name it skips both, for these reasons:
+A phone never idles; it dims and locks itself. An installed PWA on a larger screen does not go idle or turn on Away mode by itself either, unless it is a screen named in its editor (More > Edit layout > Screen > Shows > **Normally** > **Edit**, which asks for a name). Without a name it skips both, for these reasons:
 
 - A phone has no idle time the way a kiosk does. It is either in your pocket or in your hand.
 - If Away mode turned on by itself on a phone, it would lock the family member out of their own device.
 - A photo slideshow on a phone screen only uses up the battery.
 
-A wall tablet often runs Prism as an installed app so it fills the screen. Name it in its editor (More > Edit layout > Screen > **Name this device**) and its screensaver and Away mode start on their timers as they do in a browser.
+A wall tablet often runs Prism as an installed app so it fills the screen. Name it in its editor (More > Edit layout > Screen > Shows > **Normally** > **Edit**, which asks for a name) and it goes idle and turns on Away mode on their timers as it does in a browser.
 
 ### Common workflows
 
@@ -127,7 +127,7 @@ Install Prism as a PWA on the phone. It opens on the dashboard: Glance's phone p
 
 #### Tablet permanently mounted in the kitchen
 
-Open it in full-screen Chrome or use kiosk mode, or install it as a PWA and name the screen (More > Edit layout > Screen > **Name this device**) so it rests and goes idle. On the dashboard the dock may wait behind the small **Menu** tab on the bottom edge; a tap brings it up. If photos come up for the wrong shape, set **Orientation** in More > Edit layout > Look, under **This screen**.
+Open it in full-screen Chrome or use kiosk mode, or install it as a PWA and name the screen (More > Edit layout > Screen > Shows > **Normally** > **Edit**, which asks for a name) so it rests and goes idle. On the dashboard the dock may be out of sight: a tap brings up the small **Menu** tab on the bottom edge, and a tap on the tab brings the dock. If photos come up for the wrong shape, set **Orientation** in More > Edit layout > Screen > Advanced.
 
 #### Phone in shopping mode at the grocery store
 
@@ -162,13 +162,13 @@ html { font-size: 16px; }                                        /* phone defaul
 
 The `pointer: fine` and `pointer: coarse` media queries tell a mouse (a laptop) apart from touch (a tablet kiosk) at the same screen size. The same 13" screen gets 14px on a laptop with a mouse and 20px on a touch tablet.
 
-To make a whole dashboard read larger or smaller, use *Settings > Text Size*.
+To make a whole dashboard read larger or smaller, use *More > Edit layout > Look > Text size*.
 
 ### Orientation detection
 
 The `useOrientation` hook listens for `resize` and `orientationchange` events and returns the current orientation. The navigation is the same in either orientation: the dock at the bottom.
 
-You can set an orientation in More > Edit layout > Look, under **This screen**: **Orientation** (Detect, Landscape or Portrait). It only affects which photos and wallpapers are matched by orientation. The layout keeps following the detected orientation of the screen (its width against its height).
+You can set an orientation in More > Edit layout > Screen > Advanced: **Orientation** (Detect, Landscape or Portrait). It only affects which photos and wallpapers are matched by orientation. The layout keeps following the detected orientation of the screen (its width against its height).
 
 ### Notification badges (planned)
 

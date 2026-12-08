@@ -388,6 +388,7 @@ export function WeekView({
               return (
                 <LandscapeDayHeader
                   key={date.toISOString()}
+                  bordered={bordered}
                   date={date}
                   today={isSameDay(date, displayNow)}
                   isPast={isPast}
@@ -482,6 +483,7 @@ export function WeekView({
               return (
                 <LandscapeDayBody
                   key={date.toISOString()}
+                  bordered={bordered}
                   date={date}
                   today={isSameDay(date, displayNow)}
                   isPast={isPast}
@@ -765,6 +767,7 @@ function LandscapeDayBody({
   cards,
   enableDnd,
   transparentMode,
+  bordered,
   style,
   children,
 }: {
@@ -774,6 +777,8 @@ function LandscapeDayBody({
   cards: boolean;
   enableDnd: boolean;
   transparentMode: boolean;
+  /** Grid lines: the line between day columns (#1406). */
+  bordered: boolean;
   style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
@@ -782,8 +787,10 @@ function LandscapeDayBody({
     <div
       ref={cards && enableDnd ? droppable.setNodeRef : undefined}
       data-droppable-day={cards && enableDnd ? droppable.droppableId : undefined}
+      data-week-column=""
       className={cn(
-        'relative flex-1 min-w-0 h-full border-l border-border',
+        'relative flex-1 min-w-0 h-full',
+        bordered && 'border-l border-border',
         !transparentMode && isPast && 'bg-muted/10',
         // For today: 3-sided border (left + right + bottom, no top) so it joins
         // seamlessly with LandscapeDayHeader's 3-sided border to form a single
@@ -810,6 +817,7 @@ function LandscapeDayHeader({
   cards,
   enableDnd,
   transparentMode,
+  bordered,
   style,
   children,
 }: {
@@ -819,6 +827,8 @@ function LandscapeDayHeader({
   cards: boolean;
   enableDnd: boolean;
   transparentMode: boolean;
+  /** Grid lines: the line between day columns (#1406). */
+  bordered: boolean;
   style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
@@ -828,7 +838,8 @@ function LandscapeDayHeader({
       ref={cards && enableDnd ? droppable.setNodeRef : undefined}
       data-droppable-day={cards && enableDnd ? droppable.droppableId : undefined}
       className={cn(
-        'flex-1 min-w-0 border-l border-border',
+        'flex-1 min-w-0',
+        bordered && 'border-l border-border',
         !transparentMode && isPast && 'bg-muted/20',
         // For today: 3-sided border (top + left + right, no bottom) using
         // the shared one-pixel border so it joins seamlessly with LandscapeDayBody's

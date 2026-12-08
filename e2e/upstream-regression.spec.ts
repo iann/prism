@@ -163,19 +163,20 @@ test.describe('Upstream regression contracts', () => {
     await page.goto('/');
     await waitForStableUi(page, 700);
 
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('button', { name: 'Start screensaver' }).click();
-    const settingsButton = page.getByRole('button', { name: 'Screensaver settings' });
+    // The personal fork has no dock More panel; start the frame directly and
+    // use its own corner settings control.
+    await page.evaluate(() => window.dispatchEvent(new Event('prism:screensaver')));
+    const settingsButton = page.getByRole('button', { name: 'Photo frame settings' });
     await expect(settingsButton).toBeVisible();
-    await settingsButton.click();
+    await settingsButton.click({ force: true });
 
-    await expect(page.getByRole('heading', { name: 'Screensaver' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Photo frame' })).toBeVisible();
     const effect = page.getByRole('combobox', { name: 'Transition effect' });
     await expect(effect).toHaveValue('off');
     await effect.selectOption('fade');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('prism-screensaver-motion'))).toBe('fade');
 
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('heading', { name: 'Screensaver' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Photo frame' })).toBeHidden();
   });
 });

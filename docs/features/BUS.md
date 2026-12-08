@@ -60,7 +60,7 @@ While a linked trip is running, the Bus Tracker widget fills with a map of the b
 
 Projected times start from the provider's planned stop times, shifted by how late or early the bus reached its latest stop. Before the first stop, the start of the trip sets the shift: a bus that leaves the depot late, or is still parked after its planned start, moves every stop later at once, because a bus seldom makes up a late start. A projected time is never earlier than now.
 
-From the bus's last reported position, a dashed line shows the road still ahead, following the way the bus drove it on its last trip (mornings and afternoons each have their own). Between reports the marker moves along that line, so it turns where the road turns, and the solid line replaces the dashes as each new position comes in. Until there is an earlier trip to follow, the line joins the remaining stops in straight lines. The solid line behind the bus is made only of positions it really reported.
+From the bus's last reported position, a dashed line shows the road still ahead, following the way the bus usually drives it, pooled from its recent trips (mornings and afternoons each have their own). Between reports the marker moves along that line, so it turns where the road turns, and the solid line replaces the dashes as each new position comes in. Until there is an earlier trip to follow, the line joins the remaining stops in straight lines. The solid line behind the bus follows those usual streets between the positions it reported, so it turns the corners instead of cutting across them; where the bus left its usual streets, the line goes straight through the positions it reported there.
 
 Positions come every few seconds and are already a little old when they arrive, so the marker shows where the bus most likely is now. It keeps going along the last heading, slowing the longer there is no update, for up to 20 seconds. It never goes past the next stop, and it stays put while the bus is stopped or its doors are open. It doesn't jump backwards for a small correction: if the next update is a little behind it, the marker waits up to 10 seconds for the bus to catch up, then backs up gently if it must. A real turnaround moves it at once. Showing the bus behind where it really is would suggest you have more time than you do. After 90 seconds with no update the marker fades.
 
@@ -135,9 +135,13 @@ The BusTracker widget shows a row for each route. Each row has:
 
 With six or more checkpoints, the dots wrap onto two rows that read in order, left to right on the top row and then left to right on the bottom row, joined by a U-turn on the right. This keeps the widget from getting too wide.
 
-#### On the screensaver
+#### On a phone
 
-You can also put the Bus Tracker widget on the screensaver canvas (it's hidden there by default). It shows the same full train-map widget, with no cut-down version. It helps when a child checks the wall display on the way out of the door.
+On a phone, a dashboard of cards shows a Bus Tracker card (or a Bus tile) with the arrival line at your stop. While the bus is moving, the card also shows a small map with the bus on it, under that line. Tap the card, or the tile, to open the full map in a sheet, with the same card of arrival time and lateness as on the wall and its + and - buttons. Before the trip starts and once it is done, the card shows the arrival line alone and a tap does nothing. Glance's phone page has no bus line.
+
+#### On the photo frame
+
+You can also put the Bus Tracker widget on a dashboard's photo frame arrangement (More > Edit layout > Screen > When idle > **Arrange the photo frame**; it's hidden there by default). It shows the same full train-map widget, with no cut-down version. It helps when a child checks the wall screen on the way out of the door.
 
 ### When to leave
 

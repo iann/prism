@@ -1,6 +1,7 @@
 import { test, expect, type Page, type TestInfo, type BrowserType } from '@playwright/test';
 import { getSeededParentId } from './helpers/auth';
 import { waitForQuiet } from './helpers/network';
+import { runSQL } from './helpers/reset';
 
 /**
  * Geometry checks for the calendar grid.
@@ -32,7 +33,7 @@ async function openCalendar(page: Page, mode: 'cards' | 'inline', view = 'multiW
   await page.addInitScript(([m, v]) => {
     localStorage.setItem('prism-calendar-view-type', v as string);
     localStorage.setItem('prism-calendar-display-mode', m as string);
-    localStorage.setItem('prism-calendar-bordered', 'true');
+    localStorage.setItem('prism-calendar-grid-lines', 'true');
   }, [mode, view]);
   await page.goto('/calendar');
   // The page's loading state is not the same as a quiet network: background
@@ -371,22 +372,45 @@ async function mockCalendarEvents(page: Page, events: Array<Record<string, unkno
   });
   await page.route('**/api/events**', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
+    // The widget reads the server-shaped calendarSource, not the flat legacy
+    // calendarId/calendarName fields used by these fixtures.
+    const shaped = events.map((event) => ({
+      ...event,
+      calendarSource: {
+        id: String(event.calendarId ?? 'e2e-calendar'),
+        name: String(event.calendarName ?? 'E2E fixtures'),
+        color: String(event.color ?? '#3B82F6'),
+      },
+    }));
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ events, total: events.length, dateRange: { start: '', end: '' }, limit: 100, offset: 0 }),
+      body: JSON.stringify({ events: shaped, total: shaped.length, dateRange: { start: '', end: '' }, limit: 100, offset: 0 }),
     });
   });
 }
 
 /**
- * A day this month for a test to fill with its own events, clear of anything
- * the seed put near it. The seed places events relative to the day it runs, so
- * a fixed date (the 12th) collided with them some days and the busy day held
- * more than the test made (#1102). Days far from today come first, and one is
- * taken only if no seeded event touches that date in any zone CI uses: Tokyo's
- * day starts at 15:00 UTC the day before, Chicago's ends at 06:00 UTC the day
- * after. Returns the day of the month.
+ * Noon UTC on 15 March 2031: the same date in every zone CI uses (Tokyo,
+ * Chicago, UTC), years past the seed's dated events, so only its weekly ones
+ * are there. The busy-day tests fix the browser clock here. On the real clock
+ * they needed a free day this month, and late in a month the seed can cover
+ * every day (it did on 2026-11-30). A fixed date, not one that moves with the
+ * clock, so the month's shape, and so every cell's height, is the same on
+ * every run.
+ */
+function farMidMonth(): Date {
+  return new Date(Date.UTC(2031, 2, 15, 12));
+}
+
+/**
+ * A day of `now`'s month for a test to fill with its own events, as clear as
+ * possible of seeded ones. The seed places events relative to the day it runs,
+ * so a fixed date collided with them some days (#1102). A seeded event counts
+ * against a day if it touches that date in any zone CI uses: Tokyo's day
+ * starts at 15:00 UTC the day before, Chicago's ends at 06:00 UTC the day
+ * after. Callers pass farMidMonth(), where only weekly events remain, and
+ * count any that are left. Returns the day of the month.
  */
 async function quietDay(page: Page, now: Date): Promise<number> {
   const y = now.getFullYear();
@@ -500,38 +524,49 @@ for (const pointer of POINTERS) {
 test.describe('3 Months folds a busy day', () => {
   test('at 1080p and 720p a busy day shows "+N" and keeps every event inside its cell', async ({ playwright }, info) => {
     test.skip(!HAS_TEST_DB, 'Set E2E_HAS_TEST_DB=1 against a fresh-seeded DB');
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     const parentId = getSeededParentId();
-    // One set of events for both sizes: creating events is rate limited per user.
     const { browser, page } = await pointerPage(playwright, info, 1, { width: 1920, height: 1080 });
     const login = await page.request.post('/api/auth/login', { data: { userId: parentId, pin: PIN } });
     expect(login.ok(), 'precondition: login must succeed').toBe(true);
-    // A day of the current month is always in the middle mini month. Six is
-    // more than a 1080p cell holds (four) and needs no other events that day.
-    const now = new Date();
-    const dom = await quietDay(page, now);
-    const busyDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(dom).padStart(2, '0')}`;
+    // Each size on a fixed far clock, so its month, and so every cell's height,
+    // is the same on every run, and the busy day (a day of the middle mini
+    // month, the quietest there) holds only this test's six events (#1414).
+    // 1080p on farMidMonth(), a six-week month: the case seen folding there.
+    // 720p on April 2031, a five-week month whichever day the week starts on,
+    // where "+N" sits under the events; and on farMidMonth() again, where a
+    // six-week month leaves a day no room for the "+N" row, so it goes beside
+    // the day number (#1443).
+    const cases = [
+      { width: 1920, height: 1080, T: farMidMonth() },
+      { width: 1280, height: 720, T: new Date(Date.UTC(2031, 3, 15, 12)) },
+      { width: 1280, height: 720, T: farMidMonth() },
+    ];
     const created: string[] = [];
     try {
-      for (let i = 0; i < 6; i++) {
-        // In UTC, 07:00-12:30 on a day is that day in every zone CI uses: the
-        // runner and server in Tokyo, the browser in Chicago or Tokyo.
-        const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), dom, 7 + i));
-        const res = await postEvent(page, {
-          title: `Busy day e2e ${i + 1}`,
-          startTime: start.toISOString(),
-          endTime: new Date(start.getTime() + 30 * 60_000).toISOString(),
-          allDay: false,
-          createdBy: parentId,
-        });
-        expect(res.status()).toBe(201);
-        created.push((await res.json()).id);
-      }
-      for (const [width, height] of [[1920, 1080], [1280, 720]] as const) {
+      for (const [n, { width, height, T }] of cases.entries()) {
+        const now = new Date(T.getUTCFullYear(), T.getUTCMonth(), 15, 12);
+        const dom = await quietDay(page, now);
+        const busyDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(dom).padStart(2, '0')}`;
+        for (let i = 0; i < 6; i++) {
+          // In UTC, 07:00-12:30 on a day is that day in every zone CI uses: the
+          // runner and server in Tokyo, the browser in Chicago or Tokyo.
+          const start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), dom, 7 + i));
+          const res = await postEvent(page, {
+            title: `Busy day e2e ${i + 1}`,
+            startTime: start.toISOString(),
+            endTime: new Date(start.getTime() + 30 * 60_000).toISOString(),
+            allDay: false,
+            createdBy: parentId,
+          });
+          expect(res.status()).toBe(201);
+          created.push((await res.json()).id);
+        }
+        if (n === 0) await page.clock.install({ time: T });
+        else await page.clock.setSystemTime(T);
         await page.setViewportSize({ width, height });
         await openCalendarView(page, 'threeMonth');
-        // Found by date, not by title: at 720p the cell shows one event, and a
-        // seeded event that sorts first (all-day, or earlier) may take that spot.
+        // Found by date, not by title: a day at 720p may show no event at all.
         const day = page.locator(`[data-three-month-day="${busyDate}"]`);
         await expect(day, `${width}x${height}: the busy day`).toHaveCount(1);
         // The cell is drawn before its events arrive: wait for the fold, or
@@ -549,11 +584,29 @@ test.describe('3 Months folds a busy day', () => {
             triggerFont: trigger ? parseFloat(getComputedStyle(trigger).fontSize) : 0,
             chips: chips.length,
             chipHeight: chips.length ? Math.max(...chips.map((c) => c.height)) : 0,
+            gap: trigger?.parentElement?.parentElement ? parseFloat(getComputedStyle(trigger.parentElement.parentElement).rowGap) || 0 : 0,
             spill: [...chips, ...(t ? [t] : [])].filter((c) => c.bottom > r.bottom + 0.5 || c.right > r.right + 0.5).length,
             free: t && list ? list.bottom - t.bottom : 0,
+            // Clipped: cut off by a box between it and the cell that hides
+            // overflow, as the day's list did at 720p in a six-week month (#1443).
+            clipped: (() => {
+              if (!t) return false;
+              for (let el = trigger!.parentElement; el && el !== cell; el = el.parentElement) {
+                const cs = getComputedStyle(el);
+                if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
+                const b = el.getBoundingClientRect();
+                if (t.top < b.top - 0.5 || t.bottom > b.bottom + 0.5 || t.left < b.left - 0.5 || t.right > b.right + 0.5) return true;
+              }
+              return false;
+            })(),
+            // The day number is the first thing in the cell's date row.
+            onNumber: (() => {
+              const n = cell.querySelector('span')?.getBoundingClientRect();
+              return !!(t && n && t.left < n.right - 0.5 && n.left < t.right - 0.5 && t.top < n.bottom - 0.5 && n.top < t.bottom - 0.5);
+            })(),
           };
         });
-        const at = `${width}x${height}`;
+        const at = `${width}x${height} in ${T.toISOString().slice(0, 7)}`;
         expect(box.label, `${at}: a busy day folds into +N`).toMatch(/^\+\d+$/);
         expect(box.name, `${at}: the short label keeps its full accessible name`).toMatch(/\d/);
         expect(box.triggerFont, `${at}: +N at the floor`).toBeGreaterThanOrEqual(13.95);
@@ -588,9 +641,10 @@ test.describe('busy days page on the wall', () => {
     const { browser, page } = await pointerPage(playwright, info, 1, { width: 1920, height: 1080 });
     const login = await page.request.post('/api/auth/login', { data: { userId: parentId, pin: PIN } });
     expect(login.ok(), 'precondition: login must succeed').toBe(true);
-    // A day of the current month is always in the month grid. Each project
+    // A mid-month day is always in the month grid. Each project
     // runs in parallel against one database, so the titles carry its name.
-    const now = new Date();
+    const T = farMidMonth();
+    const now = new Date(T.getUTCFullYear(), T.getUTCMonth(), 15, 12);
     const dom = await quietDay(page, now);
     const busyDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(dom).padStart(2, '0')}`;
     const tag = info.project.name;
@@ -947,4 +1001,143 @@ test.describe('clock fits its tile', () => {
       }
     });
   }
+});
+
+/**
+ * Manage calendars on a phone: every calendar card fits inside the sheet,
+ * and has most of the phone's width.
+ *
+ * The sheet is a grid, and a grid's implicit column is as wide as its widest
+ * content, so a card full of rows pushed the column past the sheet's edge and
+ * the sheet cut off every switch on the right. Measured at an iPhone's width
+ * with a synced calendar whose card has every row.
+ */
+test.describe('Manage calendars on a phone', () => {
+  test('every calendar card and switch fits inside the sheet', async ({ playwright }, info) => {
+    test.skip(!HAS_TEST_DB, 'Set E2E_HAS_TEST_DB=1 against a fresh-seeded DB');
+    test.setTimeout(180_000);
+    // Each project runs in parallel against one database: its own calendar.
+    const tag = `${info.project.name}-${Date.now()}`;
+    const name = `School band e2e ${tag}`;
+    runSQL(
+      `INSERT INTO calendar_sources (provider, source_calendar_id, dashboard_calendar_name, display_name, color, last_synced) ` +
+      `VALUES ('google', 'e2e-${tag}@example.com', '${name}', '${name}', '#F59E0B', now());`,
+    );
+    const browser = await playwright.chromium.launch();
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+        baseURL: info.project.use.baseURL, timezoneId: info.project.use.timezoneId,
+      });
+      const page = await context.newPage();
+      const login = await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } });
+      expect(login.ok(), 'precondition: login must succeed').toBe(true);
+      await page.goto('/calendar');
+      await page.getByRole('button', { name: 'More options', exact: true }).click({ timeout: 60_000 });
+      await page.getByRole('menuitem', { name: 'Manage calendars' }).click();
+      const sheet = page.getByRole('dialog');
+      await expect(sheet.getByText(name)).toBeVisible({ timeout: 60_000 });
+
+      const m = await sheet.evaluate((d) => {
+        const box = d.getBoundingClientRect();
+        const switches = [...d.querySelectorAll('[role="switch"]')].map((s) => s.getBoundingClientRect().right);
+        const card = d.querySelector('[data-calendar-card]')!.getBoundingClientRect().width;
+        return { scrollWidth: d.scrollWidth, clientWidth: d.clientWidth, right: box.right, switches, card };
+      });
+      expect(m.switches.length, 'premise: the card shows its switches').toBeGreaterThan(3);
+      expect(m.scrollWidth, 'nothing in the sheet is wider than the sheet').toBeLessThanOrEqual(m.clientWidth);
+      expect(Math.max(...m.switches), 'every switch is inside the sheet').toBeLessThanOrEqual(m.right);
+      // The sheet's margins and padding leave the card most of the phone: at
+      // the desk's 32px padding and 16px margins it had two thirds (260 of 390).
+      expect(m.card, 'a calendar card has most of the phone\'s width').toBeGreaterThanOrEqual(390 * 0.72);
+    } finally {
+      await browser.close();
+      runSQL(`DELETE FROM calendar_sources WHERE source_calendar_id = 'e2e-${tag}@example.com';`);
+    }
+  });
+});
+
+// View > Grid lines (#1406): off means no line between days in any
+// view, on means a 1px line. Month draws its lines as 1px gaps, 2 Weeks in
+// Cards as each card's border, Week as each day column's left border.
+test.describe('Grid lines turn on and off', () => {
+  async function openWithLines(page: Page, view: string, mode: 'cards' | 'inline', on: boolean) {
+    if (HAS_TEST_DB) {
+      const login = await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } });
+      expect(login.ok(), 'precondition: login must succeed before measuring').toBe(true);
+    }
+    await page.addInitScript(([v, m, b]) => {
+      localStorage.setItem('prism-calendar-view-type', v as string);
+      localStorage.setItem('prism-calendar-display-mode', m as string);
+      localStorage.setItem('prism-calendar-grid-lines', b as string);
+    }, [view, mode, String(on)]);
+    await page.goto('/calendar');
+    await waitForQuiet(page);
+  }
+
+  for (const on of [true, false]) {
+    const want = on ? 1 : 0;
+
+    test(`Month: ${on ? '1px' : 'no'} gap between days with Grid lines ${on ? 'on' : 'off'}`, async ({ page }) => {
+      await openWithLines(page, 'month', 'cards', on);
+      const cells = page.locator('[data-month-day]');
+      await expect(cells.first()).toBeVisible({ timeout: 30000 });
+      const gap = await page.evaluate(() => {
+        const [a, b] = [...document.querySelectorAll('[data-month-day]')].map((el) => el.getBoundingClientRect());
+        return Math.round(b!.left - a!.right);
+      });
+      expect(gap).toBe(want);
+    });
+
+    test(`2 Weeks (Cards): ${on ? 'a' : 'no'} card border with Grid lines ${on ? 'on' : 'off'}`, async ({ page }) => {
+      await openWithLines(page, 'multiWeek', 'cards', on);
+      await expect(page.locator('[data-multiweek-day]').first()).toBeVisible({ timeout: 30000 });
+      const widths = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-multiweek-day]')].map((el) => parseFloat(getComputedStyle(el).borderLeftWidth)));
+      expect(Math.max(...widths)).toBe(want);
+      expect(Math.min(...widths)).toBe(want);
+    });
+
+    test(`Week: ${on ? 'a' : 'no'} line between day columns with Grid lines ${on ? 'on' : 'off'}`, async ({ page }) => {
+      await openWithLines(page, 'week', 'inline', on);
+      await expect(page.locator('[data-week-column]').first()).toBeVisible({ timeout: 30000 });
+      const widths = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-week-column]')].map((el) => parseFloat(getComputedStyle(el).borderLeftWidth)));
+      expect(widths).toHaveLength(7);
+      expect(new Set(widths)).toEqual(new Set([want]));
+    });
+
+    test(`Agenda: ${on ? 'a' : 'no'} rail and line between days with Grid lines ${on ? 'on' : 'off'}`, async ({ page }) => {
+      await openWithLines(page, 'agenda', 'cards', on);
+      await expect(page.locator('[data-agenda-day]').nth(1)).toBeVisible({ timeout: 30000 });
+      const lines = await page.evaluate(() => ({
+        rails: [...document.querySelectorAll('[data-agenda-rail]')].map((el) => parseFloat(getComputedStyle(el).borderLeftWidth)),
+        dividers: [...document.querySelectorAll('[data-agenda-day]')].slice(1).map((el) => parseFloat(getComputedStyle(el).borderTopWidth)),
+      }));
+      expect(new Set(lines.rails)).toEqual(new Set([on ? 2 : 0]));
+      expect(new Set(lines.dividers)).toEqual(new Set([want]));
+    });
+  }
+
+  test('Grid lines are on for a device that never chose', async ({ page }) => {
+    if (HAS_TEST_DB) {
+      const login = await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } });
+      expect(login.ok()).toBe(true);
+    }
+    // A device from before #1406 stored the old key as "false", when off
+    // still drew lines: it must not turn the lines off now.
+    await page.addInitScript(() => {
+      localStorage.setItem('prism-calendar-view-type', 'month');
+      localStorage.removeItem('prism-calendar-grid-lines');
+      localStorage.setItem('prism-calendar-bordered', 'false');
+    });
+    await page.goto('/calendar');
+    await waitForQuiet(page);
+    await expect(page.locator('[data-month-day]').first()).toBeVisible({ timeout: 30000 });
+    const gap = await page.evaluate(() => {
+      const [a, b] = [...document.querySelectorAll('[data-month-day]')].map((el) => el.getBoundingClientRect());
+      return Math.round(b!.left - a!.right);
+    });
+    expect(gap).toBe(1);
+  });
 });

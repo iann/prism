@@ -4,10 +4,11 @@ import { getSeededParentId } from './helpers/auth';
 import { TODAY_TEMPLATE, DEFAULT_TEMPLATE } from '../src/lib/constants/layoutTemplates';
 import { deleteLayout } from './helpers/cleanup';
 import { onCanvas } from './helpers/canvasEditor';
+import { openDock } from './helpers/dock';
 
 /**
- * The dock on the wall (#922): a Menu word at rest, a labelled one-row dock on
- * a touch, gone after ten quiet seconds, and More with every other page and
+ * The dock on the wall (#922, #1446): nothing at rest, the Menu tab on a tap,
+ * a labelled one-row dock from the tab, gone after ten quiet seconds, and More with every other page and
  * this screen's jobs. Measured, at the wall's size and the small tablet's.
  */
 const HAS_TEST_DB = process.env.E2E_HAS_TEST_DB === '1';
@@ -88,19 +89,21 @@ test.describe('the dock on the wall', () => {
   }
 
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }]) {
-    test(`Menu at rest, a labelled one-row dock on a touch, gone after ten seconds, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    test(`nothing at rest, the Menu tab on a tap, a labelled one-row dock from it, gone after ten seconds, at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       // The clock is installed so the ten seconds can pass at once; taps are
       // raw mouse events, which need no animation frames.
       await page.clock.install();
       const layout = await openToday(page);
       try {
-        await expect(page.locator('[data-dock-menu]')).toBeVisible();
+        await expect(page.locator('[data-dock-menu]')).toBeHidden();
         await expect(page.locator('[data-dock]')).toHaveAttribute('aria-hidden', 'true');
         await expect(page.locator('aside')).toHaveCount(0); // no rail on the wall
         const clockBefore = await page.locator('[data-today-clock]').boundingBox();
 
         await page.mouse.click(viewport.width / 2, viewport.height / 2);
+        await expect(page.locator('[data-dock-menu]')).toBeVisible();
+        await page.locator('[data-dock-menu]').click();
         await expect(page.locator('[data-dock]')).not.toHaveAttribute('aria-hidden', 'true');
         const m = await page.evaluate(() => {
           const items = [...document.querySelectorAll('[data-dock] > a, [data-dock] > button')];
@@ -123,62 +126,82 @@ test.describe('the dock on the wall', () => {
 
         await page.clock.runFor(11_000);
         await expect(page.locator('[data-dock]')).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.locator('[data-dock-menu]')).toBeHidden();
+        // A tap brings the tab back up.
+        await page.mouse.click(viewport.width / 2, viewport.height / 2);
         await expect(page.locator('[data-dock-menu]')).toBeVisible();
+        await page.waitForTimeout(400); // its slide up
 
         // #989: a tab on the bottom edge, holding Menu...
         const tab = page.locator('[data-dock-menu-tab]');
         await expect(tab).toContainText('Menu');
         const rest = (await tab.boundingBox())!;
-        // ...that can be read with no photo behind it, in either theme.
+        // ...that can be read with no photo behind it, in either theme, and at
+        // night, when Today dims the page behind it. The tab is its own glass,
+        // so what is read is its text against that glass laid over the page.
+        // Colours go through a canvas, since Chromium reports some (Tailwind's
+        // colour-mix ones) in oklab rather than rgb.
         const contrast = await tab.evaluate((el) => {
           if (document.documentElement.hasAttribute('data-wallpaper')) return 99;
-          const rgba = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
-          const rgb = (c: string): [number, number, number] => { const [r = 0, g = 0, b = 0] = rgba(c); return [r, g, b]; };
-          const lum = ([r, g, b]: [number, number, number]) => {
-            const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+          const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+          const rgba = (c: string): [number, number, number, number] => {
+            ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1);
+            const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
           };
-          const text = lum(rgb(getComputedStyle(el).color));
-          // The page's own ground: the first painted background under the tab.
-          let bg = 'rgb(255, 255, 255)';
+          const lum = ([r, g, b]: number[]) => {
+            const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+            return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
+          };
+          // The page's own ground: the painted backgrounds under the tab, top
+          // down, laid over white.
+          const layers: Array<[number, number, number, number]> = [];
           for (const e of document.elementsFromPoint(innerWidth / 2, innerHeight - 60)) {
-            const c = getComputedStyle(e).backgroundColor;
-            const a = rgba(c)[3];
-            if (c !== 'transparent' && (a === undefined || a > 0.5)) { bg = c; break; }
+            if (e.closest('[data-dock-menu]')) continue;
+            const c = rgba(getComputedStyle(e).backgroundColor);
+            if (c[3] > 0) layers.push(c);
+            if (c[3] >= 1) break;
           }
-          const page = lum(rgb(bg));
-          return (Math.max(text, page) + 0.05) / (Math.min(text, page) + 0.05);
+          let ground = [255, 255, 255];
+          for (const [r, g, b, a] of layers.reverse()) ground = [r, g, b].map((v, i) => v * a + ground[i]! * (1 - a));
+          const [r, g, b, a] = rgba(getComputedStyle(el).backgroundColor);
+          const glass = [r, g, b].map((v, i) => v * a + ground[i]! * (1 - a));
+          const text = lum(rgba(getComputedStyle(el).color));
+          const seen = lum(glass);
+          return (Math.max(text, seen) + 0.05) / (Math.min(text, seen) + 0.05);
         });
         expect(contrast, 'Menu readable on the page').toBeGreaterThanOrEqual(3);
         // ...and over the wallpaper, even where a pale page (the bus map) sits
-        // behind it: the tab's own glass over white, against its text.
+        // behind it: the tab's own glass over white, against its text. Its
+        // colours ease over half a second, so the change is read with the
+        // easing off.
         const overPale = await tab.evaluate((el) => {
+          const ease = el.style.transition;
+          el.style.transition = 'none';
           document.documentElement.setAttribute('data-wallpaper', '');
-          const rgba = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+          const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+          const rgba = (c: string): [number, number, number, number] => {
+            ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1);
+            const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+            return [r, g, b, a / 255];
+          };
           const lum = ([r, g, b]: number[]) => {
             const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
             return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!);
           };
           const cs = getComputedStyle(el);
-          const [r = 255, g = 255, b = 255, a = 1] = rgba(cs.backgroundColor);
+          const [r, g, b, a] = rgba(cs.backgroundColor);
           const glass = [r, g, b].map((v) => v * a + 255 * (1 - a));
           const text = lum(rgba(cs.color));
           const ground = lum(glass);
           document.documentElement.removeAttribute('data-wallpaper');
+          el.style.transition = ease;
           return (Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05);
         });
         expect(overPale, 'Menu readable over the wallpaper on a pale page').toBeGreaterThanOrEqual(4.5);
         expect(Math.abs(rest.y + rest.height - viewport.height), 'on the bottom edge').toBeLessThanOrEqual(1);
-        // ...that shrinks to a nub after a few quiet seconds...
-        await page.clock.runFor(9_000);
-        await expect(page.locator('[data-dock-menu]')).toHaveAttribute('data-nub', 'true');
-        await page.waitForTimeout(700);
-        const nub = (await tab.boundingBox())!;
-        expect(nub.width).toBeLessThanOrEqual(44);
-        expect(nub.height).toBeLessThanOrEqual(8);
-        expect(Math.abs(nub.y + nub.height - viewport.height)).toBeLessThanOrEqual(1);
-        // ...and a tap anywhere brings the dock back.
-        await page.mouse.click(viewport.width / 2, viewport.height / 2);
+        // ...and a tap on it brings the dock.
+        await page.locator('[data-dock-menu]').click();
         await expect(page.locator('[data-dock]')).not.toHaveAttribute('aria-hidden', 'true');
       } finally {
         await deleteLayout(page, layout.id);
@@ -190,7 +213,7 @@ test.describe('the dock on the wall', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     const layout = await openToday(page);
     try {
-      await page.locator('[data-dock-menu]').click();
+      await openDock(page);
       const onDock = await page.locator('[data-dock] [data-dock-item]').evaluateAll((els) => els.map((e) => e.getAttribute('data-dock-item')));
       await page.locator('[data-dock-more]').click();
       const panel = page.locator('[data-dock-more-panel]');
@@ -374,6 +397,29 @@ test.describe('the dock on the wall', () => {
       }
     });
   }
+
+  // On a phone the dock is see-through glass, so the page reads through it as
+  // it scrolls under; on the wall it stays solid.
+  test('on a phone the dock is see-through glass; on the wall it is solid', async ({ page }) => {
+    const look = async () => page.locator('[data-dock]').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      // rgb(r, g, b, a), rgb(r g b / a), or another space such as oklab(l a b / alpha).
+      const args = /\(([^)]+)\)/.exec(cs.backgroundColor)?.[1] ?? '';
+      const alpha = args.includes('/') ? args.split('/')[1]?.trim() : args.split(',')[3]?.trim();
+      return { alpha: alpha === undefined ? 1 : Number(alpha), blur: cs.backdropFilter || (cs as unknown as { webkitBackdropFilter?: string }).webkitBackdropFilter || '' };
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/chores');
+    await expect(page.locator('[data-dock]')).toBeVisible({ timeout: 60_000 });
+    const phone = await look();
+    expect(phone.alpha, 'the phone dock lets the page through').toBeLessThan(0.8);
+    expect(phone.blur, 'and blurs it').toContain('blur');
+
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/chores');
+    await expect(page.locator('[data-dock]')).toBeVisible({ timeout: 60_000 });
+    expect((await look()).alpha, 'the wall dock is solid').toBe(1);
+  });
 
   // #1353: from a phone you edit a screen, never the phone. More has Edit a
   // screen under Screens, and the editor says which screen it is.

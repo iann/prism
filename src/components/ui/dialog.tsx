@@ -110,6 +110,10 @@ const DialogContent = React.forwardRef<
       }}
       className={cn(
         'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg',
+        // One column no wider than the sheet. A grid's implicit column is as
+        // wide as its widest content, so a long row pushed past the sheet's
+        // edge and the sheet cut it off (Manage calendars on a phone).
+        'grid-cols-[minmax(0,1fr)]',
         'translate-x-[-50%] translate-y-[-50%] gap-4',
         'border bg-card p-6 shadow-xl border-border/55',
         'max-h-[85vh] md:max-h-[90vh] overflow-y-auto',

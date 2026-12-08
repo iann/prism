@@ -277,6 +277,7 @@ function DayCell({
     <div
       ref={cards && enableDnd ? droppable.setNodeRef : undefined}
       data-droppable-day={cards && enableDnd ? droppable.droppableId : undefined}
+      data-multiweek-day=""
       className={cn(
         'relative flex flex-col overflow-visible rounded-md',
         // In 1W mode (showAll=true) the column sizes to its content. In
@@ -286,10 +287,10 @@ function DayCell({
         isPast && !cellBgStyle && 'opacity-50',
         !cellBgStyle && 'bg-calendar-surface',
         today && !cellBgStyle && 'bg-calendar-today',
-        // Cards always retain their boundary. In inline mode the grid-lines
-        // setting alone controls whether day-cell boundaries are drawn.
-        cards && !cellBgStyle && 'border border-border',
-        cards && cellBgStyle && 'border border-border',
+        // In cards mode the grid-lines setting draws each card's boundary;
+        // inline mode draws it on the cell only while the setting is on.
+        cards && bordered && 'border border-border',
+        cards && bordered && cellBgStyle && 'border border-border',
         cards && enableDnd && droppable.isOver && 'shadow-lg',
         !cards && bordered && !cellBgStyle && 'border border-border',
         !cards && bordered && cellBgStyle && 'border border-border',
