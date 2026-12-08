@@ -22,6 +22,7 @@ import { GlobalInputProvider, useGlobalInput } from '@/lib/hooks/useGlobalInput'
 import { TimeFormatProvider } from './TimeFormatProvider';
 import type { Theme } from '@/lib/themes/tokens';
 import { DisplayHeartbeat } from '@/components/displays/DisplayHeartbeat';
+import { DashboardHealthMonitor } from '@/components/dashboard/DashboardHealthMonitor';
 
 // simple-keyboard accesses browser globals at module load — must be client-only
 const VirtualKeyboard = dynamic(
@@ -85,6 +86,7 @@ export function Providers({
                 {children}
                 <OptionalInputUi />
                 <DisplayHeartbeat />
+                <DashboardHealthMonitor />
               </GlobalInputProvider>
             </TimeFormatProvider>
           </AuthProvider>

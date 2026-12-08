@@ -25,6 +25,7 @@ import { and, eq, isNull, lt, ne, or } from 'drizzle-orm';
 import { cleanScreenSide, currentDisplayId, isBeingEdited, setDisplayCookies } from '@/lib/auth/displayIdentity';
 import { db } from '@/lib/db/client';
 import { displays } from '@/lib/db/schema';
+import { APP_VERSION } from '@/lib/constants';
 import { logError } from '@/lib/utils/logError';
 
 const WRITE_EVERY_MS = 60 * 1000;
@@ -44,6 +45,29 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const width = cleanScreenSide(body?.width);
   const height = cleanScreenSide(body?.height);
+
+  // Front-end diagnostics from a named screen. These are best-effort and
+  // never affect the heartbeat response; the server journal is the record.
+  const clientEvent = body?.clientEvent;
+  if (clientEvent && typeof clientEvent === 'object') {
+    try {
+      const event = clientEvent as Record<string, unknown>;
+      const metrics = event.metrics && typeof event.metrics === 'object'
+        ? JSON.stringify(event.metrics).slice(0, 2000)
+        : null;
+      console.error('[client-monitor]', JSON.stringify({
+        at: typeof event.at === 'string' ? event.at.slice(0, 40) : new Date().toISOString(),
+        type: String(event.type ?? 'unknown').slice(0, 64),
+        message: String(event.message ?? '').slice(0, 500),
+        metrics,
+        path: typeof event.path === 'string' ? event.path.slice(0, 200) : null,
+        displayId: id,
+        version: APP_VERSION,
+      }));
+    } catch {
+      // A malformed diagnostic must never break the heartbeat.
+    }
+  }
   const size = width && height ? { screenWidth: width, screenHeight: height } : null;
 
   try {
