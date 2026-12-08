@@ -525,7 +525,7 @@ export function Dashboard({
     // Today reads as a phone Today (#928); a grid layout keeps its cards.
     const phoneToday = todayPage;
     return (
-      <div style={zoomStyle}>
+      <div style={zoomStyle} data-dashboard-root>
         <AppShell
           user={activeUser ? { id: activeUser.id, name: activeUser.name, avatarUrl: activeUser.avatarUrl, color: activeUser.color } : undefined}
           onLogout={activeUser ? clearActiveUser : undefined}
@@ -568,7 +568,7 @@ export function Dashboard({
   }
 
   return (
-    <div style={zoomStyle}>
+    <div style={zoomStyle} data-dashboard-root>
       <AppShell
         user={activeUser ? { id: activeUser.id, name: activeUser.name, avatarUrl: activeUser.avatarUrl, color: activeUser.color } : undefined}
         onLogout={activeUser ? clearActiveUser : undefined}
