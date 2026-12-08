@@ -364,6 +364,11 @@ export const CalendarWidget = React.memo(function CalendarWidget({
                   : {}),
               } as React.CSSProperties
             }
+            // Each calendar keeps its colour on the photo frame, where every
+            // other backing in a widget is cleared to sit on the photo.
+            data-keep-bg
+            data-keep-color
+            data-calendar-chip={group.id}
           >
             <span
               className="h-1.5 w-1.5 shrink-0 rounded-full"

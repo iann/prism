@@ -372,10 +372,20 @@ async function mockCalendarEvents(page: Page, events: Array<Record<string, unkno
   });
   await page.route('**/api/events**', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
+    // The widget reads the server-shaped calendarSource, not the flat legacy
+    // calendarId/calendarName fields used by these fixtures.
+    const shaped = events.map((event) => ({
+      ...event,
+      calendarSource: {
+        id: String(event.calendarId ?? 'e2e-calendar'),
+        name: String(event.calendarName ?? 'E2E fixtures'),
+        color: String(event.color ?? '#3B82F6'),
+      },
+    }));
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ events, total: events.length, dateRange: { start: '', end: '' }, limit: 100, offset: 0 }),
+      body: JSON.stringify({ events: shaped, total: shaped.length, dateRange: { start: '', end: '' }, limit: 100, offset: 0 }),
     });
   });
 }
