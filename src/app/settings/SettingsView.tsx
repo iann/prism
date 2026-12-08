@@ -51,6 +51,7 @@ import { BusTrackingSection } from './sections/BusTrackingSection';
 import { InputSection } from './sections/InputSection';
 import { FeaturesSection } from './sections/FeaturesSection';
 import { TelemetryCard } from './sections/TelemetryCard';
+import { DashboardHealthCard } from './sections/DashboardHealthCard';
 import { ActivityLogSection } from './sections/ActivityLogSection';
 
 import { DisplaysSection } from './sections/DisplaysSection';
@@ -385,6 +386,7 @@ export function SettingsView() {
                     </CardContent>
                   </Card>
                   <TelemetryCard />
+                  <DashboardHealthCard />
                 </div>
               )}
             </div>

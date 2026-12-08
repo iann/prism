@@ -26,6 +26,7 @@ import { cleanScreenSide, currentDisplayId, isBeingEdited, setDisplayCookies } f
 import { db } from '@/lib/db/client';
 import { displays } from '@/lib/db/schema';
 import { APP_VERSION } from '@/lib/constants';
+import { appendRumEvent } from '@/lib/rum/store';
 import { logError } from '@/lib/utils/logError';
 
 const WRITE_EVERY_MS = 60 * 1000;
@@ -64,8 +65,45 @@ export async function POST(request: NextRequest) {
         displayId: id,
         version: APP_VERSION,
       }));
+      await appendRumEvent({
+        at: typeof event.at === 'string' ? event.at.slice(0, 40) : new Date().toISOString(),
+        kind: 'client',
+        name: String(event.type ?? 'unknown').slice(0, 64),
+        message: typeof event.message === 'string' ? event.message.slice(0, 500) : undefined,
+        path: typeof event.path === 'string' ? event.path.slice(0, 200) : undefined,
+        metrics: event.metrics && typeof event.metrics === 'object'
+          ? event.metrics as Record<string, unknown>
+          : undefined,
+        displayId: id,
+        version: APP_VERSION,
+      });
     } catch {
       // A malformed diagnostic must never break the heartbeat.
+    }
+  }
+
+  // Web Vitals from the named screen's browser. Stored in the same capped
+  // ring buffer; the Settings > About health card reads it.
+  const rumEvent = body?.rumEvent;
+  if (rumEvent && typeof rumEvent === 'object') {
+    try {
+      const event = rumEvent as Record<string, unknown>;
+      await appendRumEvent({
+        at: typeof event.at === 'string' ? event.at.slice(0, 40) : new Date().toISOString(),
+        kind: 'vital',
+        name: String(event.name ?? 'unknown').slice(0, 64),
+        value: typeof event.value === 'number' ? event.value : undefined,
+        rating: typeof event.rating === 'string' ? event.rating : undefined,
+        path: typeof event.path === 'string' ? event.path.slice(0, 200) : undefined,
+        sessionId: typeof event.sessionId === 'string' ? event.sessionId.slice(0, 64) : undefined,
+        metrics: event.metrics && typeof event.metrics === 'object'
+          ? event.metrics as Record<string, unknown>
+          : undefined,
+        displayId: id,
+        version: APP_VERSION,
+      });
+    } catch (error) {
+      console.error('[client-monitor] rum store failed:', error);
     }
   }
   const size = width && height ? { screenWidth: width, screenHeight: height } : null;
