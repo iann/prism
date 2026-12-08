@@ -13,7 +13,33 @@ export type WeatherRadarWidgetProps = {
 };
 
 const RADAR_DISMISSED_UNTIL_KEY = 'prism:weather-radar-dismissed-until';
+const RADAR_FORCE_KEY = 'prism:weather-radar-force';
 const RADAR_DISMISS_DURATION_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Test/diagnostic override: `?radar=1` forces the radar on even when the
+ * weather window has no precipitation, and `?radar=0` clears it. The choice
+ * is persisted so it survives dashboard navigation and browser restarts.
+ */
+function readRadarForce(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    const query = new URLSearchParams(window.location.search).get('radar');
+    if (query === '1') {
+      localStorage.setItem(RADAR_FORCE_KEY, '1');
+      localStorage.removeItem(RADAR_DISMISSED_UNTIL_KEY);
+      return true;
+    }
+    if (query === '0') {
+      localStorage.removeItem(RADAR_FORCE_KEY);
+      return false;
+    }
+    return localStorage.getItem(RADAR_FORCE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function readRadarDismissedUntil(): number | null {
   if (typeof window === 'undefined') return null;
@@ -45,9 +71,12 @@ export const WeatherRadarWidget = React.memo(function WeatherRadarWidget({
 }: WeatherRadarWidgetProps) {
   const [dismissalReady, setDismissalReady] = React.useState(false);
   const [dismissedUntil, setDismissedUntil] = React.useState<number | null>(null);
+  const [forceRadar, setForceRadar] = React.useState(false);
 
   React.useEffect(() => {
-    setDismissedUntil(readRadarDismissedUntil());
+    const force = readRadarForce();
+    setForceRadar(force);
+    setDismissedUntil(force ? null : readRadarDismissedUntil());
     setDismissalReady(true);
   }, []);
 
@@ -85,7 +114,8 @@ export const WeatherRadarWidget = React.memo(function WeatherRadarWidget({
   }, []);
 
   if (!dismissalReady || dismissedUntil !== null) return null;
-  if (!data || !hasCoordinates(data) || !hasPrecipitationInRadarWindow(data)) return null;
+  if (!data || !hasCoordinates(data)) return null;
+  if (!forceRadar && !hasPrecipitationInRadarWindow(data)) return null;
 
   return (
     <div
