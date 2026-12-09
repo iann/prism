@@ -71,6 +71,8 @@ import { CanvasBackdrop, idleInk } from '@/components/screensaver/IdleBackdrop';
 import { canvasCaption, canvasDarkness, type CanvasToggles } from '@/lib/canvasScene';
 import { useViewportSize } from '@/lib/hooks/useViewportSize';
 import { useScreensaverMotion } from '@/components/screensaver/useScreensaverMotion';
+import { isChunkLoadError, reloadForChunkError } from '@/lib/rum/chunkError';
+import { reportRumClient } from '@/lib/rum/report';
 
 class WidgetBoundary extends React.Component<
   { name: string; children: React.ReactNode },
@@ -79,6 +81,17 @@ class WidgetBoundary extends React.Component<
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+  componentDidCatch(error: Error) {
+    if (!isChunkLoadError(error)) return;
+    // A chunk that failed to load (a deploy, or a network hiccup at boot) is
+    // permanent until a reload, and this boundary would otherwise freeze the
+    // wall on a "crashed" card. Report it, then fetch the current build once.
+    reportRumClient('chunk-load-error', error.message, {
+      widget: this.props.name,
+      path: window.location.pathname,
+    });
+    reloadForChunkError();
   }
   render() {
     if (this.state.error) {

@@ -28,6 +28,7 @@ describe('summarizeRum', () => {
         event({ kind: 'client', name: 'js-error', message: 'boom', sessionId: 's1' }),
         event({ kind: 'client', name: 'layout-shrink', message: 'scale 0.5', sessionId: 's1' }),
         event({ kind: 'client', name: 'resource-error', message: 'chunk failed', sessionId: 's1' }),
+        event({ kind: 'client', name: 'chunk-load-error', message: 'Loading chunk 2338 failed.', sessionId: 's1' }),
       ],
       NOW,
     );
@@ -36,7 +37,7 @@ describe('summarizeRum', () => {
     expect(summary.vitals.CLS).toEqual({ p75: 0.3, count: 3 });
     expect(summary.counts).toEqual({
       pageLoads: 4,
-      errors: 2,
+      errors: 3,
       layoutShrinks: 1,
       sessions: 1,
     });

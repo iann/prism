@@ -48,26 +48,9 @@ export type RumVital = {
   metrics?: Record<string, unknown>;
 };
 
-/**
- * Send one browser RUM event through the display heartbeat. Only named wall
- * screens report; the heartbeat route has the display credential and logs the
- * event into the capped RUM ring buffer.
- */
-export function reportRum(event: RumVital): void {
-  if (typeof window === 'undefined' || !isNamedScreen()) return;
-
+/** Send one body to the display heartbeat. Best-effort; never throws. */
+function send(body: string): void {
   try {
-    const body = JSON.stringify({
-      width: window.innerWidth,
-      height: window.innerHeight,
-      rumEvent: {
-        ...event,
-        path: window.location.pathname,
-        at: new Date().toISOString(),
-        sessionId: sessionId(),
-      },
-    });
-
     if (navigator.sendBeacon) {
       const blob = new Blob([body], { type: 'application/json' });
       if (navigator.sendBeacon('/api/displays/heartbeat', blob)) return;
@@ -81,6 +64,62 @@ export function reportRum(event: RumVital): void {
     }).catch(() => {
       // RUM is best-effort; never affect the dashboard.
     });
+  } catch {
+    // RUM is best-effort; never affect the dashboard.
+  }
+}
+
+/**
+ * Send one browser RUM event through the display heartbeat. Only named wall
+ * screens report; the heartbeat route has the display credential and logs the
+ * event into the capped RUM ring buffer.
+ */
+export function reportRum(event: RumVital): void {
+  if (typeof window === 'undefined' || !isNamedScreen()) return;
+
+  try {
+    send(
+      JSON.stringify({
+        width: window.innerWidth,
+        height: window.innerHeight,
+        rumEvent: {
+          ...event,
+          path: window.location.pathname,
+          at: new Date().toISOString(),
+          sessionId: sessionId(),
+        },
+      }),
+    );
+  } catch {
+    // RUM is best-effort; never affect the dashboard.
+  }
+}
+
+/**
+ * Report a client event (for example a chunk that failed to load) even though
+ * it was caught by an error boundary and never reached window.onerror.
+ */
+export function reportRumClient(
+  type: string,
+  message: string,
+  metrics: Record<string, unknown> = {},
+): void {
+  if (typeof window === 'undefined' || !isNamedScreen()) return;
+
+  try {
+    send(
+      JSON.stringify({
+        width: window.innerWidth,
+        height: window.innerHeight,
+        clientEvent: {
+          type,
+          message: message.slice(0, 500),
+          metrics,
+          path: window.location.pathname,
+          at: new Date().toISOString(),
+        },
+      }),
+    );
   } catch {
     // RUM is best-effort; never affect the dashboard.
   }
