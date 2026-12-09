@@ -22,6 +22,7 @@ export function DashboardHealthMonitor() {
     if (!isNamedScreen()) return;
 
     const lastReport = new Map<string, number>();
+    let missingSamples = 0;
 
     const report = (type: string, message: string, metrics: Record<string, unknown>) => {
       const now = Date.now();
@@ -49,8 +50,24 @@ export function DashboardHealthMonitor() {
     };
 
     const sampleLayout = () => {
+      const onDashboard =
+        window.location.pathname === '/' || window.location.pathname.startsWith('/d/');
       const root = document.querySelector<HTMLElement>('[data-dashboard-root]');
-      if (!root) return;
+      if (!root) {
+        // A wall that never painted the dashboard is the "blank screen" case.
+        if (onDashboard) {
+          missingSamples += 1;
+          if (missingSamples === 10) {
+            report('dashboard-missing', 'no dashboard root after 20s', {
+              innerWidth: window.innerWidth,
+              innerHeight: window.innerHeight,
+              path: window.location.pathname,
+            });
+          }
+        }
+        return;
+      }
+      missingSamples = 0;
 
       const rect = root.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
