@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { isNamedScreen } from '@/lib/displays/namedScreen';
+import { isChunkLoadError, reloadForChunkError } from '@/lib/rum/chunkError';
 
 /**
  * A named wall screen reports front-end trouble to the display heartbeat log:
@@ -70,13 +71,15 @@ export function DashboardHealthMonitor() {
 
       const shrunkByScale = Math.abs(scale - 1) > 0.02;
       const shrunkByBox =
-        window.innerWidth > 0 && rect.width < window.innerWidth * 0.5;
+        (window.innerWidth > 0 && rect.width < window.innerWidth * 0.5) ||
+        // A grid whose tiles failed can collapse without changing its width.
+        (window.innerHeight > 0 && rect.height < window.innerHeight * 0.5);
       if (shrunkByScale || shrunkByBox) {
         report(
           'layout-shrink',
           shrunkByScale
             ? `visualViewport.scale=${scale.toFixed(3)}`
-            : `dashboard root is ${Math.round(rect.width)}px of ${window.innerWidth}px`,
+            : `dashboard root is ${Math.round(rect.width)}x${Math.round(rect.height)}px of ${window.innerWidth}x${window.innerHeight}px`,
           metrics,
         );
       }
@@ -90,10 +93,22 @@ export function DashboardHealthMonitor() {
           (target as HTMLScriptElement).src ||
           (target as HTMLLinkElement).href ||
           '';
-        report('resource-error', `${target.tagName.toLowerCase()} failed to load`, {
+        const chunk = /\/_next\/static\/(chunks|css)\//.test(source);
+        report(chunk ? 'chunk-load-error' : 'resource-error', `${target.tagName.toLowerCase()} failed to load`, {
           source: source.slice(0, 500),
           path: window.location.pathname,
         });
+        // A missing chunk stays missing; fetch the current build once.
+        if (chunk) reloadForChunkError();
+        return;
+      }
+      if (isChunkLoadError(errorEvent.message)) {
+        report('chunk-load-error', errorEvent.message, {
+          source: errorEvent.filename,
+          line: errorEvent.lineno,
+          column: errorEvent.colno,
+        });
+        reloadForChunkError();
         return;
       }
       report('js-error', errorEvent.message || 'unknown error', {
@@ -105,6 +120,15 @@ export function DashboardHealthMonitor() {
 
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason = event.reason;
+      if (isChunkLoadError(reason)) {
+        report(
+          'chunk-load-error',
+          reason instanceof Error ? reason.message : String(reason),
+          { path: window.location.pathname },
+        );
+        reloadForChunkError();
+        return;
+      }
       report(
         'unhandled-rejection',
         reason instanceof Error ? reason.message : String(reason),

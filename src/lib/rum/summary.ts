@@ -1,7 +1,7 @@
 import type { RumEvent, RumSummary } from './types';
 
 const VITAL_NAMES = ['LCP', 'INP', 'CLS', 'FCP', 'TTFB'] as const;
-const ERROR_NAMES = new Set(['js-error', 'unhandled-rejection', 'resource-error']);
+const ERROR_NAMES = new Set(['js-error', 'unhandled-rejection', 'resource-error', 'chunk-load-error']);
 
 function p75(values: number[]): number {
   if (values.length === 0) return 0;
