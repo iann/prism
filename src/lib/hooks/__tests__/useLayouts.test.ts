@@ -7,6 +7,7 @@ import { useLayouts } from '../useLayouts';
 
 describe('useLayouts widget instance normalization', () => {
   beforeEach(() => {
+    localStorage.clear();
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -61,5 +62,32 @@ describe('useLayouts widget instance normalization', () => {
       { i: 'calendar', type: 'calendar' },
       { i: 'calendar-2', type: 'calendar' },
     ]);
+  });
+
+  it('keeps the last layouts when the first fetch fails', async () => {
+    // A wall that boots before its network is up should keep its own
+    // dashboard, not fall back to the default template.
+    localStorage.setItem(
+      'prism:layouts-cache',
+      JSON.stringify([
+        { id: 'kitchen', name: 'Kitchen', isDefault: true, widgets: [{ i: 'clock', x: 0, y: 0, w: 12, h: 6 }] },
+      ]),
+    );
+    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+
+    const { result } = renderHook(() => useLayouts());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.activeLayout?.id).toBe('kitchen');
+    expect(result.current.error).toBe('offline');
+  });
+
+  it('caches a successful fetch for the next boot', async () => {
+    const { result } = renderHook(() => useLayouts());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(JSON.parse(localStorage.getItem('prism:layouts-cache') ?? 'null')).toEqual(
+      result.current.layouts,
+    );
   });
 });
