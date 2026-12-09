@@ -218,6 +218,7 @@ export function useDashboardData(
     activeLayout: savedLayout,
     saveLayout,
     deleteLayout,
+    refresh: refreshLayouts,
     loading: layoutsLoading,
   } = useLayouts();
 
@@ -405,8 +406,8 @@ export function useDashboardData(
     ]
   );
   const layouts = useMemo(
-    () => ({ allLayouts, savedLayout, saveLayout, deleteLayout, loading: layoutsLoading }),
-    [allLayouts, savedLayout, saveLayout, deleteLayout, layoutsLoading]
+    () => ({ allLayouts, savedLayout, saveLayout, deleteLayout, loading: layoutsLoading, refresh: refreshLayouts }),
+    [allLayouts, savedLayout, saveLayout, deleteLayout, layoutsLoading, refreshLayouts]
   );
 
   return useMemo(

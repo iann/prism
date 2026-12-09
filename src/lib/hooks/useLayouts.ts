@@ -6,6 +6,32 @@ import type { IdleBackground } from '@/lib/idleBackground';
 import { sharedGet } from '@/lib/utils/sharedGet';
 import { normalizeWidgetInstances } from '@/lib/utils/widgetInstances';
 
+/**
+ * The last layouts this browser got, so a wall that boots while the network is
+ * still coming up draws its own dashboard instead of the fallback template.
+ * Refreshed again within a minute once the server answers.
+ */
+const LAYOUTS_CACHE_KEY = 'prism:layouts-cache';
+
+function readCachedLayouts(): Layout[] {
+  try {
+    const raw = localStorage.getItem(LAYOUTS_CACHE_KEY);
+    const parsed = JSON.parse(raw ?? 'null');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function cacheLayouts(layouts: Layout[]): void {
+  if (layouts.length === 0) return;
+  try {
+    localStorage.setItem(LAYOUTS_CACHE_KEY, JSON.stringify(layouts));
+  } catch {
+    // Storage refused; the next successful fetch tries again.
+  }
+}
+
 export interface WidgetConfig {
   i: string;
   /** Unique instance IDs may differ from the registry widget key. */
@@ -131,9 +157,13 @@ export function useLayouts(): UseLayoutsResult {
       // Fetched again unchanged (the dashboard refreshes them, #1346), the
       // same list is kept, so nothing that shows them redraws for nothing.
       setLayouts((prev) => (JSON.stringify(prev) === JSON.stringify(normalized) ? prev : normalized));
+      cacheLayouts(normalized);
     } catch (err) {
       console.error('Error fetching layouts:', err);
       setError(err instanceof Error ? err.message : 'Failed to fetch layouts');
+      // A wall that booted before the network was ready keeps what it last
+      // showed rather than swapping to the default template.
+      setLayouts((prev) => (prev.length > 0 ? prev : readCachedLayouts()));
     } finally {
       setLoading(false);
     }
