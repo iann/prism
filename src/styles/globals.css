@@ -1213,6 +1213,12 @@ html.performance-mode[data-wallpaper] .widget-cell[data-fill="glass"]:not([data-
   /* The resting screen draws no scrollbars. A widget's list still scrolls by
      touch, but over a photo the thin thumb read as a stray line that came and
      went with every redraw (a new photo, a touch, a widget's burst). */
+  /* The screensaver draws its clock in the display face (#929); the wall
+     dashboard keeps the theme numeral face for the same widget. */
+  [data-screensaver] {
+    --clock-time-font: var(--font-display);
+  }
+
   [data-screensaver] * {
     scrollbar-width: none;
   }
