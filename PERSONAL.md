@@ -1280,6 +1280,17 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 16a722ab
 
+151. **Clock time keeps the theme numeral face**
+
+    The wall clock's time was switched to the display face again by the
+    24 November upstream-sync regression fixes, so the serif title face
+    rendered the digits. Restores the theme numeral face (Inter by default)
+    for the time while the date, greeting and other display headings keep the
+    display face. The screensaver keeps its display-face clock through the
+    `--clock-time-font` override.
+
+    Commit: 0624acda
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the

@@ -1665,10 +1665,11 @@ test.describe('corner clock and weather', () => {
     }
   });
 
-  // #800: the clock and the temperature in the display face, the weather
-  // summary on one line, at the wall size and the small tablet's.
+  // #800: the clock keeps the theme numeral face (personal), the temperature
+  // the display face, the weather summary on one line, at the wall size and
+  // the small tablet's.
   for (const viewport of [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }]) {
-    test(`the corners use the display face and read as one line at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    test(`the corners use the clock and temperature faces and read as one line at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       const today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}T00:00:00.000Z`;
       const layout = await openLayout(page, FIRST_SCREEN_TEMPLATE.widgets, {
@@ -1693,9 +1694,15 @@ test.describe('corner clock and weather', () => {
           document.body.appendChild(displayProbe);
           const display = getComputedStyle(displayProbe).fontFamily;
           displayProbe.remove();
+          const numeralProbe = document.createElement('span');
+          numeralProbe.style.fontFamily = 'var(--font-numeral)';
+          document.body.appendChild(numeralProbe);
+          const numeral = getComputedStyle(numeralProbe).fontFamily;
+          numeralProbe.remove();
           return {
             floor,
             display,
+            numeral,
             time: look('.widget-cell[data-widget="clock"] [data-clock-time]'),
             date: look('.widget-cell[data-widget="clock"] [data-clock-date]'),
             temp: look('[data-weather-temp]'),
@@ -1703,11 +1710,13 @@ test.describe('corner clock and weather', () => {
           };
         });
         // The display face is a next/font family; its generated name contains
-        // the face's name, and the text face's does not.
-        expect(faces.time.family, 'clock in the display face').toBe(faces.display);
+        // the face's name, and the text face's does not. Personal: the wall
+        // clock keeps the theme numeral face, while the temperature keeps the
+        // display face.
+        expect(faces.time.family, 'clock in the theme numeral face').toBe(faces.numeral);
         expect(faces.temp.family, 'temperature in the display face').toBe(faces.display);
         expect(faces.condition.family, 'condition in the text face').not.toBe(faces.display);
-        const { floor, display: _display, ...text } = faces;
+        const { floor, display: _display, numeral: _numeral, ...text } = faces;
         expect(floor).toBeGreaterThanOrEqual(12);
         for (const [name, f] of Object.entries(text)) {
           expect(f.size, `${name} at or above the text floor`).toBeGreaterThanOrEqual(floor - 0.01);
