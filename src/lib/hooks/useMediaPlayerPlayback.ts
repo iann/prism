@@ -70,6 +70,11 @@ export function useMediaPlayerPlayback(enabled = true) {
     refreshInterval: 5_000,
     enabled,
     label: 'media-player playback',
+    dashboardIssue: {
+      key: 'media-playback',
+      title: 'Media playback status unavailable',
+      description: 'Home Assistant is not responding. Prism will keep retrying.',
+    },
   });
 
   const { refresh } = result;
