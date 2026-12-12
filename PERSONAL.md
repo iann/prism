@@ -1300,6 +1300,14 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 21109bde
 
+153. **Show Home Assistant playback on the dashboard**
+
+    Mounts the media-player playback card in the desktop floating-card stack,
+    honoring each dashboard's visibility setting and keeping the radar and
+    playback cards together.
+
+    Commit: 19d8c730
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
