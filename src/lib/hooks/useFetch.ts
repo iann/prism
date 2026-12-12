@@ -1,12 +1,21 @@
 'use client';
 
-import { useState, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
+import {
+  useState,
+  useCallback,
+  useRef,
+  useId,
+  useEffect,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { useVisibilityPolling } from './useVisibilityPolling';
 import { useLatestRef } from './useLatestRef';
 import { usePollingInterval } from './usePollingInterval';
 import { useCachedMountFetch } from './useCachedMountFetch';
 import { navCacheGet, navCacheSet, navCacheDedupe } from '@/lib/utils/navCache';
 import { preserveEqual } from '@/lib/utils/preserveEqual';
+import { clearDashboardDataIssue, reportDashboardDataIssue } from '@/lib/dashboard/dataIssues';
 
 interface UseFetchOptions<T> {
   url: string;
@@ -21,6 +30,13 @@ interface UseFetchOptions<T> {
   enabled?: boolean;
   /** Keep polling while the screensaver is up. */
   pollWhileIdle?: boolean;
+  /** Report sustained failures through the persistent dashboard issue notice. */
+  dashboardIssue?: {
+    key: string;
+    title: string;
+    description: string;
+    failureThreshold?: number;
+  };
 }
 
 interface UseFetchResult<T> {
@@ -45,12 +61,17 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
     respectPerformanceMode = true,
     enabled = true,
     pollWhileIdle = false,
+    dashboardIssue,
   } = options;
+  const issueId = useId();
+  const issueFailuresRef = useRef(0);
+  const retryIssueSourceRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   // Refs rather than effect events: fetchData is also `refresh`, which event
   // handlers call.
   const transformRef = useLatestRef(transform);
   const labelRef = useLatestRef(label);
+  const dashboardIssueRef = useLatestRef(dashboardIssue);
 
   // A cached value younger than this hook's own interval is as fresh as a poll
   // that had remained mounted, so a remount can adopt it without a request.
@@ -91,6 +112,8 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
   const loadedUrlRef = useRef<string | null>(hasCachedValue ? url : null);
 
   const applyResult = useCallback((result: T) => {
+    issueFailuresRef.current = 0;
+    clearDashboardDataIssue(issueId);
     loadedUrlRef.current = url;
     const next = preserveEqual(dataRef.current, result);
     if (next !== dataRef.current) {
@@ -98,7 +121,7 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
       setDataState(next);
     }
     setLoading(false);
-  }, [url, setLoading]);
+  }, [url, setLoading, issueId]);
 
   const fetchData = useCallback(async (opts?: { force?: boolean }) => {
     // Several live instances can share a poll. Explicit refreshes still go to
@@ -124,6 +147,19 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
       applyResult(result);
     } catch (err) {
       console.error(`Error fetching ${labelRef.current}:`, err);
+      const issue = dashboardIssueRef.current;
+      if (issue) {
+        issueFailuresRef.current += 1;
+        if (issueFailuresRef.current >= (issue.failureThreshold ?? 2)) {
+          reportDashboardDataIssue({
+            id: issueId,
+            key: issue.key,
+            title: issue.title,
+            description: issue.description,
+            retry: () => retryIssueSourceRef.current(),
+          });
+        }
+      }
       // Once this endpoint has loaded, keep showing its last good value if a
       // background refresh fails. The next successful poll will update it.
       if (loadedUrlRef.current !== url) {
@@ -132,7 +168,26 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
     } finally {
       setLoading(false);
     }
-  }, [url, maxAgeMs, applyResult, setError, setLoading, transformRef, labelRef]);
+  }, [
+    url,
+    maxAgeMs,
+    applyResult,
+    setError,
+    setLoading,
+    transformRef,
+    labelRef,
+    dashboardIssueRef,
+    issueId,
+  ]);
+
+  useEffect(() => {
+    retryIssueSourceRef.current = () => fetchData({ force: true });
+  }, [fetchData]);
+
+  useEffect(() => {
+    if (!enabled) clearDashboardDataIssue(issueId);
+    return () => clearDashboardDataIssue(issueId);
+  }, [issueId, url, enabled]);
 
   useCachedMountFetch<T>({
     key: url,

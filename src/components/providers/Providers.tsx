@@ -24,6 +24,7 @@ import type { Theme } from '@/lib/themes/tokens';
 import { DisplayHeartbeat } from '@/components/displays/DisplayHeartbeat';
 import { DashboardHealthMonitor } from '@/components/dashboard/DashboardHealthMonitor';
 import { DashboardRumReporter } from '@/components/dashboard/DashboardRumReporter';
+import { DashboardDataIssueNotice } from '@/components/dashboard/DashboardDataIssueNotice';
 
 // simple-keyboard accesses browser globals at module load — must be client-only
 const VirtualKeyboard = dynamic(
@@ -89,6 +90,7 @@ export function Providers({
                 <DisplayHeartbeat />
                 <DashboardHealthMonitor />
                 <DashboardRumReporter />
+                <DashboardDataIssueNotice />
               </GlobalInputProvider>
             </TimeFormatProvider>
           </AuthProvider>
