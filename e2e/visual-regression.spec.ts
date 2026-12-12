@@ -48,6 +48,8 @@
 
 import { test, expect, Page, type Locator } from '@playwright/test';
 import { loginViaAPI, verifySettingsPinViaAPI } from './helpers/auth';
+import { openDock } from './helpers/dock';
+import { waitForQuiet } from './helpers/network';
 import { resetAll } from './helpers/reset';
 import { runTestDb } from './helpers/testDb';
 import { hideDevOverlay, waitForCalendarContent } from './helpers/upstream';
@@ -450,5 +452,39 @@ test.describe('Visual regression', () => {
       await expect(panel).toHaveScreenshot(`pin-modal-${theme}.png`, SCREENSHOT_OPTIONS);
     });
 
+    // The row over the editor's canvas (#1528): headed Preview, In use |
+    // Idle, and the link to the screen's own setting.
+    test(`editor preview row - ${theme}`, async ({ page }) => {
+      test.skip(!HAS_TEST_DB, 'Set E2E_HAS_TEST_DB=1 against a fresh-seeded DB');
+      await setClientFlags(page, { theme });
+      await loginViaAPI(page, parentName);
+      await page.goto('/?edit=1');
+      await page.waitForURL((u) => u.pathname.startsWith('/edit/'), { timeout: 60_000 });
+      const row = page.locator('[data-canvas-toggles]');
+      await expect(row.locator('[data-canvas-preview-heading]')).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(400);
+      await expect(row).toHaveScreenshot(`editor-preview-row-${theme}.png`, SCREENSHOT_OPTIONS);
+    });
+
+    // More's three groups each sit in a panel of their own, and Feedback
+    // sits beside Help (#1311). Same gate as the PIN modal: signed out, the
+    // panel offers Sign in, and the seeded install is what it shows.
+    test(`More panel - ${theme}`, async ({ page }) => {
+      test.skip(!HAS_TEST_DB, 'Set E2E_HAS_TEST_DB=1 against a synthetic-seed DB');
+      await setClientFlags(page, { theme });
+      await page.goto('/');
+      await waitForQuiet(page);
+      const more = page.locator('[data-dock-more]');
+      await openDock(page);
+      await more.click();
+      const panel = page.locator('[data-dock-more-panel]');
+      await expect(panel).toBeVisible();
+      await expect(panel.locator('[data-dock-feedback]')).toBeVisible();
+      await page.waitForTimeout(400);
+      // Square corners, so nothing of the live dashboard behind the dialog
+      // shows at its edges (the same reason as the PIN modal above).
+      await page.addStyleTag({ content: '[data-dock-more-panel] { border-radius: 0 !important; }' });
+      await expect(panel).toHaveScreenshot(`more-panel-${theme}.png`, SCREENSHOT_OPTIONS);
+    });
   }
 });
