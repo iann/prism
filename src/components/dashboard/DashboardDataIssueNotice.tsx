@@ -17,6 +17,7 @@ export function DashboardDataIssueNotice() {
   if (!issues.length) return null;
 
   const primary = issues[0];
+  if (!primary) return null;
   const retry = async () => {
     setRetrying(true);
     try {

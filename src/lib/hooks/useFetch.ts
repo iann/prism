@@ -65,6 +65,7 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
   } = options;
   const issueId = useId();
   const issueFailuresRef = useRef(0);
+  const retryIssueSourceRef = useRef<() => Promise<void>>(() => Promise.resolve());
 
   // Refs rather than effect events: fetchData is also `refresh`, which event
   // handlers call.
@@ -155,7 +156,7 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
             key: issue.key,
             title: issue.title,
             description: issue.description,
-            retry: () => fetchData({ force: true }),
+            retry: () => retryIssueSourceRef.current(),
           });
         }
       }
@@ -178,6 +179,10 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
     dashboardIssueRef,
     issueId,
   ]);
+
+  useEffect(() => {
+    retryIssueSourceRef.current = () => fetchData({ force: true });
+  }, [fetchData]);
 
   useEffect(() => {
     if (!enabled) clearDashboardDataIssue(issueId);
