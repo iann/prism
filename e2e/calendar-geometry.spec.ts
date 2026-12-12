@@ -866,9 +866,9 @@ test.describe('agenda widget starts at the next event', () => {
     const created: string[] = [];
     const layout = await (await page.request.post('/api/layouts', {
       data: { name: `Agenda next e2e ${Date.now()}`, widgets: [
-        { i: 'calendar', x: 0, y: 0, w: 12, h: 10, visible: true },
+        { i: 'calendar', x: 0, y: 0, w: 12, h: 12, visible: true },
         { i: 'clock', x: 12, y: 0, w: 36, h: 32, visible: true },
-        { i: 'messages', x: 0, y: 10, w: 12, h: 22, visible: true },
+        { i: 'messages', x: 0, y: 12, w: 12, h: 20, visible: true },
       ] },
     })).json();
     try {
