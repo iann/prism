@@ -1,5 +1,6 @@
 import {
   discoveryCandidates,
+  homeAssistantFetch,
   MAX_DISCOVERY_CANDIDATES,
   normalizeBaseUrl,
   validateEntity,
@@ -8,10 +9,35 @@ import {
 describe('Home Assistant configuration safety', () => {
   it('normalizes URLs and enforces entity domains', () => {
     expect(normalizeBaseUrl('https://ha.example.test///')).toBe('https://ha.example.test');
+    expect(normalizeBaseUrl('http://192.168.1.50:8123///')).toBe(
+      'http://192.168.1.50:8123'
+    );
+    expect(() => normalizeBaseUrl('http://169.254.169.254')).toThrow();
     expect(validateEntity('media_player.living_room', 'media_player')).toBe(
       'media_player.living_room'
     );
     expect(() => validateEntity('remote.living_room', 'media_player')).toThrow();
+  });
+
+  it('fetches from a private Home Assistant host', async () => {
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}'));
+    try {
+      const response = await homeAssistantFetch(
+        {
+          baseUrl: 'http://192.168.1.50:8123',
+          accessToken: 'test-token',
+        },
+        '/api/states'
+      );
+
+      expect(response.status).toBe(200);
+      expect(fetch).toHaveBeenCalledWith(
+        'http://192.168.1.50:8123/api/states',
+        expect.objectContaining({ redirect: 'manual' })
+      );
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it('returns only safe discovery candidates and never attributes', () => {

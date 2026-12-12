@@ -16,9 +16,15 @@ export type HomeAssistantConfig = {
   remoteEntityId: string | null;
 };
 
+/** Home Assistant normally runs on the same private network as Prism. */
+const HOME_ASSISTANT_FETCH_OPTIONS = { allowHomeNetwork: true } as const;
+
 export function normalizeBaseUrl(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) throw new Error('Home Assistant URL is required');
-  const parsed = validatePublicUrl(value.trim().replace(/\/+$/, ''));
+  const parsed = validatePublicUrl(
+    value.trim().replace(/\/+$/, ''),
+    HOME_ASSISTANT_FETCH_OPTIONS
+  );
   return parsed.toString().replace(/\/+$/, '');
 }
 export function validateEntity(value: unknown, domain: 'media_player' | 'remote'): string {
@@ -75,14 +81,18 @@ export async function homeAssistantFetch(
   path: string,
   init: RequestInit = {}
 ) {
-  return safeFetch(`${normalizeBaseUrl(config.baseUrl)}${path}`, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${config.accessToken}`,
-      ...init.headers,
+  return safeFetch(
+    `${normalizeBaseUrl(config.baseUrl)}${path}`,
+    {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${config.accessToken}`,
+        ...init.headers,
+      },
     },
-  });
+    HOME_ASSISTANT_FETCH_OPTIONS
+  );
 }
 export function discoveryCandidates(states: unknown) {
   if (!Array.isArray(states)) return [];
