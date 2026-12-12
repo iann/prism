@@ -48,6 +48,8 @@
 
 import { test, expect, Page, type Locator } from '@playwright/test';
 import { loginViaAPI, verifySettingsPinViaAPI } from './helpers/auth';
+import { openDock } from './helpers/dock';
+import { waitForQuiet } from './helpers/network';
 import { resetAll } from './helpers/reset';
 import { runTestDb } from './helpers/testDb';
 import { hideDevOverlay, waitForCalendarContent } from './helpers/upstream';
