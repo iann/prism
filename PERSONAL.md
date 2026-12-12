@@ -1291,6 +1291,15 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 0624acda
 
+152. **Home Assistant playback from the local network**
+
+    Allows Prism's Home Assistant integration to connect to trusted household
+    network addresses while retaining protection against loopback and
+    link-local targets, so a LAN-hosted Home Assistant instance keeps working
+    across releases without a host-specific allowlist.
+
+    Commit: 21109bde
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
