@@ -639,6 +639,16 @@ describe('forecastDays prop', () => {
     }
   });
 
+  it('preserves the five-day forecast before showing optional map and rain charts', () => {
+    const minutely = [{ time: 0, precipIntensity: 0.2, precipProbability: 1 }];
+    const data = makeWeatherData({ minutely });
+    const { container } = render(<WeatherWidget data={data} gridH={17} />);
+
+    expect(screen.getByText('5-Day Forecast')).not.toBeNull();
+    expect(screen.queryByRole('img', { name: 'Solar world map for Chicago, IL' })).toBeNull();
+    expect(container.querySelector('[data-testid="precipitation-chart-slot"]')).toBeNull();
+  });
+
   it('respects an explicit forecastDays value', () => {
     const data = makeWeatherData();
     render(<WeatherWidget data={data} forecastDays={3} />);
@@ -1477,6 +1487,7 @@ describe('solar map integration', () => {
     render(
       <WeatherWidget
         data={makeWeatherData({ sunrise: undefined, sunset: undefined, lat: 78.2, lon: 15.6 })}
+        gridH={20}
       />
     );
     expect(screen.getByRole('img', { name: 'Solar world map for Chicago, IL' })).toBeTruthy();
