@@ -1345,6 +1345,16 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: 03f32f69, 278d3186, f52e1e66, 6272ca21
 
+158. **Keep NWS alert summaries brief on the Kitchen display**
+
+    Guides the summary model to prioritize the hazard, timing, key area, main
+    impact, and any explicit NWS action in five short display lines or fewer,
+    aiming for 250 characters. This is prompt guidance; the display does not
+    clamp or truncate the generated summary. A prompt-version bump refreshes
+    the cached summary for unchanged active alerts.
+
+    Commit: 3d4b00f7
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
