@@ -1317,6 +1317,15 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: cc8aae54
 
+155. **Summarize NWS warnings and watches in the alert banner**
+
+    Uses the configured OpenCode Go model to summarize the two highest-severity
+    active NWS alert reports in three or four sentences. The banner keeps the
+    original NWS report available on hover and falls back to its official
+    headline when the model is unavailable or returns unusable text.
+
+    Commit: 040fac1f
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
