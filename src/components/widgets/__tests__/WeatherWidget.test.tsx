@@ -367,6 +367,41 @@ describe('active weather alerts', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Until 8:05 PM/);
   });
 
+  it('shows the LLM summary in the warning banner and keeps the source report in its tooltip', () => {
+    const summary =
+      'A tornado warning is in effect until 3 PM. A tornado was observed near Oak Grove and is moving northeast. Take shelter in a basement or an interior room on the lowest floor.';
+    const alert: WeatherAlert = {
+      id: 'tornado-warning',
+      title: 'Tornado Warning',
+      headline: 'Tornado observed near Oak Grove until 3 PM.',
+      description: 'At 2:35 PM, a tornado was observed near Oak Grove moving northeast.',
+      instruction: 'Take shelter in a basement or interior room on the lowest floor.',
+      summary,
+      severity: 'extreme',
+    };
+
+    render(<WeatherWidget data={makeWeatherData({ alerts: [alert] })} />);
+
+    expect(screen.getByTestId('weather-alert-summary').textContent).toBe(summary);
+    expect(screen.queryByText(alert.headline!)).toBeNull();
+    expect(screen.getByRole('alert').getAttribute('title')).toBe(alert.description);
+  });
+
+  it('shows the NWS headline and failure indicator when alert summarization fails', () => {
+    const alert: WeatherAlert = {
+      id: 'tornado-warning',
+      title: 'Tornado Warning',
+      headline: 'Tornado observed near Oak Grove.',
+      summaryFailed: true,
+      severity: 'extreme',
+    };
+
+    render(<WeatherWidget data={makeWeatherData({ alerts: [alert] })} />);
+
+    expect(screen.getByText(alert.headline!)).not.toBeNull();
+    expect(screen.getByTestId('weather-alert-summary-fallback-indicator')).not.toBeNull();
+  });
+
   it('keeps the banner compact when several alerts are active', () => {
     const alerts: WeatherAlert[] = [
       { id: 'one', title: 'Tornado Warning', severity: 'extreme' },
@@ -595,6 +630,9 @@ describe('forecastDays prop', () => {
       render(<WeatherWidget data={makeWeatherData()} gridH={12} />);
       expect(screen.queryByText(/-Day Forecast/)).toBeNull();
       expect(screen.queryByText('MON')).toBeNull();
+      // Keep an empty measurement area mounted so a later layout resize can
+      // make complete forecast rows visible again.
+      expect(screen.getByTestId('weather-day-list')).not.toBeNull();
     } finally {
       if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
       else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: original });
@@ -631,6 +669,95 @@ describe('forecastDays prop', () => {
     expect(screen.queryByText('MON')).not.toBeNull();
     expect(screen.queryByText('TUE')).not.toBeNull();
     expect(screen.queryByText('WED')).toBeNull();
+  });
+
+  it.each([
+    [6, 270], // six complete rows and not enough room for a seventh
+    [5, 226], // five complete rows and not enough room for a sixth
+  ])('shows the %i-day forecast when the list has %ipx for whole rows', (days, listH) => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const h = this.dataset.testid === 'weather-day-list' ? listH : 44;
+        return { height: h, width: 300, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      },
+    });
+
+    try {
+      const forecast = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dayName, i) =>
+        makeForecastDay({ dayName, date: forecastDate(i + 1) }),
+      );
+      const data = makeWeatherData({
+        forecast,
+        outlookProse: 'A long weather brief fills extra lines above the forecast. '.repeat(6),
+        alerts: [{
+          id: 'long-watch',
+          title: 'Severe Thunderstorm Watch',
+          severity: 'moderate',
+          headline: 'Severe Thunderstorm Watch',
+          summary: 'A long NWS watch summary fills extra lines above the forecast. '.repeat(5),
+        }],
+      });
+      const { container } = render(<WeatherWidget data={data} forecastDays={7} gridH={20} />);
+
+      expect(screen.getByText(`${days}-Day Forecast`)).not.toBeNull();
+      expect(container.querySelectorAll('[data-day-row]')).toHaveLength(days);
+      expect(container.querySelectorAll('[data-day-row]').item(days)).toBeNull();
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
+      else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: original });
+    }
+  });
+
+  it('shows whole days again when the available forecast area grows from zero', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const originalResizeObserver = global.ResizeObserver;
+    let listHeight = 30;
+    let notifyListResize: (() => void) | undefined;
+
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const h = this.dataset.testid === 'weather-day-list' ? listHeight : 44;
+        return { height: h, width: 300, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      },
+    });
+
+    class TrackingResizeObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        if ((target as HTMLElement).dataset.testid !== 'weather-day-list') return;
+        notifyListResize = () => this.callback([], this as unknown as ResizeObserver);
+        notifyListResize();
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    global.ResizeObserver = TrackingResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const forecast = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dayName, i) =>
+        makeForecastDay({ dayName, date: forecastDate(i + 1) }),
+      );
+      const { container } = render(<WeatherWidget data={makeWeatherData({ forecast })} forecastDays={7} gridH={20} />);
+
+      expect(screen.queryByText(/-Day Forecast/)).toBeNull();
+      expect(container.querySelectorAll('[data-day-row]')).toHaveLength(0);
+
+      listHeight = 226;
+      act(() => notifyListResize?.());
+
+      expect(screen.getByText('5-Day Forecast')).not.toBeNull();
+      expect(container.querySelectorAll('[data-day-row]')).toHaveLength(5);
+      expect(screen.queryByText('SAT')).toBeNull();
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
+      else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: original });
+      global.ResizeObserver = originalResizeObserver;
+    }
   });
 });
 

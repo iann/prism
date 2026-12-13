@@ -1317,6 +1317,24 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: cc8aae54
 
+155. **Summarize NWS warnings and watches in the alert banner**
+
+    Uses the configured OpenCode Go model to summarize the two highest-severity
+    active NWS alert reports in three or four sentences. The banner keeps the
+    original NWS report available on hover and falls back to its official
+    headline when the model is unavailable or returns unusable text.
+
+    Commit: 040fac1f
+
+156. **Fit whole forecast days beneath long weather briefs and alerts**
+
+    Let the seven-day forecast use the space left by the current weather brief
+    and NWS warning or watch summaries. Show only complete day rows, updating
+    the forecast count to six, five, or fewer as needed; restore rows when space
+    returns.
+
+    Commit: ac2db433
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the

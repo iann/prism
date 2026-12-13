@@ -24,7 +24,12 @@ export function transformWeather(json: unknown): WeatherData {
       condition: string;
     }>;
     hourly?: Array<{ time: string; condition: string; temp: number }>;
-    alerts?: Array<{ start?: string; end?: string }>;
+    alerts?: Array<{
+      start?: string;
+      end?: string;
+      summary?: string;
+      summaryFailed?: boolean;
+    }>;
     sunrise?: string;
     sunset?: string;
     moonrise?: string;
