@@ -17,6 +17,9 @@ import { fetchActiveWeatherAlerts } from '@/lib/integrations/weatherAlerts';
 import { fetchWeatherOutlook, isEveningOutlookWindow } from '@/lib/integrations/nwsForecast';
 import { getHouseholdTimezone } from '@/lib/householdTimezone';
 import {
+  ALERT_SUMMARY_PROMPT_VERSION,
+  alertSummaryCacheKey,
+  generateAlertSummary,
   generateOutlookProse,
   isOutlookLlmConfigured,
   outlookProseCacheKey,
@@ -27,7 +30,7 @@ import { db } from '@/lib/db/client';
 import { settings } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { logError } from '@/lib/utils/logError';
-import type { WeatherCurrentSource, WeatherUnits } from '@/components/widgets/WeatherWidget';
+import type { WeatherAlert, WeatherCurrentSource, WeatherUnits } from '@/components/widgets/WeatherWidget';
 import {
   applyAirGradientCurrent,
   syncCurrentHourlyTemperature,
@@ -40,6 +43,8 @@ import { readAirGradient } from '@/lib/integrations/airgradientReading';
 const WEATHER_CACHE_TTL = 30 * 60;
 const PIRATE_WEATHER_CACHE_TTL = 5 * 60;
 const WEATHER_ALERT_CACHE_TTL = 5 * 60;
+const WEATHER_ALERT_SUMMARY_CACHE_TTL = 6 * 60 * 60;
+const WEATHER_ALERT_SUMMARY_FAILURE_TTL = 10 * 60;
 // The prose cache key includes a hash of the three-day outlook, so a changed
 // NWS forecast naturally produces a new key. That makes a long TTL safe: the
 // text can never outlive the forecast it was written from. Without this, an
@@ -48,6 +53,43 @@ const OUTLOOK_PROSE_CACHE_TTL = 6 * 60 * 60;
 // Keep failures short so the red indicator clears quickly after an outage, but
 // long enough that a one-minute dashboard poll cannot hammer the provider.
 const OUTLOOK_PROSE_FAILURE_TTL = 10 * 60;
+
+/** Add cached LLM summaries to the two highest-severity alert banners. */
+async function summarizeVisibleAlerts(alerts: WeatherAlert[]): Promise<WeatherAlert[]> {
+  if (!isOutlookLlmConfigured() || alerts.length === 0) return alerts;
+
+  const model = process.env.OPENCODE_GO_MODEL?.trim() || 'hy4-flash';
+  const fallbackModel = process.env.OPENCODE_GO_FALLBACK_MODEL?.trim() || 'gpt-6-luna';
+
+  return Promise.all(
+    alerts.map(async (alert, index) => {
+      if (
+        index >= 2 ||
+        ![alert.headline, alert.description, alert.instruction].some((value) => value?.trim())
+      ) {
+        return alert;
+      }
+
+      const cacheKey = `weather-alert-summary:${ALERT_SUMMARY_PROMPT_VERSION}:${model}:${fallbackModel}:${alertSummaryCacheKey(alert)}`;
+      try {
+        let summary = await getCache<string>(cacheKey);
+        if (summary === null) {
+          const generated = await generateAlertSummary(alert);
+          summary = generated ?? '';
+          await setCache(
+            cacheKey,
+            summary,
+            generated ? WEATHER_ALERT_SUMMARY_CACHE_TTL : WEATHER_ALERT_SUMMARY_FAILURE_TTL,
+          );
+        }
+        return { ...alert, summary: summary || undefined, summaryFailed: !summary };
+      } catch (error) {
+        logError('Weather alert summary unavailable; keeping the NWS headline:', error);
+        return { ...alert, summaryFailed: true };
+      }
+    }),
+  );
+}
 
 /**
  * Resolve location: query param > DB setting (lat/lon preferred, legacy string fallback) > env var > default
@@ -140,7 +182,7 @@ export async function GET(request: NextRequest) {
           () => fetchActiveWeatherAlerts({ lat: weatherData.lat!, lon: weatherData.lon! }),
           WEATHER_ALERT_CACHE_TTL,
         );
-        weatherData = { ...weatherData, alerts };
+        weatherData = { ...weatherData, alerts: await summarizeVisibleAlerts(alerts) };
       } catch (error) {
         // Alerts are an enhancement to the forecast. A provider outage or a
         // location outside NWS coverage must never make weather unavailable.

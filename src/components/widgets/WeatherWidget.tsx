@@ -119,6 +119,10 @@ export interface WeatherAlert {
   title: string;
   /** Issuer-provided headline, when it adds context beyond the event name. */
   headline?: string;
+  /** Optional LLM summary of the NWS report, shown in the alert banner. */
+  summary?: string;
+  /** True when an enabled LLM could not produce a usable report summary. */
+  summaryFailed?: boolean;
   description?: string;
   instruction?: string;
   severity: WeatherAlertSeverity;
@@ -954,6 +958,7 @@ function WeatherAlerts({ alerts }: { alerts: WeatherAlert[] }) {
       {visibleAlerts.map((alert) => {
         const tone = getWeatherAlertTone(alert.severity);
         const details = alert.description || alert.instruction || alert.headline;
+        const message = alert.summary || alert.headline;
 
         return (
           <div
@@ -972,8 +977,25 @@ function WeatherAlerts({ alerts }: { alerts: WeatherAlert[] }) {
                 <span className="truncate text-xs font-bold uppercase tracking-wide">{alert.title}</span>
                 <span className="shrink-0 text-xs font-medium opacity-80">{formatAlertEnd(alert.end)}</span>
               </div>
-              {alert.headline && (
-                <div className="truncate text-xs leading-4 opacity-90">{alert.headline}</div>
+              {message && (
+                <div
+                  data-testid={alert.summary ? 'weather-alert-summary' : undefined}
+                  className={cn(
+                    'text-xs opacity-90',
+                    alert.summary ? 'whitespace-normal leading-4' : 'truncate leading-4',
+                  )}
+                >
+                  {message}
+                  {alert.summaryFailed && (
+                    <span
+                      data-testid="weather-alert-summary-fallback-indicator"
+                      role="img"
+                      aria-label="LLM alert summary unavailable; showing the NWS headline"
+                      title="LLM alert summary unavailable; showing the NWS headline"
+                      className="ml-1 inline-block h-2 w-2 rounded-full bg-red-500 align-middle"
+                    />
+                  )}
+                </div>
               )}
             </div>
           </div>

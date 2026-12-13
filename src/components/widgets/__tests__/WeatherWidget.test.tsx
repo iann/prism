@@ -367,6 +367,41 @@ describe('active weather alerts', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/Until 8:05 PM/);
   });
 
+  it('shows the LLM summary in the warning banner and keeps the source report in its tooltip', () => {
+    const summary =
+      'A tornado warning is in effect until 3 PM. A tornado was observed near Oak Grove and is moving northeast. Take shelter in a basement or an interior room on the lowest floor.';
+    const alert: WeatherAlert = {
+      id: 'tornado-warning',
+      title: 'Tornado Warning',
+      headline: 'Tornado observed near Oak Grove until 3 PM.',
+      description: 'At 2:35 PM, a tornado was observed near Oak Grove moving northeast.',
+      instruction: 'Take shelter in a basement or interior room on the lowest floor.',
+      summary,
+      severity: 'extreme',
+    };
+
+    render(<WeatherWidget data={makeWeatherData({ alerts: [alert] })} />);
+
+    expect(screen.getByTestId('weather-alert-summary').textContent).toBe(summary);
+    expect(screen.queryByText(alert.headline!)).toBeNull();
+    expect(screen.getByRole('alert').getAttribute('title')).toBe(alert.description);
+  });
+
+  it('shows the NWS headline and failure indicator when alert summarization fails', () => {
+    const alert: WeatherAlert = {
+      id: 'tornado-warning',
+      title: 'Tornado Warning',
+      headline: 'Tornado observed near Oak Grove.',
+      summaryFailed: true,
+      severity: 'extreme',
+    };
+
+    render(<WeatherWidget data={makeWeatherData({ alerts: [alert] })} />);
+
+    expect(screen.getByText(alert.headline!)).not.toBeNull();
+    expect(screen.getByTestId('weather-alert-summary-fallback-indicator')).not.toBeNull();
+  });
+
   it('keeps the banner compact when several alerts are active', () => {
     const alerts: WeatherAlert[] = [
       { id: 'one', title: 'Tornado Warning', severity: 'extreme' },
