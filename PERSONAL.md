@@ -1339,11 +1339,11 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Re-measure forecast rows when display fonts change, retry alert summaries
     after format rejection, and keep successful summaries cached by alert
-    content until that content changes. Omit routine instructions to monitor
-    for updates, since the dashboard already monitors active alerts. Documented
-    how to inspect and capture the actual Kitchen Pi screen.
+    content until that content changes. Prompt the LLM to omit routine update
+    advice and vehicle-specific details that do not fit this household.
+    Documented how to inspect and capture the actual Kitchen Pi screen.
 
-    Commits: 03f32f69, 278d3186, f52e1e66
+    Commits: 03f32f69, 278d3186, f52e1e66, 6272ca21
 
 ## Superseded personal iterations
 
