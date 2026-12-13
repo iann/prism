@@ -1357,12 +1357,12 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
 159. **Keep five forecast days visible on the Kitchen display**
 
-    Preserve the five-day forecast in 16–19-row weather layouts by giving the
-    daily rows space ahead of optional precipitation and solar visuals. Smaller
-    and taller layouts retain their existing extras, and forecast days remain
+    Preserve forecast rows whenever a widget targets at least five days by
+    giving the daily forecast space ahead of optional precipitation and solar
+    visuals. Smaller forecasts retain those extras, and forecast days remain
     all-or-nothing rows.
 
-    Commit: adc53851
+    Commits: adc53851, eeb7fa5c
 
 ## Superseded personal iterations
 
