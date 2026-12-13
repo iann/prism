@@ -736,12 +736,15 @@ export const WeatherWidget = React.memo(function WeatherWidget({
   // widget is tall enough (matches the sun/moon arc). Below that, favor the
   // daily forecast so it isn't squeezed to a single clipped row.
   const showHourly = showForecast && gridH >= 12;
+  const hasDays = weatherData.forecast.length > 0;
 
   // The daily forecast is a vertical list of fixed-height rows. Measure the space
   // it actually has and render only WHOLE rows, so a day is never cut in half at
-  // the bottom (which looks broken on a kiosk). Falls back to showing all days
-  // when unmeasured (SSR/tests, where clientHeight is 0).
+  // the bottom (which looks broken on a kiosk). Keep the forecast section
+  // mounted even when zero rows fit so a later brief/alert or widget resize can
+  // give it room again.
   const dayListRef = React.useRef<HTMLDivElement>(null);
+  const dayRowHeightRef = React.useRef(44);
   const [maxDayRows, setMaxDayRows] = React.useState(7);
   React.useEffect(() => {
     const el = dayListRef.current;
@@ -761,7 +764,9 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       const h = box.height;
       if (h <= 0) { setMaxDayRows(0); return; }
       const row = el.querySelector('[data-day-row]');
-      const rowH = row ? row.getBoundingClientRect().height : 44;
+      const measuredRowH = row?.getBoundingClientRect().height;
+      if (measuredRowH && measuredRowH > 0) dayRowHeightRef.current = measuredRowH;
+      const rowH = dayRowHeightRef.current;
       if (rowH <= 0) return;
       // Zero when not even one whole row fits: the section then shows nothing
       // rather than half a day.
@@ -771,7 +776,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showForecast, resolvedDays, gridH]);
+  }, [showForecast, resolvedDays, gridH, hasDays]);
 
   // Pre-filter to today-or-future so the label count matches what renders.
   // Provider stores forecast.date as UTC-midnight of the location's calendar
@@ -797,8 +802,6 @@ export const WeatherWidget = React.memo(function WeatherWidget({
   // rendered narrow by contain/letterbox scaling yet still be tall enough for
   // the full two-column header (a portrait kitchen display, for example).
   const compactHeader = gridH < 8;
-
-  const hasDays = weatherData.forecast.length > 0;
 
   // Show precipitation chart only for real rain (≥ 0.1 mm/hr); convert first
   // because Pirate Weather returns inches/hour for imperial installs.
@@ -854,22 +857,26 @@ export const WeatherWidget = React.memo(function WeatherWidget({
         )}
 
         {/* FORECAST SECTION */}
-        {showForecast && hasDays && shownForecast.length > 0 && (
+        {showForecast && hasDays && (
           <div
             className={cn(
               'wall-weather-forecast border-t border-border/45 pt-4 flex-1 min-h-0 flex flex-col gap-3',
               gridH < 16 && 'wall-weather-forecast-compact',
+              shownForecast.length === 0 && 'invisible',
             )}
+            aria-hidden={shownForecast.length === 0 || undefined}
           >
 
             {/* Multi-day summary — the day list fills the remaining space and
                 clips to WHOLE rows (maxDayRows) so a day is never half-cut. */}
             <div className="flex-1 min-h-0 flex flex-col">
-              <span className="shrink-0 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                {shownForecast.length}-Day Forecast
-              </span>
-              <div ref={dayListRef} className="flex-1 min-h-0 overflow-hidden">
-                <DayHeader days={shownForecast} units={units} />
+              {shownForecast.length > 0 && (
+                <span className="shrink-0 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                  {shownForecast.length}-Day Forecast
+                </span>
+              )}
+              <div ref={dayListRef} data-testid="weather-day-list" className="flex-1 min-h-0 overflow-hidden">
+                {shownForecast.length > 0 && <DayHeader days={shownForecast} units={units} />}
               </div>
             </div>
 
