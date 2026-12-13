@@ -512,10 +512,10 @@ describe('precipitation notice', () => {
     ).toEqual(['3.2s', '3.2s']);
     expect(container.querySelector('[data-precipitation-line]')?.getAttribute('d')).toContain('C ');
     expect(container.querySelector('.precipitation-wave-highlight')).toBeNull();
-    expect(container.querySelector('stop')?.getAttribute('stop-color')).toBe(
+    expect(container.querySelector('[data-testid="precipitation-chart-slot"] stop')?.getAttribute('stop-color')).toBe(
       'hsl(var(--weather-precipitation))'
     );
-    expect(container.querySelector('[data-precipitation-line]')?.getAttribute('stroke')).toBe(
+    expect(container.querySelector('[data-testid="precipitation-chart-slot"] [data-precipitation-line]')?.getAttribute('stroke')).toBe(
       'hsl(var(--weather-precipitation))'
     );
     const chart = container.querySelector('[data-precipitation-scale]');
@@ -532,7 +532,7 @@ describe('precipitation notice', () => {
     expect(container.querySelector('[data-precipitation-variation]')?.getAttribute('d')).not.toBe(
       container.querySelector('[data-precipitation-line]')?.getAttribute('d')
     );
-    expect(container.querySelectorAll('rect')).toHaveLength(0);
+    expect(container.querySelector('[data-testid="precipitation-chart-slot"]')?.querySelectorAll('rect')).toHaveLength(0);
   });
 });
 
@@ -651,8 +651,47 @@ describe('forecastDays prop', () => {
     const { container } = render(<WeatherWidget data={data} gridH={gridH} />);
 
     expect(screen.getByText(label)).not.toBeNull();
-    expect(screen.queryByRole('img', { name: 'Solar world map for Chicago, IL' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Solar world map for Chicago' })).not.toBeNull();
     expect(container.querySelector('[data-testid="precipitation-chart-slot"]')).toBeNull();
+  });
+
+  it('hides hourly detail before falling below five alert days and keeps the solar map', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const hasHourly = Boolean(this.ownerDocument.querySelector('[data-testid="weather-hourly-section"]'));
+        const h = this.dataset.testid === 'weather-day-list'
+          ? (hasHourly ? 170 : 340)
+          : this.dataset.dayRow !== undefined
+            ? 44
+            : this.dataset.testid === 'weather-hourly-section'
+              ? 150
+              : 44;
+        return { height: h, width: 300, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      },
+    });
+
+    try {
+      const forecast = ['Today', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName, index) =>
+        makeForecastDay({ dayName, date: forecastDate(index) }),
+      );
+      const { container } = render(<WeatherWidget data={makeWeatherData({ forecast, alerts: [{
+        id: 'wind-watch',
+        title: 'Wind Watch',
+        severity: 'moderate',
+        summary: 'Strong winds are expected overnight. Gusts could cause damage. Secure loose objects.',
+      }] })} forecastDays={7} gridH={37} />);
+
+      expect(container.querySelector('[data-testid="weather-hourly-section"]')).toBeNull();
+      expect(screen.getByText('7-Day Forecast')).not.toBeNull();
+      expect(container.querySelectorAll('[data-day-row]')).toHaveLength(7);
+      expect(screen.getByRole('img', { name: 'Solar world map for Chicago' })).not.toBeNull();
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
+      else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: original });
+    }
   });
 
   it('respects an explicit forecastDays value', () => {
