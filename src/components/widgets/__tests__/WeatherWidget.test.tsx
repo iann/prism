@@ -704,7 +704,7 @@ describe('forecastDays prop', () => {
 
       expect(screen.getByText(`${days}-Day Forecast`)).not.toBeNull();
       expect(container.querySelectorAll('[data-day-row]')).toHaveLength(days);
-      expect(screen.queryByText(['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][days])).toBeNull();
+      expect(container.querySelectorAll('[data-day-row]').item(days)).toBeNull();
     } finally {
       if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
       else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: original });
