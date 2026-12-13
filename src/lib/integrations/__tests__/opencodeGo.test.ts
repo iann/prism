@@ -361,6 +361,8 @@ describe('generateAlertSummary', () => {
     };
     expect(firstBody.messages[1]?.content).toContain('five short lines in a typical dashboard alert banner');
     expect(firstBody.messages[1]?.content).toContain('aim for 180 characters or fewer');
+    expect(firstBody.messages[1]?.content).toContain('concrete hazard measurements');
+    expect(firstBody.messages[1]?.content).toContain('sustained wind, peak gust, hail size');
     expect(firstBody.messages[1]?.content).toContain('omit secondary impacts and repeated facts');
     expect(firstBody.messages[1]?.content).toContain('Avoid routine advice to monitor or check for updates');
     expect(firstBody.messages[1]?.content).toContain('Omit specialized details about high-profile vehicles');
