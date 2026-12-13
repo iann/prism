@@ -1339,10 +1339,11 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Re-measure forecast rows when display fonts change, retry alert summaries
     after format rejection, and keep successful summaries cached by alert
-    content until that content changes. Documented how to inspect and capture
-    the actual Kitchen Pi screen.
+    content until that content changes. Omit routine instructions to monitor
+    for updates, since the dashboard already monitors active alerts. Documented
+    how to inspect and capture the actual Kitchen Pi screen.
 
-    Commit: 03f32f69
+    Commits: 03f32f69, 278d3186, f52e1e66
 
 ## Superseded personal iterations
 
