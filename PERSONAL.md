@@ -1367,12 +1367,14 @@ upstream-sync-only commits are omitted unless they changed behavior.
 160. **Fit the Kitchen forecast around active NWS alerts**
 
     Guide the alert summary model to stay within five short display lines and
-    200 characters, refreshing cached summaries under the updated prompt.
-    When an alert is active, keep at least five forecast days by yielding the
-    hourly timeline as needed; when alerts clear, restore the full requested
-    forecast. The forecast count responds to the available height.
+    200 characters, prioritizing measured hazard details such as wind speeds,
+    gusts, hail size, and precipitation totals over generic impact wording.
+    Refresh cached summaries under the updated prompt. When an alert is active,
+    keep at least five forecast days by yielding the hourly timeline as needed;
+    when alerts clear, restore the full requested forecast. The forecast count
+    responds to the available height.
 
-    Commit: cc49b0e4
+    Commits: cc49b0e4, 457e9a64
 
 ## Superseded personal iterations
 
