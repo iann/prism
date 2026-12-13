@@ -817,15 +817,17 @@ export const WeatherWidget = React.memo(function WeatherWidget({
   // the full two-column header (a portrait kitchen display, for example).
   const compactHeader = gridH < 8;
 
-  // Show precipitation chart only for real rain (≥ 0.1 mm/hr); convert first
-  // because Pirate Weather returns inches/hour for imperial installs.
+  // The precipitation chart and solar map are optional. Keep their space for
+  // complete daily rows in five-day layouts (16–19 rows); smaller and taller
+  // layouts retain their existing extras.
+  // Show the precipitation chart only for real rain (≥ 0.1 mm/hr); convert
+  // first because Pirate Weather returns inches/hour for imperial installs.
   const hasImminentRain = (weatherData.minutely ?? []).some((m) =>
     precipitationToMillimeters(m.precipIntensity, units) >= RAIN_THRESHOLD_MM_PER_HOUR
   );
-  const showPrecipChart = hasImminentRain && !!weatherData.minutely?.length;
-  // The solar map is an extra; only show it when the widget is tall enough
-  // that it doesn't squeeze the actual forecast. Below that, favor the forecast.
-  const showSolarMap = !showPrecipChart && gridH >= 12;
+  const reserveFiveDaySpace = gridH >= 16 && gridH < 20;
+  const showPrecipChart = !reserveFiveDaySpace && hasImminentRain && !!weatherData.minutely?.length;
+  const showSolarMap = !reserveFiveDaySpace && !showPrecipChart && gridH >= 12;
 
   return (
     <WidgetContainer
