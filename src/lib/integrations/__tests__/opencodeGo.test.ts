@@ -326,7 +326,23 @@ describe('generateAlertSummary', () => {
 
     const { generateAlertSummary } = await import('../opencodeGo');
     await expect(generateAlertSummary(ALERT)).resolves.toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('retries a malformed answer before returning a valid alert summary', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch' as never)
+      .mockResolvedValueOnce(completion('The warning is active. Take shelter now.') as never)
+      .mockResolvedValueOnce(completion(GOOD_ALERT_SUMMARY) as never);
+
+    const { generateAlertSummary } = await import('../opencodeGo');
+    await expect(generateAlertSummary(ALERT)).resolves.toBe(GOOD_ALERT_SUMMARY);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    const retryBody = JSON.parse(String((fetchSpy.mock.calls[1] as unknown as [string, RequestInit])[1].body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(retryBody.messages[1]?.content).toContain('Your previous response did not meet the format');
   });
 
   it('rejects alert summaries that invent a number', async () => {
@@ -338,7 +354,7 @@ describe('generateAlertSummary', () => {
 
     const { generateAlertSummary } = await import('../opencodeGo');
     await expect(generateAlertSummary(ALERT)).resolves.toBeNull();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
 
   it('returns null when there is no report text or the LLM is not configured', async () => {

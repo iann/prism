@@ -749,7 +749,9 @@ export const WeatherWidget = React.memo(function WeatherWidget({
   React.useEffect(() => {
     const el = dayListRef.current;
     if (!el) return;
+    let active = true;
     const measure = () => {
+      if (!active) return;
       // Measure the REAL row height instead of a hardcoded 44 — the row is a
       // hair taller than that, and the widget's height differs between the
       // editor's square cells and the display's stretched 1fr rows, so a fixed
@@ -775,7 +777,19 @@ export const WeatherWidget = React.memo(function WeatherWidget({
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    // The display fonts can load after the first layout. The list box may keep
+    // the same height while its rows get taller, so observing only the box
+    // leaves the initial day count stale and clips the final row. Observe a
+    // rendered row too, and remeasure when the browser finishes loading fonts.
+    const row = el.querySelector('[data-day-row]');
+    if (row) ro.observe(row);
+    if (document.fonts?.status === 'loading') {
+      void document.fonts.ready.then(measure);
+    }
+    return () => {
+      active = false;
+      ro.disconnect();
+    };
   }, [showForecast, resolvedDays, gridH, hasDays]);
 
   // Pre-filter to today-or-future so the label count matches what renders.

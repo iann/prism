@@ -9,6 +9,7 @@
 // --- Redis mock ---
 const mockRedisClient = {
   get: jest.fn().mockResolvedValue(null),
+  set: jest.fn().mockResolvedValue('OK'),
   setEx: jest.fn().mockResolvedValue('OK'),
   del: jest.fn().mockResolvedValue(1),
   exists: jest.fn().mockResolvedValue(0),
@@ -138,6 +139,15 @@ describe('setCache', () => {
     await setCache('my-key', 'value');
 
     expect(mockRedisClient.setEx).toHaveBeenCalledWith('my-key', 300, '"value"');
+  });
+
+  it('stores without expiry when the value is content-addressed', async () => {
+    await setCache('weather-alert-summary:alert-hash', 'Summary text.', null);
+
+    expect(mockRedisClient.set).toHaveBeenCalledWith(
+      'weather-alert-summary:alert-hash',
+      '"Summary text."',
+    );
   });
 
   it('does nothing when Redis is unavailable', async () => {

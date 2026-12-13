@@ -60,13 +60,18 @@ export async function getCache<T>(key: string): Promise<T | null> {
 export async function setCache<T>(
   key: string,
   value: T,
-  ttlSeconds: number = 300
+  ttlSeconds: number | null = 300
 ): Promise<void> {
   const client = await getRedisClient();
   if (!client) return;
 
   try {
-    await client.setEx(key, ttlSeconds, JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    if (ttlSeconds === null) {
+      await client.set(key, serialized);
+    } else {
+      await client.setEx(key, ttlSeconds, serialized);
+    }
   } catch (error) {
     console.error('Failed to set cache:', error instanceof Error ? error.message : 'Unknown error');
   }

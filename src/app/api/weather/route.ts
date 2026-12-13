@@ -43,7 +43,6 @@ import { readAirGradient } from '@/lib/integrations/airgradientReading';
 const WEATHER_CACHE_TTL = 30 * 60;
 const PIRATE_WEATHER_CACHE_TTL = 5 * 60;
 const WEATHER_ALERT_CACHE_TTL = 5 * 60;
-const WEATHER_ALERT_SUMMARY_CACHE_TTL = 6 * 60 * 60;
 const WEATHER_ALERT_SUMMARY_FAILURE_TTL = 10 * 60;
 // The prose cache key includes a hash of the three-day outlook, so a changed
 // NWS forecast naturally produces a new key. That makes a long TTL safe: the
@@ -79,7 +78,10 @@ async function summarizeVisibleAlerts(alerts: WeatherAlert[]): Promise<WeatherAl
           await setCache(
             cacheKey,
             summary,
-            generated ? WEATHER_ALERT_SUMMARY_CACHE_TTL : WEATHER_ALERT_SUMMARY_FAILURE_TTL,
+            // The key includes the full alert text, prompt version, and models,
+            // so a successful summary remains valid until one of those changes.
+            // Keep failures short so a temporary provider outage can recover.
+            generated ? null : WEATHER_ALERT_SUMMARY_FAILURE_TTL,
           );
         }
         return { ...alert, summary: summary || undefined, summaryFailed: !summary };
