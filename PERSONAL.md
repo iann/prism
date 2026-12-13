@@ -1335,6 +1335,15 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: ac2db433
 
+157. **Keep NWS summaries cached and forecast rows whole on the Kitchen display**
+
+    Re-measure forecast rows when display fonts change, retry alert summaries
+    after format rejection, and keep successful summaries cached by alert
+    content until that content changes. Documented how to inspect and capture
+    the actual Kitchen Pi screen.
+
+    Commit: 03f32f69
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
