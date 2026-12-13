@@ -1357,12 +1357,22 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
 159. **Keep five forecast days visible on the Kitchen display**
 
-    Preserve forecast rows whenever a widget targets at least five days by
-    giving the daily forecast space ahead of optional precipitation and solar
-    visuals. Smaller forecasts retain those extras, and forecast days remain
+    Keep complete rows whenever a widget targets at least five days, with the
+    daylight map still visible. The precipitation chart and hourly timeline
+    yield space to the forecast when needed, and forecast days remain
     all-or-nothing rows.
 
-    Commits: adc53851, eeb7fa5c
+    Commits: adc53851, eeb7fa5c, cc49b0e4
+
+160. **Fit the Kitchen forecast around active NWS alerts**
+
+    Guide the alert summary model to stay within five short display lines and
+    200 characters, refreshing cached summaries under the updated prompt.
+    When an alert is active, keep at least five forecast days by yielding the
+    hourly timeline as needed; when alerts clear, restore the full requested
+    forecast. The forecast count responds to the available height.
+
+    Commit: cc49b0e4
 
 ## Superseded personal iterations
 
