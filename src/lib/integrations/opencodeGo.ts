@@ -3,10 +3,10 @@
  *
  * OpenCode Go exposes OpenAI-compatible Chat Completions and Responses
  * endpoints, so the dashboard can ask a model to turn the NWS detailed
- * forecasts into two short, natural sentences. The generated text is cached by
- * the caller and is always optional: if the key is missing, the request fails,
- * or the output violates the length/fact rules, the widget keeps its
- * deterministic outlook.
+ * forecasts into a short, natural three-sentence summary. The generated text
+ * is cached by the caller and is always optional: if the key is missing, the
+ * request fails, or the output violates the length/fact rules, the widget
+ * keeps its deterministic outlook.
  *
  * Configuration:
  *   OPENCODE_GO_API_KEY          required to enable the rewrite (oc_sk_...)
@@ -23,21 +23,21 @@ import { logError } from '@/lib/utils/logError';
 const DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
 const DEFAULT_MODEL = 'hy4-flash';
 const DEFAULT_FALLBACK_MODEL = 'gpt-6-luna';
-const TARGET_CHARS = 165;
-const MAX_CHARS = 180;
+const TARGET_CHARS = 180;
+const MAX_CHARS = 200;
 
 /**
  * Bump when the prompt or validation rules change, so cached prose and cached
  * failures written under the old prompt are not reused.
  */
-export const OUTLOOK_PROSE_PROMPT_VERSION = 'v4';
+export const OUTLOOK_PROSE_PROMPT_VERSION = 'v5';
 const REQUEST_TIMEOUT_MS = 30_000;
 // Reasoning models count their thinking tokens against the output budget.
 // 4000 leaves enough room for a short answer plus the model's reasoning.
 const MAX_COMPLETION_TOKENS = 4000;
 
 const SYSTEM_PROMPT =
-  'You rewrite weather forecasts for a wall dashboard. Follow the length and format constraints exactly.';
+  'You summarize weather forecasts for a wall dashboard. Follow the length and format constraints exactly.';
 
 const RESPONSES_MODELS = new Set([
   'gpt-6-luna',
@@ -89,8 +89,8 @@ function dayLabels(outlook: WeatherOutlookDay[]): string[] {
 /**
  * Keep the human-written conditions and drop the numbers the widget already
  * shows elsewhere: temperatures, wind speeds, precipitation percentages, and
- * rainfall amounts. This keeps the prompt focused and makes the 165-character
- * target easier for the model to hit.
+ * rainfall amounts. This keeps the prompt focused and makes the short summary
+ * easier for the model to hit.
  */
 function conditionSummary(day: WeatherOutlookDay): string {
   const source = day.detailedForecast || day.detail || day.short;
@@ -136,12 +136,12 @@ function lengthGuidance(feedback?: ProseFeedback): string {
     : '';
 
   if (feedback.tier === 1) {
-    return `\n${quoted}It was rejected. Rewrite it under ${MAX_CHARS} characters, ideally near ${TARGET_CHARS}, keeping every day label.\n`;
+    return `\n${quoted}It was rejected. Rewrite it under ${MAX_CHARS} characters, ideally near ${TARGET_CHARS}, keeping every day label and exactly three sentences.\n`;
   }
   if (feedback.tier === 2) {
-    return `\n${quoted}Earlier answers were rejected. Be more concise: aim for ${TARGET_CHARS - 20} characters or fewer while keeping all three day labels.\n`;
+    return `\n${quoted}Earlier answers were rejected. Be more concise: aim for ${TARGET_CHARS - 20} characters or fewer while keeping every day label and exactly three sentences.\n`;
   }
-  return `\n${quoted}This is the final attempt. Write at most ${TARGET_CHARS - 35} characters: one short clause per day, all three labels, no secondary details.\n`;
+  return `\n${quoted}This is the final attempt. Write at most ${TARGET_CHARS - 35} characters: one very short sentence per day, all day labels, no secondary details.\n`;
 }
 
 function buildPrompt(outlook: WeatherOutlookDay[], feedback?: ProseFeedback): string {
@@ -151,29 +151,29 @@ function buildPrompt(outlook: WeatherOutlookDay[], feedback?: ProseFeedback): st
     .map((day, index) => `${labels[index]}: ${conditionSummary(day)}`)
     .join('\n');
 
-  return `Rewrite the 3-day weather outlook below for a wall dashboard.${lengthGuidance(feedback)}
+  return `Summarize the 3-day weather outlook below for a wall dashboard.${lengthGuidance(feedback)}
 Rules:
-- Exactly two natural sentences.
+- Exactly three concise, natural sentences, one sentence for each day in the outlook.
 - Never exceed ${MAX_CHARS} characters total. This is a hard limit.
 - Use only the facts in the input. Do not add temperatures or invent numbers.
 - Use these day labels: ${labels.join(', ')}. Every label must appear.
 - Keep each day to its main conditions; drop secondary details only if needed.
 - Prefer natural connectives such as "then", "followed by", or "after that".
-- Focus on conditions.
+- Focus on the conditions that matter most, especially rain, snow, thunderstorms, fog, and major changes between days.
 
 Output format:
 - Plain prose only. No bullets, labels, or line breaks.
 - Never write a day name followed by a colon, such as "Tonight:" or "Saturday:".
 - Use day names only as ordinary words inside the sentence.
-- Return only the final two sentences.
+- Return only the final three sentences.
 
 Example shape:
-Patchy fog and a slight thunderstorm chance tonight, then rain likely Saturday with mostly cloudy skies. Sunday turns mostly sunny after morning rain and fog.
+Today brings patchy fog and a slight thunderstorm chance. Saturday brings likely rain under mostly cloudy skies. Sunday turns mostly sunny after morning fog.
 
 Input:
 ${input}
 
-Return only the two sentences.`;
+Return only the three sentences.`;
 }
 
 function cleanProse(value: string): string {
@@ -189,13 +189,14 @@ function digitTokens(value: string): string[] {
   return value.match(/\d+/g) ?? [];
 }
 
-/**
- * Validate the rewrite. The length cap is deliberately the only place that
- * can reject a good sentence; facts are checked so the model cannot invent a
- * temperature or a number that was not in the source.
- */
+function sentenceCount(value: string): number {
+  return value.match(/[.!?](?=\s|$)/g)?.length ?? 0;
+}
+
+/** Validate the summary length, sentence count, day labels, and source facts. */
 function isValidProse(prose: string, outlook: WeatherOutlookDay[]): boolean {
   if (prose.length === 0 || prose.length > MAX_CHARS) return false;
+  if (sentenceCount(prose) < 3 || sentenceCount(prose) > 4) return false;
   if (/^[-*•]\s/m.test(prose)) return false;
   // The model is told to write plain prose. A day label followed by a colon is
   // a format failure; reject it and let the retry/fallback handle it rather
@@ -213,7 +214,7 @@ function isValidProse(prose: string, outlook: WeatherOutlookDay[]): boolean {
 
   const lower = prose.toLowerCase();
   const labels = dayLabels(outlook).map((label) => label.toLowerCase());
-  if (labels.filter((label) => lower.includes(label)).length < 2) return false;
+  if (!labels.every((label) => lower.includes(label))) return false;
 
   return true;
 }
@@ -306,8 +307,9 @@ async function requestProse(
 }
 
 /**
- * Ask OpenCode Go for a two-sentence outlook. Returns null when the feature is
- * not configured, the provider fails, or the output cannot be validated.
+ * Ask OpenCode Go for a three-sentence outlook summary. Returns null when the
+ * feature is not configured, the provider fails, or the output cannot be
+ * validated.
  *
  * Each model gets two attempts. A rejected answer is retried with escalating
  * length guidance; a provider failure moves straight to the next model. That

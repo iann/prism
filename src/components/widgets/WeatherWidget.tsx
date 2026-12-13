@@ -1070,23 +1070,8 @@ function CurrentConditions({
 
   const outlookProseText = outlookLines ? formatOutlookProse(outlookLines) : null;
   const serverProse = locale.startsWith('en') ? outlookProse : undefined;
-  const summaryRef = React.useRef<HTMLDivElement>(null);
-  const [rejectedProse, setRejectedProse] = React.useState<string | null>(null);
-  const serverProseFits = !serverProse || rejectedProse !== serverProse;
-
-  React.useEffect(() => {
-    if (!serverProse || compact) return;
-    const element = summaryRef.current;
-    if (!element) return;
-    const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
-    if (Number.isFinite(lineHeight) && element.scrollHeight > lineHeight * 3 + 1) {
-      setRejectedProse(serverProse);
-    }
-  }, [serverProse, compact]);
-
-  const summaryText =
-    serverProse && serverProseFits ? serverProse : outlookProseText ?? daySummary;
-  const llmFailed = outlookProseFailed || (serverProse !== undefined && !serverProseFits);
+  const summaryText = serverProse ?? outlookProseText ?? daySummary;
+  const llmFailed = outlookProseFailed;
 
   return (
     <div data-weather-current className="flex flex-col gap-2">
@@ -1215,10 +1200,9 @@ function CurrentConditions({
       {/* The condition line sits below the whole header, including air quality,
           so a long outlook is not squeezed into the left column. */}
       <div
-        ref={summaryRef}
         data-weather-condition
         data-testid="weather-day-summary"
-        title={outlookTitle}
+        title={serverProse ?? outlookTitle}
         className={cn(
           'text-muted-foreground',
           compact
