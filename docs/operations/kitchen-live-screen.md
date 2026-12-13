@@ -41,7 +41,11 @@ problem. A `summaryFailed: true` value means the widget is expected to show the
 original NWS headline instead of a summary.
 
 ```sh
-ssh kitchen "curl -fsS http://10.0.1.105:3000/api/weather | jq '{alerts: [.alerts[]? | {title, summary, summaryFailed}], outlookProse, outlookProseFailed}'"
+ssh kitchen 'bash -s' <<'SH'
+url=$(ps -eo args | awk '/chromium.*--kiosk/ { for (i = 1; i <= NF; i++) if ($i ~ /^https?:\/\//) { print $i; exit } }')
+test -n "$url"
+curl -fsS "${url%/}/api/weather" | jq '{alerts: [.alerts[]? | {title, summary, summaryFailed}], outlookProse, outlookProseFailed}'
+SH
 ```
 
 Use the Pi screenshot as the final display check after a release. It verifies
