@@ -1308,6 +1308,15 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 19d8c730
 
+154. **Summarize NWS outlooks with the LLM**
+
+    Runs the NWS three-day narrative through the configured OpenCode Go model
+    and displays a concise, validated three-sentence summary with one sentence
+    per day. The deterministic outlook remains available when the model is not
+    configured, fails, or returns unusable text.
+
+    Commit: cc8aae54
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
