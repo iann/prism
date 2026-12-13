@@ -686,8 +686,8 @@ describe('forecastDays prop', () => {
     });
 
     try {
-      const forecast = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dayName, i) =>
-        makeForecastDay({ dayName, date: forecastDate(i + 1) }),
+      const forecast = ['Today', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName, i) =>
+        makeForecastDay({ dayName, date: forecastDate(i) }),
       );
       const data = makeWeatherData({
         forecast,
@@ -752,6 +752,60 @@ describe('forecastDays prop', () => {
 
       expect(screen.getByText('5-Day Forecast')).not.toBeNull();
       expect(container.querySelectorAll('[data-day-row]')).toHaveLength(5);
+      expect(screen.queryByText('SAT')).toBeNull();
+    } finally {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
+      else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: original });
+      global.ResizeObserver = originalResizeObserver;
+    }
+  });
+
+  it('drops a day when its row grows after the display font loads', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const originalResizeObserver = global.ResizeObserver;
+    let rowHeight = 39;
+    let notifyRowResize: (() => void) | undefined;
+
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const h = this.dataset.testid === 'weather-day-list'
+          ? 280
+          : this.dataset.dayRow !== undefined
+            ? rowHeight
+            : 44;
+        return { height: h, width: 300, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      },
+    });
+
+    class TrackingResizeObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        if ((target as HTMLElement).dataset.dayRow !== undefined) {
+          notifyRowResize = () => this.callback([], this as unknown as ResizeObserver);
+        }
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    global.ResizeObserver = TrackingResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const forecast = ['Today', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName, i) =>
+        makeForecastDay({ dayName, date: forecastDate(i) }),
+      );
+      const { container } = render(<WeatherWidget data={makeWeatherData({ forecast })} forecastDays={7} gridH={20} />);
+
+      expect(screen.getByText('7-Day Forecast')).not.toBeNull();
+      expect(container.querySelectorAll('[data-day-row]')).toHaveLength(7);
+
+      // The font's taller metrics leave room for only six complete rows.
+      rowHeight = 44;
+      act(() => notifyRowResize?.());
+
+      expect(screen.getByText('6-Day Forecast')).not.toBeNull();
+      expect(container.querySelectorAll('[data-day-row]')).toHaveLength(6);
       expect(screen.queryByText('SAT')).toBeNull();
     } finally {
       if (descriptor) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);

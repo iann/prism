@@ -326,7 +326,41 @@ describe('generateAlertSummary', () => {
 
     const { generateAlertSummary } = await import('../opencodeGo');
     await expect(generateAlertSummary(ALERT)).resolves.toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it('retries a malformed answer before returning a valid alert summary', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch' as never)
+      .mockResolvedValueOnce(completion('The warning is active. Take shelter now.') as never)
+      .mockResolvedValueOnce(completion(GOOD_ALERT_SUMMARY) as never);
+
+    const { generateAlertSummary } = await import('../opencodeGo');
+    await expect(generateAlertSummary(ALERT)).resolves.toBe(GOOD_ALERT_SUMMARY);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    const retryBody = JSON.parse(String((fetchSpy.mock.calls[1] as unknown as [string, RequestInit])[1].body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(retryBody.messages[1]?.content).toContain('Your previous response did not meet the format');
+  });
+
+  it('suggests household-relevant summaries without rejecting output text', async () => {
+    const withMonitorAdvice =
+      'A severe thunderstorm warning remains in effect until 2:15 PM. Damaging winds up to 60 mph and hail may affect Brookline and Newton. Monitor the latest forecasts and warnings for updates.';
+    const fetchSpy = jest
+      .spyOn(global, 'fetch' as never)
+      .mockResolvedValueOnce(completion(withMonitorAdvice) as never);
+
+    const { generateAlertSummary } = await import('../opencodeGo');
+    await expect(generateAlertSummary(ALERT)).resolves.toBe(withMonitorAdvice);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const firstBody = JSON.parse(String((fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(firstBody.messages[1]?.content).toContain('Avoid routine advice to monitor or check for updates');
+    expect(firstBody.messages[1]?.content).toContain('Omit specialized details about high-profile vehicles');
   });
 
   it('rejects alert summaries that invent a number', async () => {
@@ -338,7 +372,7 @@ describe('generateAlertSummary', () => {
 
     const { generateAlertSummary } = await import('../opencodeGo');
     await expect(generateAlertSummary(ALERT)).resolves.toBeNull();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
 
   it('returns null when there is no report text or the LLM is not configured', async () => {
