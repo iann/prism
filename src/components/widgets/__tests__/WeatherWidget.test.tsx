@@ -876,12 +876,12 @@ describe('current conditions', () => {
   it('prefers the OpenCode Go prose when it is available', () => {
     const data = makeWeatherData({
       outlookProse:
-        'Rain today, then more rain likely Saturday. Sunday starts with fog before turning mostly sunny.',
+        'Rain is likely today. Saturday brings more rain and patchy fog. Sunday turns mostly sunny after early rain.',
     });
     render(<WeatherWidget data={data} />);
 
     expect(screen.getByTestId('weather-day-summary').textContent).toBe(
-      'Rain today, then more rain likely Saturday. Sunday starts with fog before turning mostly sunny.',
+      'Rain is likely today. Saturday brings more rain and patchy fog. Sunday turns mostly sunny after early rain.',
     );
     expect(screen.queryByTestId('weather-outlook-fallback-indicator')).toBeNull();
   });

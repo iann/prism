@@ -32,7 +32,7 @@ const OUTLOOK: WeatherOutlookDay[] = [
 ];
 
 const GOOD_PROSE =
-  'Rain likely today with fog and a slight thunderstorm chance, then more rain Saturday. Sunday is mostly sunny after early rain and fog.';
+  'Rain and fog are likely today with a slight chance of thunderstorms. Saturday brings more rain and patchy fog. Sunday turns mostly sunny after early rain.';
 
 function completion(content: string) {
   return {
@@ -174,10 +174,10 @@ describe('generateOutlookProse', () => {
     expect(bodies[0]?.messages[1]?.content).not.toContain('previous answer');
     expect(bodies[1]?.messages[1]?.content).toContain('Your previous answer was');
     expect(bodies[2]?.messages[1]?.content).toContain(
-      'aim for 145 characters or fewer',
+      'aim for 160 characters or fewer',
     );
     expect(bodies[3]?.messages[1]?.content).toContain('final attempt');
-    expect(bodies[3]?.messages[1]?.content).toContain('at most 130 characters');
+    expect(bodies[3]?.messages[1]?.content).toContain('at most 145 characters');
   });
 
   it('returns null when the model invents a number', async () => {
