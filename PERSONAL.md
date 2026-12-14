@@ -1376,6 +1376,15 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: cc49b0e4, 457e9a64
 
+161. **Keep alert summaries distinct from their banner titles**
+
+    Tell the summary model that the event name is already visible in the
+    banner. Start with new timing, location, or hazard details, and avoid
+    repeating the title or restating the same fact across sentences. Bump the
+    prompt version so cached summaries use the updated guidance.
+
+    Commit: b7a864b5
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
