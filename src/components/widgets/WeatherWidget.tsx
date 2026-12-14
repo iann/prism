@@ -960,22 +960,22 @@ function getWeatherAlertTone(severity: WeatherAlertSeverity) {
     case 'extreme':
     case 'severe':
       return {
-        container: 'border-red-500/80 bg-red-500/15 text-red-950 dark:border-red-300/70 dark:bg-red-500/20 dark:text-red-50',
+        container: 'border-l-red-600 bg-red-500/10 text-red-950 dark:border-l-red-300 dark:bg-red-500/10 dark:text-red-50',
         icon: 'text-red-600 dark:text-red-300',
       };
     case 'moderate':
       return {
-        container: 'border-orange-500/80 bg-orange-500/15 text-orange-950 dark:border-orange-300/70 dark:bg-orange-500/20 dark:text-orange-50',
+        container: 'border-l-orange-600 bg-orange-500/10 text-orange-950 dark:border-l-orange-300 dark:bg-orange-500/10 dark:text-orange-50',
         icon: 'text-orange-600 dark:text-orange-300',
       };
     case 'minor':
       return {
-        container: 'border-yellow-500/80 bg-yellow-400/20 text-yellow-950 dark:border-yellow-300/70 dark:bg-yellow-400/20 dark:text-yellow-50',
+        container: 'border-l-yellow-600 bg-yellow-400/15 text-yellow-950 dark:border-l-yellow-300 dark:bg-yellow-400/10 dark:text-yellow-50',
         icon: 'text-yellow-600 dark:text-yellow-300',
       };
     default:
       return {
-        container: 'border-amber-500/80 bg-amber-400/15 text-amber-950 dark:border-amber-300/70 dark:bg-amber-400/20 dark:text-amber-50',
+        container: 'border-l-amber-600 bg-amber-400/10 text-amber-950 dark:border-l-amber-300 dark:bg-amber-400/10 dark:text-amber-50',
         icon: 'text-amber-600 dark:text-amber-300',
       };
   }
@@ -1019,22 +1019,22 @@ function WeatherAlerts({ alerts }: { alerts: WeatherAlert[] }) {
             aria-label={`${alert.title} active weather alert`}
             title={details}
             className={cn(
-              'flex min-w-0 items-start gap-2 rounded-md border px-2.5 py-1.5',
+              'flex min-w-0 items-start gap-2.5 rounded-md border-l-[3px] px-2.5 py-2',
               tone.container,
             )}
           >
-            <AlertTriangle className={cn('h-5 w-5 shrink-0 self-center', tone.icon)} aria-hidden="true" />
+            <AlertTriangle className={cn('h-4 w-4 shrink-0 self-center', tone.icon)} aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-baseline justify-between gap-2">
-                <span className="truncate text-xs font-bold uppercase tracking-wide">{alert.title}</span>
-                <span className="shrink-0 text-xs font-medium opacity-80">{formatAlertEnd(alert.end)}</span>
+                <span className="truncate text-[13px] font-semibold">{alert.title}</span>
+                <span className="shrink-0 text-xs font-medium opacity-75">{formatAlertEnd(alert.end)}</span>
               </div>
               {message && (
                 <div
                   data-testid={alert.summary ? 'weather-alert-summary' : undefined}
                   className={cn(
-                    'text-xs opacity-90',
-                    alert.summary ? 'whitespace-normal leading-4' : 'truncate leading-4',
+                    'text-[13px] opacity-90',
+                    alert.summary ? 'whitespace-normal leading-[1.4]' : 'truncate leading-[1.4]',
                   )}
                 >
                   {message}
