@@ -45,7 +45,7 @@ const ALERT: WeatherAlert = {
 };
 
 const GOOD_ALERT_SUMMARY =
-  'A severe thunderstorm warning remains in effect until 2:15 PM. Damaging winds up to 60 mph and quarter-size hail may affect Brookline and Newton. Move to an interior room on the lowest floor for protection.';
+  'Severe storms may affect Brookline and Newton until 2:15 PM. Winds up to 60 mph and quarter-size hail are possible. Move to an interior room on the lowest floor.';
 
 function completion(content: string) {
   return {
@@ -345,7 +345,7 @@ describe('generateAlertSummary', () => {
     expect(retryBody.messages[1]?.content).toContain('Your previous response did not meet the format');
   });
 
-  it('suggests household-relevant summaries without rejecting output text', async () => {
+  it('suggests concise, household-relevant summaries without rejecting output text', async () => {
     const withMonitorAdvice =
       'A severe thunderstorm warning remains in effect until 2:15 PM. Damaging winds up to 60 mph and hail may affect Brookline and Newton. Monitor the latest forecasts and warnings for updates.';
     const fetchSpy = jest
@@ -359,8 +359,28 @@ describe('generateAlertSummary', () => {
     const firstBody = JSON.parse(String((fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as {
       messages: Array<{ content: string }>;
     };
+    expect(firstBody.messages[1]?.content).toContain('five short lines in a typical dashboard alert banner');
+    expect(firstBody.messages[1]?.content).toContain('aim for 180 characters or fewer');
+    expect(firstBody.messages[1]?.content).toContain('concrete hazard measurements');
+    expect(firstBody.messages[1]?.content).toContain('sustained wind, peak gust, hail size');
+    expect(firstBody.messages[1]?.content).toContain('omit secondary impacts and repeated facts');
     expect(firstBody.messages[1]?.content).toContain('Avoid routine advice to monitor or check for updates');
     expect(firstBody.messages[1]?.content).toContain('Omit specialized details about high-profile vehicles');
+  });
+
+  it('rejects alert summaries over the five-line character budget', async () => {
+    const tooLong = `${GOOD_ALERT_SUMMARY} Additional weather conditions may continue overnight.`;
+    const fetchSpy = jest
+      .spyOn(global, 'fetch' as never)
+      .mockResolvedValue(completion(tooLong) as never);
+
+    const { generateAlertSummary } = await import('../opencodeGo');
+    await expect(generateAlertSummary(ALERT)).resolves.toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    const retryBody = JSON.parse(String((fetchSpy.mock.calls[1] as unknown as [string, RequestInit])[1].body)) as {
+      messages: Array<{ content: string }>;
+    };
+    expect(retryBody.messages[1]?.content).toContain('hard limit 200 characters');
   });
 
   it('rejects alert summaries that invent a number', async () => {

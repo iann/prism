@@ -732,11 +732,29 @@ export const WeatherWidget = React.memo(function WeatherWidget({
     gridH >= 10 ? 3 :
     gridH >= 8 ? 2 : 0;
   const resolvedDays = Math.max(0, forecastDays ?? autoDays);
-  // Hourly is an extra that eats the forecast's space; only show it when the
-  // widget is tall enough (matches the sun/moon arc). Below that, favor the
-  // daily forecast so it isn't squeezed to a single clipped row.
-  const showHourly = showForecast && gridH >= 12;
+  const canShowHourly = showForecast && gridH >= 12;
+  const [hideHourlyForSpace, setHideHourlyForSpace] = React.useState(false);
+  const hourlySectionRef = React.useRef<HTMLDivElement>(null);
+  const hourlyHeightRef = React.useRef(0);
   const hasDays = weatherData.forecast.length > 0;
+
+  // Provider stores forecast.date as UTC-midnight of the location's calendar
+  // day (see openmeteo.ts comment), so read via getUTC* to compare against
+  // the viewer's local-today calendar string.
+  const now = new Date();
+  const todayLocalStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const visibleForecast = weatherData.forecast.slice(0, resolvedDays).filter((day) => {
+    const d = new Date(day.date);
+    const s = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    return s >= todayLocalStr;
+  });
+  const hasActiveAlert = Boolean(weatherData.alerts?.length);
+  // Active alerts protect at least five daily rows; without an alert, preserve
+  // the full requested forecast. Optional hourly detail yields space first.
+  const requiredDayRows = hasActiveAlert
+    ? Math.min(5, visibleForecast.length)
+    : visibleForecast.length;
+  const showHourly = canShowHourly && !hideHourlyForSpace;
 
   // The daily forecast is a vertical list of fixed-height rows. Measure the space
   // it actually has and render only WHOLE rows, so a day is never cut in half at
@@ -772,11 +790,30 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       if (rowH <= 0) return;
       // Zero when not even one whole row fits: the section then shows nothing
       // rather than half a day.
-      setMaxDayRows(Math.max(0, Math.floor((h - 6) / rowH)));
+      const rowsThatFit = Math.max(0, Math.floor((h - 6) / rowH));
+      setMaxDayRows(rowsThatFit);
+
+      const hourlyHeight = hourlySectionRef.current?.getBoundingClientRect().height;
+      if (hourlyHeight && hourlyHeight > 0) hourlyHeightRef.current = hourlyHeight;
+      if (requiredDayRows === 0 || !canShowHourly) return;
+
+      if (!hideHourlyForSpace && rowsThatFit < requiredDayRows) {
+        setHideHourlyForSpace(true);
+      } else if (hideHourlyForSpace) {
+        // Restore the hourly timeline only when it can return without taking
+        // away a required whole forecast day. The extra 12px is the parent's
+        // flex gap around the timeline.
+        const projectedRows = Math.max(0, Math.floor(
+          (h - hourlyHeightRef.current - 12 - 6) / rowH,
+        ));
+        if (projectedRows >= requiredDayRows) setHideHourlyForSpace(false);
+      }
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    const hourlySection = hourlySectionRef.current;
+    if (hourlySection) ro.observe(hourlySection);
     // The display fonts can load after the first layout. The list box may keep
     // the same height while its rows get taller, so observing only the box
     // leaves the initial day count stale and clips the final row. Observe a
@@ -790,19 +827,15 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       active = false;
       ro.disconnect();
     };
-  }, [showForecast, resolvedDays, gridH, hasDays]);
-
-  // Pre-filter to today-or-future so the label count matches what renders.
-  // Provider stores forecast.date as UTC-midnight of the location's calendar
-  // day (see openmeteo.ts comment), so read via getUTC* to compare against
-  // the viewer's local-today calendar string.
-  const now = new Date();
-  const todayLocalStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const visibleForecast = weatherData.forecast.slice(0, resolvedDays).filter((day) => {
-    const d = new Date(day.date);
-    const s = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-    return s >= todayLocalStr;
-  });
+  }, [
+    showForecast,
+    resolvedDays,
+    gridH,
+    hasDays,
+    requiredDayRows,
+    canShowHourly,
+    hideHourlyForSpace,
+  ]);
   // Only the days that fit as whole rows (see maxDayRows above).
   const shownForecast = visibleForecast.slice(0, maxDayRows);
   // Compact corner tiles with no forecast rows have only current conditions;
@@ -817,15 +850,16 @@ export const WeatherWidget = React.memo(function WeatherWidget({
   // the full two-column header (a portrait kitchen display, for example).
   const compactHeader = gridH < 8;
 
-  // Show precipitation chart only for real rain (≥ 0.1 mm/hr); convert first
-  // because Pirate Weather returns inches/hour for imperial installs.
+  // The solar map is part of the weather panel. The precipitation chart yields
+  // space to requested forecasts of at least five days.
+  // Show the precipitation chart only for real rain (≥ 0.1 mm/hr); convert
+  // first because Pirate Weather returns inches/hour for imperial installs.
   const hasImminentRain = (weatherData.minutely ?? []).some((m) =>
     precipitationToMillimeters(m.precipIntensity, units) >= RAIN_THRESHOLD_MM_PER_HOUR
   );
-  const showPrecipChart = hasImminentRain && !!weatherData.minutely?.length;
-  // The solar map is an extra; only show it when the widget is tall enough
-  // that it doesn't squeeze the actual forecast. Below that, favor the forecast.
-  const showSolarMap = !showPrecipChart && gridH >= 12;
+  const reserveFiveDaySpace = showForecast && resolvedDays >= 5;
+  const showPrecipChart = !reserveFiveDaySpace && hasImminentRain && !!weatherData.minutely?.length;
+  const showSolarMap = gridH >= 12;
 
   return (
     <WidgetContainer
@@ -862,7 +896,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
 
         {/* HOURLY FORECAST */}
         {showHourly && weatherData.hourly && weatherData.hourly.length > 0 && (
-          <div className="border-t border-border/45 pt-4">
+          <div ref={hourlySectionRef} data-testid="weather-hourly-section" className="border-t border-border/45 pt-4">
             <HourlyTimeline hourly={weatherData.hourly} units={units} timezone={weatherData.timezone} />
           </div>
         )}

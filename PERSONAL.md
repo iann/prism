@@ -1345,7 +1345,47 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: 03f32f69, 278d3186, f52e1e66, 6272ca21
 
-158. **Show NWS warnings and watches before the weather summary**
+158. **Keep NWS alert summaries brief on the Kitchen display**
+
+    Guides the summary model to prioritize the hazard, timing, key area, main
+    impact, and any explicit NWS action in five short display lines or fewer,
+    aiming for 250 characters. This is prompt guidance; the display does not
+    clamp or truncate the generated summary. A prompt-version bump refreshes
+    the cached summary for unchanged active alerts.
+
+    Commit: 3d4b00f7
+
+159. **Keep five forecast days visible on the Kitchen display**
+
+    Keep complete rows whenever a widget targets at least five days, with the
+    daylight map still visible. The precipitation chart and hourly timeline
+    yield space to the forecast when needed, and forecast days remain
+    all-or-nothing rows.
+
+    Commits: adc53851, eeb7fa5c, cc49b0e4
+
+160. **Fit the Kitchen forecast around active NWS alerts**
+
+    Guide the alert summary model to stay within five short display lines and
+    200 characters, prioritizing measured hazard details such as wind speeds,
+    gusts, hail size, and precipitation totals over generic impact wording.
+    Refresh cached summaries under the updated prompt. When an alert is active,
+    keep at least five forecast days by yielding the hourly timeline as needed;
+    when alerts clear, restore the full requested forecast. The forecast count
+    responds to the available height.
+
+    Commits: cc49b0e4, 457e9a64
+
+161. **Keep alert summaries distinct from their banner titles**
+
+    Tell the summary model that the event name is already visible in the
+    banner. Start with new timing, location, or hazard details, and avoid
+    repeating the title or restating the same fact across sentences. Bump the
+    prompt version so cached summaries use the updated guidance.
+
+    Commit: b7a864b5
+
+162. **Show NWS warnings and watches before the weather summary**
 
     Places active NWS warning and watch banners between current conditions and
     the weather summary, so the alert is visible before the outlook text.
