@@ -1345,6 +1345,13 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: 03f32f69, 278d3186, f52e1e66, 6272ca21
 
+158. **Show NWS warnings and watches before the weather summary**
+
+    Places active NWS warning and watch banners between current conditions and
+    the weather summary, so the alert is visible before the outlook text.
+
+    Commit: 3c78b76a5545dbb881534954c3a1391918852562
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
