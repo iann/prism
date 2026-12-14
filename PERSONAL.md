@@ -1400,6 +1400,13 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: b063d4ae7f5001c6d01eee590055523c3ccef1e5
 
+164. **Bring the solar map up to the weather forecast**
+
+    Places the map directly below the daily forecast rows and lets it use the
+    widget's remaining height, removing the blank band above the map.
+
+    Commit: cb6063efe3d5ee4fe124b8ea839b9cc68db08a8b
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
