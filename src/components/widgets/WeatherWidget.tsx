@@ -888,14 +888,11 @@ export const WeatherWidget = React.memo(function WeatherWidget({
           sunrise={weatherData.sunrise}
           sunset={weatherData.sunset}
           compact={compactHeader}
+          alerts={weatherData.alerts}
           outlook={weatherData.outlook}
           outlookProse={weatherData.outlookProse}
           outlookProseFailed={weatherData.outlookProseFailed}
         />
-
-        {weatherData.alerts && weatherData.alerts.length > 0 && (
-          <WeatherAlerts alerts={weatherData.alerts} />
-        )}
 
         {/* HOURLY FORECAST */}
         {showHourly && weatherData.hourly && weatherData.hourly.length > 0 && (
@@ -1081,6 +1078,7 @@ function CurrentConditions({
   sunrise,
   sunset,
   compact = false,
+  alerts,
   outlook,
   outlookProse,
   outlookProseFailed = false,
@@ -1096,6 +1094,7 @@ function CurrentConditions({
   sunset?: Date;
   /** Short tiles keep the header to icon + temperature + one condition line. */
   compact?: boolean;
+  alerts?: WeatherAlert[];
   outlook?: WeatherOutlookDay[];
   /** Server-generated prose from OpenCode Go, when configured. */
   outlookProse?: string;
@@ -1273,6 +1272,8 @@ function CurrentConditions({
           )}
         </div>
       </div>
+
+      {alerts && alerts.length > 0 && <WeatherAlerts alerts={alerts} />}
 
       {/* The condition line sits below the whole header, including air quality,
           so a long outlook is not squeezed into the left column. */}
