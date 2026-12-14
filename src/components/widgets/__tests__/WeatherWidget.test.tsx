@@ -363,7 +363,7 @@ describe('active weather alerts', () => {
     expect(screen.getByRole('alert', { name: 'Heat Advisory active weather alert' }).textContent)
       .toContain('Heat Advisory');
     expect(screen.getByText('Heat Advisory remains in effect')).not.toBeNull();
-    expect(screen.getByRole('alert').className).toContain('border-orange-500/80');
+    expect(screen.getByRole('alert').className).toContain('border-l-orange-600');
     expect(screen.getByRole('alert').textContent).toMatch(/Until 8:05 PM/);
   });
 
