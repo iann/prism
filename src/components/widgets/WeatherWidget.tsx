@@ -783,6 +783,14 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       if (box.width <= 0) return;
       const h = box.height;
       if (h <= 0) { setMaxDayRows(0); return; }
+      // The solar map now shares this flexible area with the forecast rows.
+      // Reserve its natural 5:2 height plus the row/map gap when deciding how
+      // many complete days fit; any extra height belongs to the map below.
+      const mapSlot = el.querySelector<HTMLElement>('[data-weather-map-fill]');
+      const mapHeight = mapSlot
+        ? (mapSlot.getBoundingClientRect().width || box.width) / COMPACT_SOLAR_MAP_ASPECT_RATIO
+        : 0;
+      const mapSpace = mapSlot ? mapHeight + 12 : 0; // gap-3 between forecast and map
       const row = el.querySelector('[data-day-row]');
       const measuredRowH = row?.getBoundingClientRect().height;
       if (measuredRowH && measuredRowH > 0) dayRowHeightRef.current = measuredRowH;
@@ -790,7 +798,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       if (rowH <= 0) return;
       // Zero when not even one whole row fits: the section then shows nothing
       // rather than half a day.
-      const rowsThatFit = Math.max(0, Math.floor((h - 6) / rowH));
+      const rowsThatFit = Math.max(0, Math.floor((h - mapSpace - 6) / rowH));
       setMaxDayRows(rowsThatFit);
 
       const hourlyHeight = hourlySectionRef.current?.getBoundingClientRect().height;
@@ -804,7 +812,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
         // away a required whole forecast day. The extra 12px is the parent's
         // flex gap around the timeline.
         const projectedRows = Math.max(0, Math.floor(
-          (h - hourlyHeightRef.current - 12 - 6) / rowH,
+          (h - mapSpace - hourlyHeightRef.current - 12 - 6) / rowH,
         ));
         if (projectedRows >= requiredDayRows) setHideHourlyForSpace(false);
       }
@@ -812,6 +820,8 @@ export const WeatherWidget = React.memo(function WeatherWidget({
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    const mapSlot = el.querySelector('[data-weather-map-fill]');
+    if (mapSlot) ro.observe(mapSlot);
     const hourlySection = hourlySectionRef.current;
     if (hourlySection) ro.observe(hourlySection);
     // The display fonts can load after the first layout. The list box may keep
@@ -920,22 +930,31 @@ export const WeatherWidget = React.memo(function WeatherWidget({
                   {shownForecast.length}-Day Forecast
                 </span>
               )}
-              <div ref={dayListRef} data-testid="weather-day-list" className="flex-1 min-h-0 overflow-hidden">
-                {shownForecast.length > 0 && <DayHeader days={shownForecast} units={units} />}
+              <div
+                ref={dayListRef}
+                data-testid="weather-day-list"
+                className={cn('flex-1 min-h-0 overflow-hidden', showSolarMap && 'flex flex-col gap-3')}
+              >
+                {shownForecast.length > 0 && (
+                  <div className="shrink-0">
+                    <DayHeader days={shownForecast} units={units} />
+                  </div>
+                )}
+                {/* The map starts immediately after the forecast and absorbs
+                    leftover height, instead of leaving a blank band above it. */}
+                {showSolarMap && (
+                  <div className="flex-1 min-h-0" data-weather-map-fill>
+                    <SolarWorldMap
+                      compact
+                      fill
+                      lat={weatherData.lat}
+                      lon={weatherData.lon}
+                      locationName={weatherData.location}
+                    />
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* Earth illumination and the local solar path share one compact map. */}
-            {showSolarMap && (
-              <div className="shrink-0">
-                <SolarWorldMap
-                  compact
-                  lat={weatherData.lat}
-                  lon={weatherData.lon}
-                  locationName={weatherData.location}
-                />
-              </div>
-            )}
 
             {/* Precipitation chart — replaces sunrise/sunset arc when rain is coming in the next hour */}
             {showPrecipChart && (

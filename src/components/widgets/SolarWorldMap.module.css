@@ -197,6 +197,19 @@
   border-radius: var(--radius, 0.5rem);
   overflow: hidden;
 }
+.fill {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--solar-ocean);
+}
+.fill .compactVisual {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+}
 .compact .drawing {
   /* The Lambert equal-area viewBox matches the compact frame's 5:2 ratio. */
   width: 100%;
