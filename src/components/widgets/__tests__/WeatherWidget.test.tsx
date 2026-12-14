@@ -607,6 +607,11 @@ describe('day summary header', () => {
 // ===========================================================================
 
 describe('forecastDays prop', () => {
+  // The geometry tests below stub a 300px-wide map (120px at 5:2) with the
+  // 12px gap used between the forecast rows and map.
+  const mapSpace = 132;
+  const listSlotHeight = (rowsHeight: number) => rowsHeight + mapSpace;
+
   it('picks the forecast length from the widget height when not specified', () => {
     const data = makeWeatherData();
     const { rerender } = render(<WeatherWidget data={data} gridH={17} />);
@@ -623,7 +628,7 @@ describe('forecastDays prop', () => {
     const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
     const original = HTMLElement.prototype.getBoundingClientRect;
     Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', { configurable: true, value: function (this: HTMLElement) {
-      const h = this.dataset.testid === 'weather-day-list' ? listH : 44;
+      const h = this.dataset.testid === 'weather-day-list' ? listSlotHeight(listH) : 44;
       return { height: h, width: 300, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     } });
     try {
@@ -655,6 +660,16 @@ describe('forecastDays prop', () => {
     expect(container.querySelector('[data-testid="precipitation-chart-slot"]')).toBeNull();
   });
 
+  it('places the solar map after the forecast rows in the flexible forecast area', () => {
+    const { container } = render(<WeatherWidget data={makeWeatherData()} forecastDays={5} gridH={17} />);
+    const list = screen.getByTestId('weather-day-list');
+    const map = screen.getByTestId('solar-map-compact-visual');
+
+    expect(list.contains(map)).toBe(true);
+    expect(list.lastElementChild?.querySelector('[data-testid="solar-map-compact-visual"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-day-row]')).toHaveLength(5);
+  });
+
   it('hides hourly detail before falling below five alert days and keeps the solar map', () => {
     const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
     const original = HTMLElement.prototype.getBoundingClientRect;
@@ -663,7 +678,7 @@ describe('forecastDays prop', () => {
       value: function (this: HTMLElement) {
         const hasHourly = Boolean(this.ownerDocument.querySelector('[data-testid="weather-hourly-section"]'));
         const h = this.dataset.testid === 'weather-day-list'
-          ? (hasHourly ? 170 : 340)
+          ? listSlotHeight(hasHourly ? 170 : 340)
           : this.dataset.dayRow !== undefined
             ? 44
             : this.dataset.testid === 'weather-hourly-section'
@@ -735,7 +750,7 @@ describe('forecastDays prop', () => {
     Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
       configurable: true,
       value: function (this: HTMLElement) {
-        const h = this.dataset.testid === 'weather-day-list' ? listH : 44;
+        const h = this.dataset.testid === 'weather-day-list' ? listSlotHeight(listH) : 44;
         return { height: h, width: 300, top: 0, left: 0, right: 300, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
       },
     });
@@ -770,7 +785,7 @@ describe('forecastDays prop', () => {
     const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
     const original = HTMLElement.prototype.getBoundingClientRect;
     const originalResizeObserver = global.ResizeObserver;
-    let listHeight = 30;
+    let listHeight = listSlotHeight(30);
     let notifyListResize: (() => void) | undefined;
 
     Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
@@ -802,7 +817,7 @@ describe('forecastDays prop', () => {
       expect(screen.queryByText(/-Day Forecast/)).toBeNull();
       expect(container.querySelectorAll('[data-day-row]')).toHaveLength(0);
 
-      listHeight = 226;
+      listHeight = listSlotHeight(226);
       act(() => notifyListResize?.());
 
       expect(screen.getByText('5-Day Forecast')).not.toBeNull();
@@ -826,7 +841,7 @@ describe('forecastDays prop', () => {
       configurable: true,
       value: function (this: HTMLElement) {
         const h = this.dataset.testid === 'weather-day-list'
-          ? 280
+          ? listSlotHeight(280)
           : this.dataset.dayRow !== undefined
             ? rowHeight
             : 44;

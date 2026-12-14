@@ -666,6 +666,8 @@ export type SolarWorldMapProps = {
   lon?: number;
   locationName?: string;
   compact?: boolean;
+  /** Fill a flex slot while keeping the map projection undistorted. */
+  fill?: boolean;
   /** Controlled timestamp for browser-only harnesses and deterministic renders. */
   time?: number;
   /** Keep either the map or the shadow moving, never both. */
@@ -685,6 +687,7 @@ export function SolarWorldMap({
   lon,
   locationName,
   compact = false,
+  fill = false,
   time,
   motionMode = 'map',
   showArc = true,
@@ -745,14 +748,14 @@ export function SolarWorldMap({
 
   return (
     <div
-      className={`${styles.display} ${compact ? styles.compact : ''}`}
+      className={`${styles.display} ${compact ? styles.compact : ''} ${compact && fill ? styles.fill : ''}`}
       data-testid="solar-display"
     >
       {compact ? (
         <div
           className={styles.compactVisual}
           data-testid="solar-map-compact-visual"
-          style={{ aspectRatio: COMPACT_SOLAR_MAP_ASPECT_RATIO }}
+          style={fill ? undefined : { aspectRatio: COMPACT_SOLAR_MAP_ASPECT_RATIO }}
         >
           <SolarMapDrawing
             time={currentTime}
