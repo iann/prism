@@ -1392,6 +1392,14 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 3c78b76a5545dbb881534954c3a1391918852562
 
+163. **Soften the NWS alert banner in the Kitchen weather widget**
+
+    Uses a subtle severity tint and a narrow matching accent stripe, with a
+    smaller icon and title-case heading. The full alert details remain easy to
+    read above the weather outlook.
+
+    Commit: b063d4ae7f5001c6d01eee590055523c3ccef1e5
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
