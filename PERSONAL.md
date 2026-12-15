@@ -1407,6 +1407,14 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: cb6063efe3d5ee4fe124b8ea839b9cc68db08a8b
 
+165. **Keep floating card controls usable with hidden navigation**
+
+    Lets taps inside floating cards reach their controls while the wall Menu
+    tab is tucked away, so closing the media player or radar works on the first
+    tap.
+
+    Commit: 2877bd6e
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
