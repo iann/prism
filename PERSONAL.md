@@ -1407,6 +1407,14 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: cb6063efe3d5ee4fe124b8ea839b9cc68db08a8b
 
+165. **Restore autoplaying precipitation radar**
+
+    Starts Windy's radar timeline automatically when the conditional overlay
+    appears. This restores the playback parameter while retaining a note about
+    the CPU and thermal load on the kitchen Pi's SwiftShader renderer.
+
+    Commit: 35e8ead6
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
