@@ -244,6 +244,10 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
     const onDown = (e: PointerEvent) => {
       // A tap that wakes a resting screen (idle, Away, Babysitter) only wakes it.
       if (isScreenResting()) return;
+      // Floating cards and other controls that stay usable with the navigation
+      // tucked away mark their own region. Let those taps reach the control;
+      // the Menu tab is for taps on the dashboard behind it.
+      if (e.target instanceof Element && e.target.closest('[data-auto-hide-keep]')) return;
       if (stage.current === 'dock') { openDock(); return; }
       if (stage.current === 'tab') { showTab(); return; }
       // At rest the tap brings the tab and nothing else, unless a window is
