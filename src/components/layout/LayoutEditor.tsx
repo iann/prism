@@ -32,6 +32,7 @@ import { CanvasCaption, CanvasOverlap, CanvasToggles } from './CanvasToggles';
 import { overlapLine, pastBottom } from './arrangement';
 import { useScreenRows } from '@/lib/hooks/useScreenSafeZones';
 import { WIDGET_REGISTRY } from '@/components/widgets/widgetRegistry';
+import { getWidgetType } from '@/lib/utils/widgetInstances';
 
 /**
  * Whether the Screen tab holds changes Done has not saved (#1341, #1349),
@@ -209,7 +210,11 @@ export function LayoutEditor({
   // and beside Done, and Done asks before saving a dashboard taller than its
   // screen, which the screen would shrink whole to fit.
   const screenRows = useScreenRows(screenGuideOrientation);
-  const widgetLabel = (id: string) => WIDGET_REGISTRY[id]?.label ?? id;
+  const widgetLabel = (id: string) => {
+    const widget = currentWidgets.find((w) => w.i === id);
+    const type = widget ? getWidgetType(widget) : id;
+    return WIDGET_REGISTRY[type]?.label ?? type;
+  };
   const overlapText = builtIn && !editingScreensaver ? null : overlapLine(currentWidgets, widgetLabel);
   const done = async () => {
     const past = builtIn || editingScreensaver ? [] : pastBottom(currentWidgets, screenRows);
