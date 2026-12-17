@@ -40,6 +40,32 @@ export const DOCK_WALL_MS = 10_000;
 export const MENU_TAB_MS = 8_000;
 /** How far up the Menu tab is pulled to open the dock (#1446). */
 const PULL_PX = 24;
+const INTERACTIVE_DOCK_TARGET = [
+  '[data-auto-hide-keep]',
+  '[role="dialog"]',
+  'button',
+  'a[href]',
+  'input:not([type="hidden"])',
+  'select',
+  'textarea',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="checkbox"]',
+  '[role="switch"]',
+  '[role="radio"]',
+  '[role="slider"]',
+  '[role="menuitem"]',
+  '[role="option"]',
+  '[role="tab"]',
+  '[role="combobox"]',
+  '[role="spinbutton"]',
+  '[contenteditable="true"]',
+].join(', ');
+
+function isInteractiveDockTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(INTERACTIVE_DOCK_TARGET) !== null;
+}
+
 /** How close to the screen's edge a page swipe starts, how far and how fast it goes (#1087). */
 const EDGE_PX = 24;
 const SWIPE_PX = 60;
@@ -246,8 +272,10 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       if (isScreenResting()) return;
       if (stage.current === 'dock') { openDock(); return; }
       if (stage.current === 'tab') { showTab(); return; }
-      // At rest the tap brings the tab and nothing else, unless a window is
-      // open, whose controls a tap is meant for.
+      // At rest, let controls act on the first tap. The Menu tab is for taps
+      // on the dashboard surface, not buttons, links, dialogs, or card controls.
+      if (isInteractiveDockTarget(e.target)) return;
+      // A background tap opens the Menu tab without activating the page below.
       if (!document.querySelector('[role="dialog"]')) {
         e.stopPropagation();
         swallowRestOfTap();
