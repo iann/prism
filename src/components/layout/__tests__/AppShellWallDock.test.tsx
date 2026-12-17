@@ -121,7 +121,15 @@ describe('the Menu tab on the wall (#1446)', () => {
   const pressed = jest.fn();
   async function wall() {
     window.localStorage.setItem(AUTO_HIDE, 'true');
-    const view = render(<AppShell dock="wall" showWallpaper><button type="button" data-page-button onClick={pressed}>Done</button></AppShell>);
+    const view = render(
+      <AppShell dock="wall" showWallpaper>
+        <div data-page-button onClick={pressed}>Dashboard surface</div>
+        <button type="button" data-action-button onClick={pressed}>Action</button>
+        <div data-auto-hide-keep>
+          <div data-card-action onClick={pressed}>Floating card control</div>
+        </div>
+      </AppShell>
+    );
     await act(async () => { await settingsAnswer; await Promise.resolve(); await Promise.resolve(); });
     return view.container;
   }
@@ -141,6 +149,21 @@ describe('the Menu tab on the wall (#1446)', () => {
     act(() => { jest.advanceTimersByTime(1000); });
     tapOn(c.querySelector('[data-page-button]')!);
     expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an unmarked button act on the first tap without showing the Menu tab', async () => {
+    const c = await wall();
+    expect(tab(c).hasAttribute('data-shown')).toBe(false);
+    tapOn(c.querySelector('[data-action-button]')!);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(tab(c).hasAttribute('data-shown')).toBe(false);
+  });
+
+  it('lets controls in a floating-card keep region act on the first tap', async () => {
+    const c = await wall();
+    tapOn(c.querySelector('[data-card-action]')!);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(tab(c).hasAttribute('data-shown')).toBe(false);
   });
 
   it('a tap on the tab opens the dock, and the dock goes to rest after its quiet time', async () => {
