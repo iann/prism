@@ -1415,6 +1415,13 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 35e8ead6
 
+166. **Let dashboard controls work on the first tap with hidden navigation**
+
+    Lets buttons, links, form controls, dialogs, and floating-card regions
+    receive the first tap while the wall Menu tab is tucked away.
+
+    Commit: 6240ca29
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
