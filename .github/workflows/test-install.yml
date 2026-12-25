@@ -2,7 +2,9 @@ name: Test Fresh Install
 
 on:
   push:
-    branches: [master, main, personal]
+    # Mirror branches are force-pushed by the upstream sync; container
+    # install is only relevant to the fork's integration branch here.
+    branches: [personal]
     paths:
       - 'Dockerfile'
       - 'docker-compose.yml'
