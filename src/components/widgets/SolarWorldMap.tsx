@@ -19,6 +19,7 @@ import {
 } from '@/lib/solar/solar';
 import land from '@/lib/solar/world-land.json';
 import styles from './SolarWorldMap.module.css';
+import { useDisplayIdle } from '@/lib/hooks/useDisplayIdle';
 
 const DEFAULT_LOCATION = { lat: 41.8781, lon: -87.6298 };
 export const COMPACT_SOLAR_MAP_ASPECT_RATIO = 2.5;
@@ -697,6 +698,7 @@ export function SolarWorldMap({
 }: SolarWorldMapProps) {
   const [clock, setClock] = React.useState<number | null>(null);
   const [urlLocation, setUrlLocation] = React.useState<Coordinates | null>(null);
+  const displayIdle = useDisplayIdle();
   const controlledTime = time !== undefined && Number.isFinite(time) ? time : null;
   const currentTime = controlledTime ?? clock;
   const configured = lat !== undefined && lon !== undefined && validCoordinates(lat, lon);
@@ -719,9 +721,13 @@ export function SolarWorldMap({
     // Initialize after hydration so the server and browser use the same live clock.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setClock(Date.now());
-    const interval = setInterval(() => setClock(Date.now()), 15_000);
+    // The subsolar point moves 0.25° per minute: a minute tick is already
+    // finer than the 1000-unit map can show. Do not run it at all while the
+    // screensaver covers the dashboard; waking refreshes immediately.
+    if (displayIdle) return;
+    const interval = setInterval(() => setClock(Date.now()), 60_000);
     return () => clearInterval(interval);
-  }, [controlledTime]);
+  }, [controlledTime, displayIdle]);
 
   React.useEffect(() => {
     if (!readUrl) return;

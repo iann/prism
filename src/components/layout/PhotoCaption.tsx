@@ -11,6 +11,7 @@ import { useLocale } from 'next-intl';
 import { captionSpot, captionText, datePhrase, type CaptionPlace, type CaptionSpot } from '@/lib/photos/caption';
 import { usePhotoSettings } from '@/lib/photos/usePhotoSettings';
 import { coveredRects } from '@/lib/photos/frameDom';
+import { useDisplayIdle } from '@/lib/hooks/useDisplayIdle';
 
 const SPOT_CLASS: Record<CaptionSpot, string> = {
   'bottom-right': 'right-[3rem] text-right',
@@ -25,6 +26,7 @@ export function PhotoCaption({ photo }: { photo: { id: string; takenAt?: string 
   const phone = useIsMobile();
   const [place, setPlace] = useState<{ id: string; name: string | null } | null>(null);
   const [spot, setSpot] = useState<CaptionPlace | null>(null);
+  const displayIdle = useDisplayIdle();
 
 
   // Keyed on the id: callers may pass a new object each render.
@@ -42,7 +44,9 @@ export function PhotoCaption({ photo }: { photo: { id: string; takenAt?: string 
   // Placed once the widgets have drawn, then checked every few seconds, since
   // widgets load and move; with no free corner the line hides.
   useEffect(() => {
-    if (!id) return;
+    // The hidden wallpaper's caption does not need to keep forcing layout
+    // while the screensaver covers it; the visible caption measures itself.
+    if (!id || displayIdle) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const place = () => setSpot((prev) => {
       // Simple (#1117) is premade and says nothing about the photo.
@@ -53,7 +57,7 @@ export function PhotoCaption({ photo }: { photo: { id: string; takenAt?: string 
     const first = setTimeout(place, 1500);
     const again = setInterval(place, 5000);
     return () => { clearTimeout(first); clearInterval(again); };
-  }, [id]);
+  }, [id, displayIdle]);
 
   if (phone || !photo || !opts || !spot) return null;
   const date = opts.date ? datePhrase(photo.takenAt ?? null, new Date(), locale) : null;

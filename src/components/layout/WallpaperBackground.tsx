@@ -16,6 +16,7 @@ import { SCENERY } from '@/lib/scenery';
 import { useSceneryOn } from '@/lib/hooks/useSceneryOn';
 import { photoTone, waterVars, type PhotoTone } from '@/lib/design/water';
 import { PHOTO_DIM } from '@/lib/design/tokens';
+import { useDisplayIdle } from '@/lib/hooks/useDisplayIdle';
 
 const STORAGE_KEY = 'prism-wallpaper-enabled';
 const INTERVAL_KEY = 'prism-wallpaper-interval';
@@ -246,6 +247,7 @@ function useOnThisDayPhotos(on: boolean) {
 
 export function WallpaperBackground() {
   const { enabled, interval } = useWallpaperSettings();
+  const displayIdle = useDisplayIdle();
   const { enabled: autoOrientation } = useAutoOrientationSetting();
   const { pinnedId } = usePinnedPhoto('wallpaper');
   const screenOrientation = useScreenOrientation();
@@ -287,13 +289,15 @@ export function WallpaperBackground() {
   // Find the focal points of photos that have none yet (#956).
   useFocalPointPass(enabled && !scenery && pool.length > 0);
 
-  // Rotate photos (only if no pinned photo and interval is not "never")
+  // Rotate photos (only if no pinned photo and interval is not "never").
+  // Pause while the screensaver covers the wallpaper: advancing would decode
+  // and crossfade full-size photos nobody can see.
   useEffect(() => {
-    if (!enabled || pool.length <= 1 || usePinned || interval === 0) return;
+    if (!enabled || displayIdle || pool.length <= 1 || usePinned || interval === 0) return;
     // The photo stage crossfades to the next one (#954).
     const timer = window.setInterval(() => setCurrentIndex((i) => i + 1), interval * 1000);
     return () => window.clearInterval(timer);
-  }, [enabled, pool.length, interval, usePinned]);
+  }, [enabled, displayIdle, pool.length, interval, usePinned]);
 
   if (!enabled) return null;
 
