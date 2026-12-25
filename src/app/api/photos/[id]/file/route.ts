@@ -13,6 +13,52 @@ import { logError } from '@/lib/utils/logError';
 
 const GRAPH_API = 'https://graph.microsoft.com/v1.0';
 
+class PhotoProxyError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+type LoadedPhoto = { buffer: Uint8Array<ArrayBuffer>; contentType: string };
+
+/** In-flight cache fills keyed by source, asset and size. */
+const inFlight = new Map<string, Promise<LoadedPhoto>>();
+
+/**
+ * Read a cached derivative, or join/start one upstream fetch and write the
+ * result. Both remote sources used to repeat downloads and HEIC->JPEG sharp
+ * conversions when several displays requested the same photo at once.
+ */
+async function readOrLoadCachedPhoto(
+  sourceId: string,
+  externalId: string,
+  thumb: boolean,
+  load: () => Promise<LoadedPhoto>,
+): Promise<LoadedPhoto> {
+  const key = `${sourceId}:${externalId}:${thumb ? 'thumb' : 'full'}`;
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const cached = await readPhotoCache(sourceId, externalId, thumb);
+      if (cached) return cached;
+
+      const loaded = await load();
+      // Only a photo is worth keeping: anything else would be served from
+      // the cache next time.
+      if (servableType(loaded.contentType)) {
+        await writePhotoCache(sourceId, externalId, thumb, loaded.buffer, loaded.contentType);
+      }
+      return loaded;
+    } finally {
+      inFlight.delete(key);
+    }
+  })();
+  inFlight.set(key, promise);
+  return promise;
+}
+
 /**
  * The types this route serves. A photo server could answer with anything,
  * and the type it sends is what the browser acts on, so only pictures and
@@ -92,6 +138,7 @@ export async function GET(
 
     // External photos: proxy through the upstream source on demand.
     if (photo.isExternal && photo.externalId) {
+      const externalId = photo.externalId;
       const source = await db.query.photoSources.findFirst({
         where: eq(photoSources.id, photo.sourceId),
       });
@@ -100,67 +147,56 @@ export async function GET(
       }
 
       if (source.type === 'immich') {
-        // Try the local cache first; on miss, fetch from Immich and populate.
-        const cached = await readPhotoCache(photo.sourceId, photo.externalId, thumb);
-        if (cached) {
-          return media(cached.buffer, cached.contentType, 'private, max-age=3600');
+        const loaded = await readOrLoadCachedPhoto(photo.sourceId, externalId, thumb, async () => {
+          if (!source.immichServerUrl || !source.immichShareKey) {
+            throw new PhotoProxyError('Immich source missing credentials', 500);
+          }
+
+          const creds: ImmichShareCredentials = {
+            serverUrl: source.immichServerUrl,
+            shareKey: source.immichShareKey,
+            password: source.immichPasswordEnc ? decrypt(source.immichPasswordEnc) : null,
+            // Pass sourceId so the per-source cookie cache can short-circuit
+            // the per-asset login round-trip for password-protected shares.
+            sourceId: source.id,
+          };
+
+          return downloadImmichAsset(creds, externalId, { thumb });
+        });
+
+        return media(loaded.buffer, loaded.contentType, 'private, max-age=3600');
+      }
+
+      // OneDrive: proxy through Graph with token refresh, caching bytes on
+      // disk like Immich so slideshow/wallpaper remounts do not re-download
+      // the same original or thumbnail.
+      const loaded = await readOrLoadCachedPhoto(photo.sourceId, externalId, thumb, async () => {
+        const accessToken = await getValidToken(photo.sourceId);
+
+        let url: string;
+        if (thumb) {
+          // Use OneDrive's built-in thumbnail endpoint (no download of full image)
+          url = `${GRAPH_API}/me/drive/items/${externalId}/thumbnails/0/medium/content`;
+        } else {
+          url = `${GRAPH_API}/me/drive/items/${externalId}/content`;
         }
 
-        if (!source.immichServerUrl || !source.immichShareKey) {
-          return NextResponse.json(
-            { error: 'Immich source missing credentials' },
-            { status: 500 },
-          );
+        const upstream = await fetch(url, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          redirect: 'follow',
+        });
+
+        if (!upstream.ok) {
+          throw new PhotoProxyError('Failed to fetch from OneDrive', 502);
         }
 
-        const creds: ImmichShareCredentials = {
-          serverUrl: source.immichServerUrl,
-          shareKey: source.immichShareKey,
-          password: source.immichPasswordEnc ? decrypt(source.immichPasswordEnc) : null,
-          // Pass sourceId so the per-source cookie cache can short-circuit
-          // the per-asset login round-trip for password-protected shares.
-          sourceId: source.id,
+        return {
+          buffer: new Uint8Array(await upstream.arrayBuffer()),
+          contentType: upstream.headers.get('content-type') ?? photo.mimeType,
         };
-
-        const { buffer, contentType } = await downloadImmichAsset(
-          creds,
-          photo.externalId,
-          { thumb },
-        );
-
-        // Only a photo is worth keeping: anything else would be served from
-        // the cache next time.
-        if (servableType(contentType)) {
-          await writePhotoCache(photo.sourceId, photo.externalId, thumb, buffer, contentType);
-        }
-
-        return media(buffer, contentType, 'private, max-age=3600');
-      }
-
-      // OneDrive: proxy through Graph with token refresh.
-      const accessToken = await getValidToken(photo.sourceId);
-
-      let url: string;
-      if (thumb) {
-        // Use OneDrive's built-in thumbnail endpoint (no download of full image)
-        url = `${GRAPH_API}/me/drive/items/${photo.externalId}/thumbnails/0/medium/content`;
-      } else {
-        url = `${GRAPH_API}/me/drive/items/${photo.externalId}/content`;
-      }
-
-      const upstream = await fetch(url, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        redirect: 'follow',
       });
 
-      if (!upstream.ok) {
-        return NextResponse.json({ error: 'Failed to fetch from OneDrive' }, { status: 502 });
-      }
-
-      const buffer = Buffer.from(await upstream.arrayBuffer());
-      const contentType = upstream.headers.get('content-type') ?? photo.mimeType;
-
-      return media(buffer, contentType, 'private, max-age=3600');
+      return media(loaded.buffer, loaded.contentType, 'private, max-age=3600');
     }
 
     // Local file
@@ -173,6 +209,9 @@ export async function GET(
 
     return media(fileBuffer, photo.mimeType, 'private, max-age=86400, immutable');
   } catch (error) {
+    if (error instanceof PhotoProxyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     logError('Error serving photo:', error);
     return NextResponse.json({ error: 'Failed to serve photo' }, { status: 500 });
   }
