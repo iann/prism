@@ -972,6 +972,12 @@ test.describe('clock fits its tile', () => {
       test.setTimeout(120_000);
       // Blink bitmask: coarse=2, as a tablet reports.
       const { browser, page } = await pointerPage(playwright, info, 2, viewport);
+      // Freeze the page clock: otherwise the tile holds a different time and
+      // greeting depending on the hour and browser timezone, and a wider
+      // double-digit hour or a two-line greeting can fail this geometry check
+      // on one project while the other passes. 21:10Z is 4:10 PM in Chicago
+      // and 9:10 PM in UTC — both single-digit hours with short greetings.
+      await page.clock.install({ time: new Date('2026-06-28T21:10:00Z') });
       const login = await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } });
       expect(login.ok(), 'precondition: login must succeed').toBe(true);
       const created = await page.request.post('/api/layouts', {
