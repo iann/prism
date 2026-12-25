@@ -10,7 +10,11 @@ interface UseWeatherOptions {
   enabled?: boolean;
 }
 
-const WEATHER_REFRESH_INTERVAL_MS = 60 * 1000;
+// The server caches Pirate Weather provider data, NWS alerts/outlook and the
+// local AirGradient snapshot for at least five minutes. Polling at the same
+// cadence avoids four redundant requests per display that can only return the
+// same cached response.
+const WEATHER_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 /** The API response with its date strings turned back into Dates. */
 export function transformWeather(json: unknown): WeatherData {
@@ -85,9 +89,8 @@ export function useWeather(options: UseWeatherOptions = {}) {
     refreshInterval,
     refreshOffsetMs,
     label: 'weather',
-    // Weather stays on its one-minute cadence even in Performance Mode so
-    // local AirGradient readings stay current on the wall.
-    respectPerformanceMode: false,
+    // Default respectPerformanceMode lets Minimal stretch this further; the
+    // five-minute base already matches the server's sensor/provider caches.
     enabled,
   });
 
