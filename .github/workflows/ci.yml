@@ -173,6 +173,44 @@ jobs:
           echo "tag=v${version}-jammy" >> "$GITHUB_OUTPUT"
           echo "Playwright image: mcr.microsoft.com/playwright:v${version}-jammy"
 
+  # Build the production bundle once per run. Five E2E matrix shards plus the
+  # visual-regression job used to run `npm run build` against the same source
+  # tree in parallel, spending six full Next.js builds of CPU and memory for
+  # one result. Every browser job downloads this artifact instead. The build
+  # reads no database or secrets; the browser jobs still seed their own
+  # database and run `next start` on it.
+  build:
+    name: Build app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - run: npm ci
+
+      - run: npm run build
+
+      # include-hidden-files: `.next` starts with a dot, and upload-artifact
+      # leaves hidden paths out by default. The webpack cache is not needed to
+      # serve the build. public/twemoji/ and public/maplibre/ are copied in by
+      # the prebuild and are not in git, so they travel with the build too.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: next-build
+          path: |
+            .next/
+            !.next/cache/
+            public/twemoji/
+            public/maplibre/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
   e2e:
     name: E2E (${{ matrix.label }})
     runs-on: ubuntu-latest
@@ -180,7 +218,7 @@ jobs:
     # retries of a flaky test they now run past 20 minutes and the job was
     # cancelled mid-suite with nothing failing.
     timeout-minutes: 35
-    needs: playwright-image
+    needs: [playwright-image, build]
 
     # The Playwright suite is the CI critical path. Split it by spec file into
     # independent jobs so each gets its own database and dev server and they
@@ -286,9 +324,12 @@ jobs:
 
       # The browser tests run against a production build (`next start`), not
       # a dev server that compiles each page on first request (see
-      # src/lib/testing/e2eServer.ts).
-      - name: Build
-        run: npm run build
+      # src/lib/testing/e2eServer.ts). The build job made it once for all.
+      - name: Download build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: next-build
+          path: .
 
       # The calendar job runs the dev server in Tokyo, the chromium-chicago
       # project's browser in Chicago, and the default project's browser in
@@ -325,7 +366,7 @@ jobs:
     name: "Visual regression (modality TODO #2)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    needs: playwright-image
+    needs: [playwright-image, build]
 
     # See e2e-modality for why we run inside the Playwright image.
     container:
@@ -397,9 +438,12 @@ jobs:
 
       # The browser tests run against a production build (`next start`), not
       # a dev server that compiles each page on first request (see
-      # src/lib/testing/e2eServer.ts).
-      - name: Build
-        run: npm run build
+      # src/lib/testing/e2eServer.ts). The build job made it once for all.
+      - name: Download build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: next-build
+          path: .
 
       # Detect whether Linux baselines have been captured yet. Until they
       # are, the compare run would fail every push because Playwright reports

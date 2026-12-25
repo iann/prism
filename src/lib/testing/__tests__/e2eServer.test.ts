@@ -29,12 +29,23 @@ describe('the browser-test server', () => {
     expect(readFileSync(join(ROOT, 'playwright.config.ts'), 'utf8')).toMatch(/command:\s*e2eServerCommand\(process\.env, port\)/);
   });
 
-  it('is built before each CI browser job runs its specs', () => {
+  it('is built once in CI, and each browser job downloads it before its specs', () => {
     const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
-    for (const job of ['e2e', 'visual-regression']) {
-      const body = ci.split(new RegExp(`^  ${job}:`, 'm'))[1]?.split(/^  [a-z0-9-]+:$/m)[0] ?? '';
-      expect({ job, builds: /run: npm run build\b/.test(body) }).toEqual({ job, builds: true });
-      expect(body.indexOf('npm run build')).toBeLessThan(body.indexOf('npx playwright test'));
+    const job = (name: string) => ci.split(new RegExp(`^  ${name}:`, 'm'))[1]?.split(/^  [a-z0-9-]+:$/m)[0] ?? '';
+    expect(job('build')).toMatch(/run: npm run build\b/);
+    expect(job('build')).toMatch(/upload-artifact@[\s\S]*name: next-build[\s\S]*include-hidden-files: true/);
+    // The emoji and MapLibre assets are copied into public/ by prebuild and
+    // are not in git, so they travel with the build or they are missing in
+    // the browser jobs.
+    expect(job('build')).toMatch(/name: next-build\n\s+path: \|\n[\s\S]*?public\/twemoji\//);
+    expect(job('build')).toMatch(/name: next-build\n\s+path: \|\n[\s\S]*?public\/maplibre\//);
+    for (const name of ['e2e', 'visual-regression']) {
+      const body = job(name);
+      expect({ name, builds: /npm run build/.test(body) }).toEqual({ name, builds: false });
+      expect({ name, needsBuild: /needs: \[[^\]]*\bbuild\b/.test(body) }).toEqual({ name, needsBuild: true });
+      const download = body.search(/download-artifact@[0-9a-f]{40}  # v\d+\.\d+\.\d+\n\s+with:\n\s+name: next-build\n\s+path: \.\n/);
+      expect({ name, downloads: download >= 0 }).toEqual({ name, downloads: true });
+      expect(download).toBeLessThan(body.indexOf('npx playwright test'));
     }
   });
 });
