@@ -25,6 +25,7 @@ jest.mock('@/lib/cache/getRedisClient', () => ({
 
 import {
   getCached,
+  getOrSet,
   setCache,
   invalidateCache,
   deleteCache,
@@ -118,6 +119,54 @@ describe('getCached', () => {
     const result = await getCached('key', fetchFn);
 
     expect(result).toBe('data');
+  });
+});
+
+describe('single-flight cache fills', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetRedisClient.mockResolvedValue(mockRedisClient);
+  });
+
+  it('joins concurrent getCached misses into one fetch', async () => {
+    mockRedisClient.get.mockResolvedValue(null);
+    const fetchFn = jest.fn(async () => {
+      await Promise.resolve();
+      return { ok: true };
+    });
+
+    const first = getCached('concurrent:one', fetchFn, 60);
+    const second = getCached('concurrent:one', fetchFn, 60);
+
+    await expect(Promise.all([first, second])).resolves.toEqual([{ ok: true }, { ok: true }]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(mockRedisClient.setEx).toHaveBeenCalledTimes(1);
+  });
+
+  it('joins concurrent getOrSet LLM fills and remembers the value', async () => {
+    mockRedisClient.get.mockResolvedValue(null);
+    const fetchFn = jest.fn(async () => {
+      await Promise.resolve();
+      return 'summary';
+    });
+
+    const first = getOrSet('concurrent:llm', fetchFn, (value) => (value ? null : 600));
+    const second = getOrSet('concurrent:llm', fetchFn, (value) => (value ? null : 600));
+
+    await expect(Promise.all([first, second])).resolves.toEqual(['summary', 'summary']);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(mockRedisClient.set).toHaveBeenCalledWith('concurrent:llm', '"summary"');
+  });
+
+  it('does not remember a failed fill', async () => {
+    mockGetRedisClient.mockResolvedValue(null);
+    const fetchFn = jest.fn()
+      .mockRejectedValueOnce(new Error('provider down'))
+      .mockResolvedValueOnce('ok');
+
+    await expect(getOrSet('concurrent:fail', fetchFn, 60)).rejects.toThrow('provider down');
+    await expect(getOrSet('concurrent:fail', fetchFn, 60)).resolves.toBe('ok');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
   });
 });
 
