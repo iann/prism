@@ -25,7 +25,7 @@ import {
   outlookProseCacheKey,
   OUTLOOK_PROSE_PROMPT_VERSION,
 } from '@/lib/integrations/opencodeGo';
-import { getCached, getCache, setCache } from '@/lib/cache/redis';
+import { getCached, getOrSet } from '@/lib/cache/redis';
 import { db } from '@/lib/db/client';
 import { settings } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -71,19 +71,14 @@ async function summarizeVisibleAlerts(alerts: WeatherAlert[]): Promise<WeatherAl
 
       const cacheKey = `weather-alert-summary:${ALERT_SUMMARY_PROMPT_VERSION}:${model}:${fallbackModel}:${alertSummaryCacheKey(alert)}`;
       try {
-        let summary = await getCache<string>(cacheKey);
-        if (summary === null) {
-          const generated = await generateAlertSummary(alert);
-          summary = generated ?? '';
-          await setCache(
-            cacheKey,
-            summary,
-            // The key includes the full alert text, prompt version, and models,
-            // so a successful summary remains valid until one of those changes.
-            // Keep failures short so a temporary provider outage can recover.
-            generated ? null : WEATHER_ALERT_SUMMARY_FAILURE_TTL,
-          );
-        }
+        // The key includes the full alert text, prompt version, and models,
+        // so a successful summary remains valid until one of those changes.
+        // Keep failures short so a temporary provider outage can recover.
+        const summary = await getOrSet<string>(
+          cacheKey,
+          async () => (await generateAlertSummary(alert)) ?? '',
+          (value) => (value ? null : WEATHER_ALERT_SUMMARY_FAILURE_TTL),
+        );
         return { ...alert, summary: summary || undefined, summaryFailed: !summary };
       } catch (error) {
         logError('Weather alert summary unavailable; keeping the NWS headline:', error);
@@ -233,16 +228,11 @@ export async function GET(request: NextRequest) {
         process.env.OPENCODE_GO_FALLBACK_MODEL?.trim() || 'gpt-6-luna';
       const proseCacheKey = `weather-outlook-prose:${OUTLOOK_PROSE_PROMPT_VERSION}:${model}:${fallbackModel}:${outlookProseCacheKey(weatherData.outlook)}`;
       try {
-        let prose = await getCache<string>(proseCacheKey);
-        if (prose === null) {
-          const generated = await generateOutlookProse(weatherData.outlook);
-          prose = generated ?? '';
-          await setCache(
-            proseCacheKey,
-            prose,
-            generated ? OUTLOOK_PROSE_CACHE_TTL : OUTLOOK_PROSE_FAILURE_TTL,
-          );
-        }
+        const prose = await getOrSet<string>(
+          proseCacheKey,
+          async () => (await generateOutlookProse(weatherData.outlook ?? [])) ?? '',
+          (value) => (value ? OUTLOOK_PROSE_CACHE_TTL : OUTLOOK_PROSE_FAILURE_TTL),
+        );
         weatherData = {
           ...weatherData,
           outlookProse: prose || undefined,
