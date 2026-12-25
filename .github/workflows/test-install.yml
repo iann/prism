@@ -4,9 +4,9 @@ on:
   push:
     branches: [master, main, personal]
     paths:
-      - 'src/**'
       - 'Dockerfile'
       - 'docker-compose.yml'
+      - 'next.config.js'
       - 'package*.json'
       - 'scripts/install.sh'
       - 'scripts/migrate.js'
@@ -15,15 +15,22 @@ on:
   pull_request:
     branches: [master, main, personal]
     paths:
-      - 'src/**'
       - 'Dockerfile'
       - 'docker-compose.yml'
+      - 'next.config.js'
       - 'package*.json'
       - 'scripts/install.sh'
       - 'scripts/migrate.js'
       - 'drizzle/**'
       - '.github/workflows/test-install.yml'
   workflow_dispatch:  # Allow manual trigger
+
+# Superseded runs on the same ref are cancelled: the install smoke test is
+# informational (continue-on-error), so a newer commit's result is the one
+# worth keeping.
+concurrency:
+  group: test-install-${{ github.ref }}
+  cancel-in-progress: true
 
 # Read-only token: no job here writes to the repo (CodeQL
 # actions/missing-workflow-permissions).
@@ -34,8 +41,10 @@ jobs:
   test-install:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Docker-in-Docker can be flaky in GitHub Actions
-    # This job is informational - build-only is the real gate
+    # Docker-in-Docker can be flaky in GitHub Actions. This job is
+    # informational; the required CI workflow already builds, type-checks and
+    # lints the app, so this workflow only needs to exercise the container
+    # install path when packaging or schema inputs change.
     continue-on-error: true
 
     steps:
@@ -107,33 +116,3 @@ jobs:
           echo ""
           echo "=== Redis Logs ==="
           docker logs prism-redis --tail 50
-
-  build-only:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
-        with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Type check
-        run: npm run type-check
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Build
-        run: npm run build
-        env:
-          # Provide dummy values for build
-          DATABASE_URL: postgresql://prism:test@localhost:5432/prism
-          REDIS_URL: redis://localhost:6379
