@@ -75,7 +75,10 @@ export function useFetch<T>(options: UseFetchOptions<T>): UseFetchResult<T> {
 
   // A cached value younger than this hook's own interval is as fresh as a poll
   // that had remained mounted, so a remount can adopt it without a request.
-  const maxAgeMs = usePollingInterval(refreshInterval);
+  // Use the same effective interval as polling: when a caller opts out of the
+  // Performance Mode stretch, its cache window must not be stretched either.
+  const performanceInterval = usePollingInterval(refreshInterval);
+  const maxAgeMs = respectPerformanceMode ? performanceInterval : refreshInterval;
   const cached = navCacheGet<T>(url, maxAgeMs);
   const hasCachedValue = cached !== undefined;
   const [data, setDataState] = useState<T>(() => cached ?? initialData);
