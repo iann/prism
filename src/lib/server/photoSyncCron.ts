@@ -24,16 +24,16 @@ const INITIAL_DELAY_MS = 90 * 1000;  // wait 90s after boot (stagger vs calendar
 
 async function runOnce() {
   try {
-    const { synced, errors } = await syncAllPhotoSources();
-    if (synced > 0) await invalidateEntity('photos');
+    const { synced, changed, errors } = await syncAllPhotoSources();
+    if (changed > 0) await invalidateEntity('photos');
 
     if (errors.length > 0) {
       console.warn(
-        `[photo-cron] synced ${synced} source(s) with ${errors.length} errors:`,
+        `[photo-cron] synced ${synced} source(s), ${changed} changed, with ${errors.length} errors:`,
         errors.slice(0, 3),
       );
     } else {
-      console.log(`[photo-cron] synced ${synced} source(s)`);
+      console.log(`[photo-cron] synced ${synced} source(s), ${changed} changed`);
     }
   } catch (err) {
     console.error('[photo-cron] tick failed:', err);
