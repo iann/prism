@@ -245,6 +245,7 @@ export async function syncOneDriveSource(sourceId: string): Promise<{ changed: b
   for (const existing of existingPhotos) {
     if (existing.externalId && !remoteIds.has(existing.externalId)) {
       await deletePhoto(existing.filename, existing.thumbnailPath);
+      await clearPhotoCache(sourceId, existing.externalId);
       await db.delete(photos).where(eq(photos.id, existing.id));
       changed = true;
     }
