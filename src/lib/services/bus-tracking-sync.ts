@@ -3,7 +3,7 @@
  * parses them, matches to routes, and logs to busGeofenceLog.
  */
 
-import { eq, and } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/client';
 import { apiCredentials, busRoutes, busGeofenceLog, settings } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/utils/crypto';
@@ -94,11 +94,35 @@ async function ensureFreshToken(creds: {
 }
 
 /**
- * Sync bus emails from Gmail. Main entry point for the sync service.
+ * Whether any enabled route can be active right now: its weekday is selected in
+ * the household zone and its scheduled time is within the display window.
  */
-export async function syncBusEmails(): Promise<SyncResult> {
+export function hasActiveBusRoute(
+  routes: Array<{ scheduledTime: string; activeDays: unknown }>,
+  timeZone: string,
+  now: Date = new Date(),
+): boolean {
+  const todayDow = weekdayOfKey(todayKey(timeZone, now));
+  return routes.some((route) => {
+    const days = Array.isArray(route.activeDays) ? route.activeDays : [];
+    return days.includes(todayDow) && isWithinBusWindow(route.scheduledTime, timeZone, 60, now);
+  });
+}
+
+/**
+ * Sync bus emails from Gmail. Main entry point for the sync service.
+ * `onlyWhenActive` lets the status poll skip Gmail when no route is in its
+ * display window; the manual sync endpoint still runs on demand.
+ */
+export async function syncBusEmails(options: { onlyWhenActive?: boolean } = {}): Promise<SyncResult> {
   const result: SyncResult = { processed: 0, newEvents: 0, skipped: 0, errors: [], skippedReasons: [] };
   const timeZone = await getHouseholdTimezone();
+
+  // Load enabled routes before touching Gmail: no routes needs no network,
+  // and a status poll outside every route window has nothing to display yet.
+  const routes = await db.select().from(busRoutes).where(eq(busRoutes.enabled, true));
+  if (routes.length === 0) return result;
+  if (options.onlyWhenActive && !hasActiveBusRoute(routes, timeZone)) return result;
 
   // Get Gmail credentials
   const creds = await getGmailCredentials();
@@ -143,8 +167,6 @@ export async function syncBusEmails(): Promise<SyncResult> {
 
   if (messageRefs.length === 0) return result;
 
-  // Load all enabled routes
-  const routes = await db.select().from(busRoutes).where(eq(busRoutes.enabled, true));
   const routeData: BusRoute[] = routes.map(r => ({
     id: r.id,
     studentName: r.studentName,
@@ -155,18 +177,24 @@ export async function syncBusEmails(): Promise<SyncResult> {
     schoolName: r.schoolName,
   }));
 
+  // Fetch all already-processed IDs in one query instead of one lookup per
+  // email, so a poll over 50 messages cannot turn into 50 DB round trips.
+  const processedRows = await db
+    .select({ gmailMessageId: busGeofenceLog.gmailMessageId })
+    .from(busGeofenceLog)
+    .where(inArray(busGeofenceLog.gmailMessageId, messageRefs.map((ref) => ref.id)));
+  const processedIds = new Set(processedRows.map((row) => row.gmailMessageId));
+
   // Process each email
   for (const ref of messageRefs) {
     try {
       result.processed++;
 
-      // Check if we've already processed this email (DB dedup via gmailMessageId)
-      const existing = await db.query.busGeofenceLog.findFirst({
-        where: (log, { eq }) => eq(log.gmailMessageId, ref.id),
-      });
-      if (existing) {
+      // Check if we've already processed this email (DB dedup via gmailMessageId).
+      // It was marked read when first processed; do not send another Gmail
+      // modify call for every old message on every poll.
+      if (processedIds.has(ref.id)) {
         result.skipped++;
-        await markEmailAsRead(accessToken, ref.id).catch(() => {});
         continue;
       }
 
