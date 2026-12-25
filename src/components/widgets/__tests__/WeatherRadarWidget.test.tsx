@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { setDisplayIdle } from '@/lib/hooks/useDisplayIdle';
 import type { WeatherData } from '../WeatherWidget';
 
 import { WeatherRadarWidget } from '../WeatherRadarWidget';
@@ -33,6 +34,10 @@ describe('WeatherRadarWidget', () => {
     localStorage.removeItem(RADAR_DISMISSED_UNTIL_KEY);
   });
 
+  afterEach(() => {
+    act(() => setDisplayIdle(false));
+  });
+
   it('renders the Windy iframe when precipitation is active', () => {
     render(<WeatherRadarWidget data={makeWeather()} bottomOffset={96} />);
 
@@ -53,6 +58,17 @@ describe('WeatherRadarWidget', () => {
     expect(iframe.getAttribute('src')).toContain('detailLat=42.4437');
     expect(iframe.getAttribute('src')).toContain('detailLon=-71.0512');
     expect(iframe.getAttribute('src')).toContain('marker=true');
+  });
+
+  it('unmounts the iframe while the screensaver covers the dashboard', () => {
+    render(<WeatherRadarWidget data={makeWeather()} />);
+    expect(screen.getByTestId('weather-radar-widget')).toBeTruthy();
+
+    act(() => setDisplayIdle(true));
+    expect(screen.queryByTestId('weather-radar-widget')).toBeNull();
+
+    act(() => setDisplayIdle(false));
+    expect(screen.getByTestId('weather-radar-widget')).toBeTruthy();
   });
 
   it('hides the radar for two hours when the close icon is clicked', () => {

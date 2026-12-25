@@ -13,6 +13,7 @@ import {
   solarDayKey,
 } from '@/lib/solar/solar';
 import { SolarWorldMap } from '../SolarWorldMap';
+import { setDisplayIdle } from '@/lib/hooks/useDisplayIdle';
 
 describe('SolarWorldMap display', () => {
   beforeEach(() => {
@@ -20,6 +21,7 @@ describe('SolarWorldMap display', () => {
     jest.setSystemTime(new Date('2026-06-21T16:00:00Z'));
   });
   afterEach(() => {
+    act(() => setDisplayIdle(false));
     jest.useRealTimers();
     window.history.replaceState({}, '', '/');
   });
@@ -52,6 +54,17 @@ describe('SolarWorldMap display', () => {
     expect(container.querySelector('mask[id$="-land-mask-civil"]')?.outerHTML).toBe(maskMarkup);
     expect(firstArcDot.getAttribute('cx')).toBe(firstArcDotPosition[0]);
     expect(firstArcDot.getAttribute('cy')).toBe(firstArcDotPosition[1]);
+  });
+
+  it('does not recompute the map while the screensaver covers the dashboard', () => {
+    render(<SolarWorldMap lat={42.36} lon={-71.06} />);
+    const sunDisc = screen.getByTestId('solar-arc-sun-disc');
+    const sunX = sunDisc.getAttribute('cx');
+
+    act(() => setDisplayIdle(true));
+    act(() => jest.advanceTimersByTime(5 * 60_000));
+
+    expect(sunDisc.getAttribute('cx')).toBe(sunX);
   });
 
   it('shows the current Sun on the local arc without geographic markers or control chrome', () => {

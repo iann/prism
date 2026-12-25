@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { WeatherData } from './WeatherWidget';
 import { hasPrecipitationInRadarWindow } from '@/lib/weather/precipitation';
 import { buildWindyEmbedUrl } from '@/lib/weather/windy';
+import { useDisplayIdle } from '@/lib/hooks/useDisplayIdle';
 
 export type WeatherRadarWidgetProps = {
   data?: WeatherData | null;
@@ -72,6 +73,7 @@ export const WeatherRadarWidget = React.memo(function WeatherRadarWidget({
   const [dismissalReady, setDismissalReady] = React.useState(false);
   const [dismissedUntil, setDismissedUntil] = React.useState<number | null>(null);
   const [forceRadar, setForceRadar] = React.useState(false);
+  const displayIdle = useDisplayIdle();
 
   React.useEffect(() => {
     const force = readRadarForce();
@@ -113,7 +115,10 @@ export const WeatherRadarWidget = React.memo(function WeatherRadarWidget({
     setDismissedUntil(nextDismissedUntil);
   }, []);
 
-  if (!dismissalReady || dismissedUntil !== null) return null;
+  // The screensaver is an opaque overlay on top of the dashboard. Keeping
+  // the Windy iframe alive underneath keeps SwiftShader rendering radar
+  // frames on the wall display for as long as the screen is idle.
+  if (!dismissalReady || dismissedUntil !== null || displayIdle) return null;
   if (!data || !hasCoordinates(data)) return null;
   if (!forceRadar && !hasPrecipitationInRadarWindow(data)) return null;
 
