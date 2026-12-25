@@ -10,28 +10,28 @@ import { isGmailConnected, syncBusEmails } from '@/lib/services/bus-tracking-syn
 import { logError } from '@/lib/utils/logError';
 
 /**
- * Fire-and-forget: sync Gmail emails with a mutex lock (not a cooldown).
- * The lock only lives while a sync is in progress — once complete, the next
- * poll immediately triggers a fresh sync. This minimizes lag to just the
- * Gmail API round-trip time (~1-2s) rather than an arbitrary cooldown.
+ * Fire-and-forget: sync Gmail emails at most once per client poll window.
+ * The Redis key is a short cooldown, not an in-flight-only mutex, so several
+ * displays polling at once (or a 5-second active-tracking poll) cannot each
+ * trigger a Gmail list + message pass. Five seconds preserves the previous
+ * ~5s freshness during active tracking; the status poll itself is cached for
+ * five seconds as well.
  */
+const SYNC_COOLDOWN_SECONDS = 5;
+
 async function triggerSyncIfNeeded() {
   const client = await getRedisClient();
   if (client) {
-    // NX = only set if not exists (mutex). EX = 30s safety TTL in case process crashes.
-    const acquired = await client.set('bus:sync-lock', '1', { NX: true, EX: 30 });
-    if (!acquired) return; // another sync is in progress
+    // NX = only set if absent; EX = cooldown and crash safety TTL. Do not
+    // delete on completion: the next allowed sync is one cooldown later.
+    const acquired = await client.set('bus:sync-cooldown', '1', { NX: true, EX: SYNC_COOLDOWN_SECONDS });
+    if (!acquired) return; // another sync ran recently or is in progress
   }
-  try {
-    const result = await syncBusEmails();
-    if (result.skippedReasons.length > 0) {
-      // Count only. Each reason quotes an email subject, which names a child and
-      // a school; the reasons themselves still reach the family's own UI.
-      console.warn(`Bus sync: ${result.skippedReasons.length} email(s) skipped`);
-    }
-  } finally {
-    // Release lock immediately so next poll can sync
-    if (client) await client.del('bus:sync-lock').catch(() => {});
+  const result = await syncBusEmails({ onlyWhenActive: true });
+  if (result.skippedReasons.length > 0) {
+    // Count only. Each reason quotes an email subject, which names a child and
+    // a school; the reasons themselves still reach the family's own UI.
+    console.warn(`Bus sync: ${result.skippedReasons.length} email(s) skipped`);
   }
 }
 
