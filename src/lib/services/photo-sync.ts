@@ -32,6 +32,15 @@ function generateFilename(originalName: string): string {
 }
 
 /**
+ * Photos whose local file has already been checked for EXIF GPS in this
+ * process. The file on disk does not change after download, so re-reading and
+ * re-decoding it on every 30-minute sync was pure CPU/IO for photos that have
+ * no GPS. A restart retries once; OneDrive/Immich location facets are still
+ * checked on every sync because those can be edited upstream.
+ */
+const gpsCheckedLocal = new Set<string>();
+
+/**
  * Cross-source dedup key: `${takenAt-to-the-second}_${width}x${height}`.
  * Two photos with an identical key are treated as the same shot pulled
  * from different sources (e.g. the same picture backed up to both OneDrive
@@ -72,7 +81,8 @@ export function immichTakenAt(asset: { localDateTime?: string | null; fileCreate
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export async function syncOneDriveSource(sourceId: string) {
+export async function syncOneDriveSource(sourceId: string): Promise<{ changed: boolean }> {
+  let changed = false;
   // Fetch the source
   const source = await db.query.photoSources.findFirst({
     where: eq(photoSources.id, sourceId),
@@ -114,6 +124,7 @@ export async function syncOneDriveSource(sourceId: string) {
 
   const existingExternalIds = new Set(existingPhotos.map((p) => p.externalId));
   const remoteIds = new Set(remotePhotos.map((p) => p.id));
+  const remoteById = new Map(remotePhotos.map((p) => [p.id, p]));
 
   // Photos the user removed from Prism — skip re-adding them (they stay in
   // OneDrive, just not pulled back into Prism). See excludedPhotos tombstones.
@@ -164,6 +175,7 @@ export async function syncOneDriveSource(sourceId: string) {
           orientation: orientationFromDimensions(mdWidth, mdHeight),
           dedupeKey: computeDedupeKey(takenAt, mdWidth, mdHeight),
         });
+        changed = true;
       } else {
         // No facet GPS — download the file and try EXIF extraction
         const buffer = await downloadPhoto(accessToken, remotePhoto.id);
@@ -188,6 +200,7 @@ export async function syncOneDriveSource(sourceId: string) {
           orientation: orientationFromDimensions(result.width, result.height),
           dedupeKey: computeDedupeKey(takenAt, result.width, result.height),
         });
+        changed = true;
       }
     } catch (err) {
       console.error(`Failed to sync photo ${remotePhoto.name}:`, err);
@@ -200,21 +213,28 @@ export async function syncOneDriveSource(sourceId: string) {
   );
   for (const existing of photosWithoutGps) {
     try {
-      // Try reading EXIF from the already-downloaded file on disk
-      const filePath = getPhotoPath(existing.filename);
-      const buffer = await fs.readFile(filePath).catch(() => null);
-      const gps = buffer ? await extractGps(buffer) : null;
+      // OneDrive's location facet can be edited upstream, so check it every
+      // sync. Local EXIF, by contrast, was already read when the photo was
+      // downloaded and cannot change; check it once per process.
+      const remote = existing.externalId ? remoteById.get(existing.externalId) : undefined;
+      let lat = remote?.location?.latitude?.toString() ?? null;
+      let lng = remote?.location?.longitude?.toString() ?? null;
 
-      // Fall back to OneDrive location facet if EXIF had nothing
-      const remote = remotePhotos.find((r) => r.id === existing.externalId);
-      const lat = gps?.latitude ?? remote?.location?.latitude?.toString() ?? null;
-      const lng = gps?.longitude ?? remote?.location?.longitude?.toString() ?? null;
+      if ((!lat || !lng) && !gpsCheckedLocal.has(existing.id)) {
+        gpsCheckedLocal.add(existing.id);
+        const filePath = getPhotoPath(existing.filename);
+        const buffer = await fs.readFile(filePath).catch(() => null);
+        const gps = buffer ? await extractGps(buffer) : null;
+        lat = lat ?? gps?.latitude ?? null;
+        lng = lng ?? gps?.longitude ?? null;
+      }
 
       if (lat && lng) {
         await db
           .update(photos)
           .set({ latitude: lat, longitude: lng })
           .where(eq(photos.id, existing.id));
+        changed = true;
       }
     } catch {
       // Skip — don't fail the whole sync for one photo
@@ -226,6 +246,7 @@ export async function syncOneDriveSource(sourceId: string) {
     if (existing.externalId && !remoteIds.has(existing.externalId)) {
       await deletePhoto(existing.filename, existing.thumbnailPath);
       await db.delete(photos).where(eq(photos.id, existing.id));
+      changed = true;
     }
   }
 
@@ -234,6 +255,8 @@ export async function syncOneDriveSource(sourceId: string) {
     .update(photoSources)
     .set({ lastSynced: new Date(), updatedAt: new Date() })
     .where(eq(photoSources.id, sourceId));
+
+  return { changed };
 }
 
 /**
@@ -243,9 +266,10 @@ export async function syncOneDriveSource(sourceId: string) {
  * drops photos into shows up on the dashboard without a manual trigger.
  * Per-source failures are caught so one bad source doesn't abort the rest.
  */
-export async function syncAllPhotoSources(): Promise<{ synced: number; errors: string[] }> {
+export async function syncAllPhotoSources(): Promise<{ synced: number; changed: number; errors: string[] }> {
   const errors: string[] = [];
   let synced = 0;
+  let changed = 0;
 
   const sources = await db.query.photoSources.findMany({
     where: eq(photoSources.enabled, true),
@@ -254,11 +278,13 @@ export async function syncAllPhotoSources(): Promise<{ synced: number; errors: s
   for (const source of sources) {
     try {
       if (source.type === 'onedrive') {
-        await syncOneDriveSource(source.id);
+        const result = await syncOneDriveSource(source.id);
         synced++;
+        if (result.changed) changed++;
       } else if (source.type === 'immich') {
-        await syncImmichSource(source.id);
+        const result = await syncImmichSource(source.id);
         synced++;
+        if (result.changed) changed++;
       }
       // 'local' has nothing to pull; 'icloud_shared' handled once Phase B lands.
     } catch (err) {
@@ -266,10 +292,11 @@ export async function syncAllPhotoSources(): Promise<{ synced: number; errors: s
     }
   }
 
-  return { synced, errors };
+  return { synced, changed, errors };
 }
 
-export async function syncImmichSource(sourceId: string) {
+export async function syncImmichSource(sourceId: string): Promise<{ changed: boolean }> {
+  let changed = false;
   const source = await db.query.photoSources.findFirst({
     where: eq(photoSources.id, sourceId),
   });
@@ -351,6 +378,7 @@ export async function syncImmichSource(sourceId: string) {
       orientation: orientationFromDimensions(asset.width, asset.height),
       dedupeKey: computeDedupeKey(takenAt, asset.width, asset.height),
     });
+    changed = true;
   }
 
   // Rows synced before takenAt used the camera clock hold the UTC instant,
@@ -365,6 +393,7 @@ export async function syncImmichSource(sourceId: string) {
       .update(photos)
       .set({ takenAt, dedupeKey: computeDedupeKey(takenAt, existing.width, existing.height) })
       .where(eq(photos.id, existing.id));
+    changed = true;
   }
 
   // Backfill GPS for existing rows whose coordinates are still null but
@@ -372,7 +401,7 @@ export async function syncImmichSource(sourceId: string) {
   for (const existing of existingPhotos) {
     if (existing.latitude != null && existing.longitude != null) continue;
     if (!existing.externalId) continue;
-    const remote = remoteImages.find((a) => a.id === existing.externalId);
+    const remote = remoteById.get(existing.externalId);
     if (!remote) continue;
     if (remote.latitude == null || remote.longitude == null) continue;
 
@@ -383,6 +412,7 @@ export async function syncImmichSource(sourceId: string) {
         longitude: remote.longitude.toString(),
       })
       .where(eq(photos.id, existing.id));
+    changed = true;
   }
 
   // Remove photos no longer in the album, including any cached bytes.
@@ -390,6 +420,7 @@ export async function syncImmichSource(sourceId: string) {
     if (existing.externalId && !remoteIds.has(existing.externalId)) {
       await clearPhotoCache(sourceId, existing.externalId);
       await db.delete(photos).where(eq(photos.id, existing.id));
+      changed = true;
     }
   }
 
@@ -397,4 +428,6 @@ export async function syncImmichSource(sourceId: string) {
     .update(photoSources)
     .set({ lastSynced: new Date(), updatedAt: new Date() })
     .where(eq(photoSources.id, sourceId));
+
+  return { changed };
 }
