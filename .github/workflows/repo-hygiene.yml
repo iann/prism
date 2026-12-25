@@ -17,8 +17,6 @@ on:
   pull_request:
     # labeled/unlabeled: the age-gate-override label re-runs the age gate.
     types: [opened, synchronize, reopened, labeled, unlabeled]
-  push:
-    branches: [master]
 
 concurrency:
   group: repo-hygiene-${{ github.ref }}

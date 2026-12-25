@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [master, main, personal]
+    # `master`/`main` are mirrors force-pushed by the daily upstream sync and
+    # already tested by upstream CI. Testing the mirror here only duplicates
+    # that run; the sync PR into `personal` gets its own full CI run.
+    branches: [personal]
   pull_request:
     branches: [master, main, personal]
   workflow_dispatch:
