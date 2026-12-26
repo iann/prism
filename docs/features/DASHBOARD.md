@@ -138,6 +138,8 @@ A named screen shows one dashboard and can switch to another for a while. Both a
 
 A device nobody named shows the dashboard set in *Settings > Screens > New and unnamed screens show* and never switches. To give it times, set it up from a phone: open Prism on that device, scan the code on the card it shows (or enter the code in *Settings > Screens*), sign in as a parent, then pick its name and dashboard. The code works once and lasts 10 minutes. The card shows only while nobody is signed in there; **Not a wall screen** puts it away. You can also name it on the device: More > Edit layout > Screen > **Name this screen**. *Settings > Screens* says the same under its list.
 
+If **Name this screen** says the browser is blocking cookies, allow cookies for this site so the browser can remember its name. If the name is already listed, choose it under **Or it is**.
+
 Make a dashboard to switch to with **Make a copy** in the header menu and rearrange it there. When a switch starts or ends, the screen changes over in place: widgets that are on both dashboards slide to their new spots and the others fade. The change waits until nobody has touched the screen for a minute, and it never happens while someone is editing the layout. If you open another dashboard by hand, the screen keeps it until it next goes idle, or until a switch starts or ends, and then shows its own again. This works with no switches too. The screen never goes idle while its editor is open, on the screen or from a phone, so nothing dims or covers the editor. With reduced motion turned on the dashboards crossfade, and at the **Minimal** performance level they swap instantly.
 
 #### Notices

@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import { useHydrated } from '@/lib/hooks/useStoredValue';
 
 const PROBE_COOKIE = 'prism-cookie-probe';
+const SIGN_IN_MESSAGE =
+  "This browser is blocking cookies, so Prism can't keep you signed in. Allow cookies for this site to fix it.";
 
 /**
  * Writes a throwaway cookie and reads it back. `navigator.cookieEnabled` alone
@@ -17,12 +19,8 @@ function cookiesAreBlocked(): boolean {
   return !stored;
 }
 
-/**
- * Says why a PIN is asked for again and again: the session lives in a cookie,
- * so a browser that blocks cookies accepts the PIN and then forgets it (#1641).
- * Renders nothing when cookies work.
- */
-export function CookiesBlockedNotice() {
+/** Keeping a session (#1641) and remembering a screen's name (#749) both need cookies. */
+export function CookiesBlockedNotice({ message = SIGN_IN_MESSAGE }: { message?: string }) {
   const hydrated = useHydrated();
   // A server render has no browser to ask.
   const blocked = useMemo(() => hydrated && cookiesAreBlocked(), [hydrated]);
@@ -34,8 +32,7 @@ export function CookiesBlockedNotice() {
       data-testid="cookies-blocked"
       className="mb-2 rounded-lg border border-destructive/50 bg-destructive/10 px-2 py-1.5 text-xs leading-snug text-foreground"
     >
-      This browser is blocking cookies, so Prism can&apos;t keep you signed in. Allow cookies for
-      this site to fix it.
+      {message}
     </p>
   );
 }
