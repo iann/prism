@@ -123,7 +123,15 @@ jobs:
       # is therefore the only way in, and this enforces that rather than
       # trusting it.
       - name: Screenshots may only arrive from the refresh workflow
-        if: github.event_name == 'pull_request' && github.head_ref != 'chore/refresh-screenshots'
+        # Upstream sync branches carry upstream's own refreshed docs screenshots
+        # and front-page assets (from the public upstream repo), not hand-taken
+        # screenshots of this household.
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.head_ref != 'chore/refresh-screenshots' &&
+          !startsWith(github.head_ref, 'chore/upstream-master-sync-')
+        # Sync PRs are opened by the sync workflow's PAT on branches with the
+        # prefix above.
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
