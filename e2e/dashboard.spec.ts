@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { openDock } from './helpers/dock';
+import { openDock, tapWallBackground } from './helpers/dock';
 import { loginViaAPI, logout, getFirstParent, getSeededParentId, FamilyMember } from './helpers/auth';
 import { resetAll } from './helpers/reset';
 import { waitForQuiet } from './helpers/network';
@@ -187,19 +187,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
     // The CSS slide runs on real time, not the installed clock.
     const settled = (sel: string, test: (r: { top: number; bottom: number }) => boolean) => expect.poll(async () => test(await rect(sel)), { timeout: 5_000 }).toBe(true);
     // A tap on the dashboard surface, not on a control.
-    const tapBackground = async () => {
-      const at = await page.evaluate(() => {
-        const interactive = 'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [role="menuitem"], [role="option"], [role="tab"], [role="combobox"], [contenteditable="true"]';
-        for (let y = 60; y < window.innerHeight - 60; y += 40) {
-          for (let x = 60; x < window.innerWidth - 60; x += 40) {
-            const el = document.elementFromPoint(x, y);
-            if (el && !el.closest(interactive) && !el.closest('[data-dock]') && !el.closest('[data-dock-menu]')) return { x, y };
-          }
-        }
-        return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-      });
-      await page.touchscreen.tap(at.x, at.y);
-    };
+    const tapBackground = () => tapWallBackground(page, { touch: true });
     try {
       await page.goto(`/d/${layout.slug}`);
       const add = page.getByRole('button', { name: 'Add task' }).first();

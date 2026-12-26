@@ -27,7 +27,6 @@ import {
   Loader2,
   AlertTriangle,
 } from 'lucide-react';
-import { contrastText } from '@/lib/utils/color';
 import { cn } from '@/lib/utils';
 import { useFamily, useTimeFormat } from '@/components/providers';
 import { Button } from '@/components/ui/button';
@@ -471,14 +470,24 @@ function CalendarViewHydrated() {
                 onOverlaysChange={setOverlays}
                 showOverlayRows={cardsMode}
                 footer={!isMobile ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowManageCalendars(true)}
-                    className="flex w-full min-h-[44px] items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
-                    data-calendar-manage
-                  >
-                    <CalendarCog className="h-4 w-4" />{t('toolbar.manageCalendars')}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowManageCalendars(true)}
+                      className="flex w-full min-h-[44px] items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
+                      data-calendar-manage
+                    >
+                      <CalendarCog className="h-4 w-4" />{t('toolbar.manageCalendars')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleNoSchoolWithAuth()}
+                      className="flex w-full min-h-[44px] items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
+                      data-calendar-no-school
+                    >
+                      <CalendarOff className="h-4 w-4" />{t('toolbar.noSchool')}
+                    </button>
+                  </>
                 ) : undefined}
                 onReset={() => {
                   setDisplayMode('inline');
@@ -497,12 +506,11 @@ function CalendarViewHydrated() {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowManageCalendars(true)}
-                className="h-9"
+                className="hidden h-9 xl:inline-flex"
                 title={t('toolbar.manageCalendars')}
                 aria-label={t('toolbar.manageCalendars')}
               >
-                <CalendarCog className="h-4 w-4 mr-1 md:max-xl:mr-0" />
-                <span className="md:max-xl:hidden">{t('toolbar.manage')}</span>
+                <CalendarCog className="h-4 w-4 mr-1" />{t('toolbar.manage')}
               </Button>
             )}
             {!isMobile && (
@@ -510,11 +518,11 @@ function CalendarViewHydrated() {
                 variant="outline"
                 size="sm"
                 onClick={handleNoSchoolWithAuth}
+                className="hidden xl:inline-flex"
                 title={t('toolbar.noSchool')}
                 aria-label={t('toolbar.noSchool')}
               >
-                <CalendarOff className="h-4 w-4 mr-1 md:max-xl:mr-0" />
-                <span className="md:max-xl:hidden">{t('toolbar.noSchool')}</span>
+                <CalendarOff className="h-4 w-4 mr-1" />{t('toolbar.noSchool')}
               </Button>
             )}
             {!isMobile && (
@@ -536,31 +544,31 @@ function CalendarViewHydrated() {
                 calendar is its dot and name at full strength, a hidden one
                 fades to a ring. */}
             <span className="text-caption text-muted-foreground shrink-0">{t('toolbar.show')}</span>
-            <Button
-              variant={selectedCalendarIds.has('all') ? 'default' : 'outline'}
-              size="sm"
+            <button
+              type="button"
               onClick={() => toggleCalendar('all')}
-              className="h-7 text-sm"
+              aria-pressed={selectedCalendarIds.has('all')}
+              className={cn('min-h-[44px] rounded-full px-3 text-body transition-colors hover:bg-foreground/[0.06]',
+                selectedCalendarIds.has('all') ? 'text-foreground font-medium' : 'text-muted-foreground')}
+              data-calendar-filter="all"
             >
               {t('toolbar.all')}
-            </Button>
+            </button>
             {calendarGroups.map((group) => {
               const isSelected = selectedCalendarIds.has(group.id) || selectedCalendarIds.has('all');
               return (
-                <Button
+                <button
                   key={group.id}
-                  variant={isSelected ? 'default' : 'outline'}
-                  size="sm"
+                  type="button"
                   onClick={() => toggleCalendar(group.id)}
-                  className={cn('h-7 text-sm gap-1.5', isSelected && 'border-transparent')}
-                  style={isSelected ? { backgroundColor: group.color, color: contrastText(group.color) } : undefined}
+                  aria-pressed={isSelected}
+                  className={cn('flex min-h-[44px] items-center gap-2 rounded-full px-3 text-body transition-colors hover:bg-foreground/[0.06]',
+                    isSelected ? 'text-foreground' : 'text-muted-foreground')}
+                  data-calendar-filter={group.id}
                 >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={isSelected ? { backgroundColor: 'currentColor', opacity: 0.55 } : { backgroundColor: group.color }}
-                  />
+                  <PersonMark color={group.color} kind={isSelected ? 'dot' : 'ring'} className={isSelected ? undefined : 'h-3 w-3 border-2 opacity-60'} />
                   {group.name}
-                </Button>
+                </button>
               );
             })}
             {(viewType === 'weekVertical' || viewType === 'day') && calendarGroups.length > 1 && (
