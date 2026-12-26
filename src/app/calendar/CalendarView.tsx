@@ -27,13 +27,13 @@ import {
   Loader2,
   AlertTriangle,
 } from 'lucide-react';
-import { contrastText } from '@/lib/utils/color';
 import { cn } from '@/lib/utils';
 import { useFamily, useTimeFormat } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { AddEventModal } from '@/components/modals';
 import { EventSheet } from '@/components/calendar/EventSheet';
+import { toEditableEvent } from '@/components/calendar/useEventSheet';
 import { PersonMark } from '@/components/ui/PersonMark';
 import { ManageCalendarsModal } from './ManageCalendarsModal';
 import { PendingDeletionsModal } from './PendingDeletionsModal';
@@ -130,6 +130,8 @@ function CalendarViewHydrated() {
     events, loading, error, refreshEvents,
     goToToday, goToPrevious, goToNext, getDateRangeTitle,
   } = useCalendarViewData();
+  // The event whose fields prefill a new one (#1491).
+  const [copyingEvent, setCopyingEvent] = useState<CalendarEvent | null>(null);
   // A spinner only while there is nothing to show: paging into the next
   // quarter fetches its window behind the events already on screen (#1082).
   const firstLoad = loading && events.length === 0;
@@ -281,7 +283,7 @@ function CalendarViewHydrated() {
   const { recipes } = useRecipes();
   const { lists: taskLists } = useTaskLists();
 
-  const { saveEditedChore } = useChoreModals({
+  const { saveEditedChore, saveNewChore } = useChoreModals({
     refreshChores: refreshAllChores,
     setShowAddModal: () => {},
     setEditingChore,
@@ -397,6 +399,8 @@ function CalendarViewHydrated() {
         <SubpageHeader
           icon={!isMobile ? <Calendar className="h-5 w-5 text-primary" /> : undefined}
           title={getDateRangeTitle()}
+          // On a tablet the buttons are icons, so the date has room.
+          wrapTitle
           actions={<>
             {needsReauth > 0 && (
               <Button
@@ -417,9 +421,11 @@ function CalendarViewHydrated() {
                 onClick={() => setShowPendingReview(true)}
                 className="h-9 border-warning/50 text-warning hover:bg-warning/10"
                 title={t('toolbar.reviewTitle')}
+                aria-label={t('toolbar.review', { count: pendingCount })}
               >
                 <AlertTriangle className="h-4 w-4 mr-1" />
-                {t('toolbar.review', { count: pendingCount })}
+                <span className="md:max-xl:hidden">{t('toolbar.review', { count: pendingCount })}</span>
+                <span className="hidden md:max-xl:inline">{pendingCount}</span>
               </Button>
             )}
             {isMobile ? null : (
@@ -464,14 +470,24 @@ function CalendarViewHydrated() {
                 onOverlaysChange={setOverlays}
                 showOverlayRows={cardsMode}
                 footer={!isMobile ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowManageCalendars(true)}
-                    className="flex w-full min-h-[44px] items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
-                    data-calendar-manage
-                  >
-                    <CalendarCog className="h-4 w-4" />{t('toolbar.manageCalendars')}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowManageCalendars(true)}
+                      className="flex w-full min-h-[44px] items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
+                      data-calendar-manage
+                    >
+                      <CalendarCog className="h-4 w-4" />{t('toolbar.manageCalendars')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleNoSchoolWithAuth()}
+                      className="flex w-full min-h-[44px] items-center gap-2 rounded-md px-2 text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
+                      data-calendar-no-school
+                    >
+                      <CalendarOff className="h-4 w-4" />{t('toolbar.noSchool')}
+                    </button>
+                  </>
                 ) : undefined}
                 onReset={() => {
                   setDisplayMode('inline');
@@ -486,18 +502,32 @@ function CalendarViewHydrated() {
             {/* One Add pill (#879), the height of the header's other
                 buttons; Manage calendars lives in the menu. */}
             {!isMobile && (
-              <Button variant="outline" size="sm" onClick={() => setShowManageCalendars(true)} className="h-9" title={t('toolbar.manageCalendars')}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowManageCalendars(true)}
+                className="hidden h-9 xl:inline-flex"
+                title={t('toolbar.manageCalendars')}
+                aria-label={t('toolbar.manageCalendars')}
+              >
                 <CalendarCog className="h-4 w-4 mr-1" />{t('toolbar.manage')}
               </Button>
             )}
             {!isMobile && (
-              <Button variant="outline" size="sm" onClick={handleNoSchoolWithAuth} title={t('toolbar.noSchool')}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleNoSchoolWithAuth}
+                className="hidden xl:inline-flex"
+                title={t('toolbar.noSchool')}
+                aria-label={t('toolbar.noSchool')}
+              >
                 <CalendarOff className="h-4 w-4 mr-1" />{t('toolbar.noSchool')}
               </Button>
             )}
             {!isMobile && (
-              <Button size="sm" onClick={handleAddWithAuth} className="h-9" data-calendar-add-pill>
-                <Plus className="h-4 w-4 mr-1" />{t('toolbar.addEvent')}
+              <Button size="sm" onClick={handleAddWithAuth} className="h-9" aria-label={t('toolbar.addEvent')} data-calendar-add-pill>
+                <Plus className="h-4 w-4" /><span className="md:max-xl:hidden">{t('toolbar.addEvent')}</span>
               </Button>
             )}
           </>}
@@ -514,31 +544,31 @@ function CalendarViewHydrated() {
                 calendar is its dot and name at full strength, a hidden one
                 fades to a ring. */}
             <span className="text-caption text-muted-foreground shrink-0">{t('toolbar.show')}</span>
-            <Button
-              variant={selectedCalendarIds.has('all') ? 'default' : 'outline'}
-              size="sm"
+            <button
+              type="button"
               onClick={() => toggleCalendar('all')}
-              className="h-7 text-sm"
+              aria-pressed={selectedCalendarIds.has('all')}
+              className={cn('min-h-[44px] rounded-full px-3 text-body transition-colors hover:bg-foreground/[0.06]',
+                selectedCalendarIds.has('all') ? 'text-foreground font-medium' : 'text-muted-foreground')}
+              data-calendar-filter="all"
             >
               {t('toolbar.all')}
-            </Button>
+            </button>
             {calendarGroups.map((group) => {
               const isSelected = selectedCalendarIds.has(group.id) || selectedCalendarIds.has('all');
               return (
-                <Button
+                <button
                   key={group.id}
-                  variant={isSelected ? 'default' : 'outline'}
-                  size="sm"
+                  type="button"
                   onClick={() => toggleCalendar(group.id)}
-                  className={cn('h-7 text-sm gap-1.5', isSelected && 'border-transparent')}
-                  style={isSelected ? { backgroundColor: group.color, color: contrastText(group.color) } : undefined}
+                  aria-pressed={isSelected}
+                  className={cn('flex min-h-[44px] items-center gap-2 rounded-full px-3 text-body transition-colors hover:bg-foreground/[0.06]',
+                    isSelected ? 'text-foreground' : 'text-muted-foreground')}
+                  data-calendar-filter={group.id}
                 >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={isSelected ? { backgroundColor: 'currentColor', opacity: 0.55 } : { backgroundColor: group.color }}
-                  />
+                  <PersonMark color={group.color} kind={isSelected ? 'dot' : 'ring'} className={isSelected ? undefined : 'h-3 w-3 border-2 opacity-60'} />
                   {group.name}
-                </Button>
+                </button>
               );
             })}
             {(viewType === 'weekVertical' || viewType === 'day') && calendarGroups.length > 1 && (
@@ -693,6 +723,7 @@ function CalendarViewHydrated() {
             event={selectedEvent}
             onClose={() => setSelectedEvent(null)}
             onEdit={() => { setEditingEvent(selectedEvent); setSelectedEvent(null); }}
+            onCopy={() => { setCopyingEvent(selectedEvent); setSelectedEvent(null); }}
             onDeleted={() => { setSelectedEvent(null); refreshEvents(); }}
             canHide={!activeUser || activeUser.role === 'parent'}
             onHiddenChange={() => { setSelectedEvent(null); refreshEvents(); }}
@@ -700,25 +731,13 @@ function CalendarViewHydrated() {
         )}
 
         <AddEventModal
-          open={showAddEvent || editingEvent !== null}
-          onOpenChange={(open) => { if (!open) { setShowAddEvent(false); setNoSchoolPreset(false); setEditingEvent(null); } }}
+          open={showAddEvent || editingEvent !== null || copyingEvent !== null}
+          onOpenChange={(open) => { if (!open) { setShowAddEvent(false); setNoSchoolPreset(false); setEditingEvent(null); setCopyingEvent(null); } }}
           defaultDate={currentDate}
           noSchoolPreset={noSchoolPreset}
-          event={editingEvent ? {
-            id: editingEvent.id,
-            title: editingEvent.title,
-            description: editingEvent.description,
-            location: editingEvent.location,
-            startTime: editingEvent.startTime,
-            endTime: editingEvent.endTime,
-            allDay: editingEvent.allDay,
-            color: editingEvent.color,
-            recurring: editingEvent.recurring ?? false,
-            recurrenceRule: editingEvent.recurrenceRule ?? undefined,
-            reminderMinutes: editingEvent.reminderMinutes ?? undefined,
-            calendarSourceId: editingEvent.calendarId !== 'local' ? editingEvent.calendarId : undefined,
-          } : undefined}
-          onEventCreated={() => { refreshEvents(); setShowAddEvent(false); setNoSchoolPreset(false); setEditingEvent(null); }}
+          event={editingEvent ? toEditableEvent(editingEvent) : undefined}
+          copyFrom={copyingEvent ? toEditableEvent(copyingEvent) : undefined}
+          onEventCreated={() => { refreshEvents(); setShowAddEvent(false); setNoSchoolPreset(false); setEditingEvent(null); setCopyingEvent(null); }}
         />
 
         {showManageCalendars && (
@@ -747,6 +766,11 @@ function CalendarViewHydrated() {
             onClose={() => setEditingChore(null)}
             onSave={async (updated) => {
               await saveEditedChore(editingChore.id, updated);
+              await refreshBuckets();
+            }}
+            onSaveCopy={async (copy) => {
+              await saveNewChore(copy);
+              setEditingChore(null);
               await refreshBuckets();
             }}
           />

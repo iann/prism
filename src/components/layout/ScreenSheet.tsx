@@ -28,7 +28,7 @@
  */
 import * as React from 'react';
 import { useMemo, useState } from 'react';
-import { ArrowUp, ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronRight, Info, Plus, X } from 'lucide-react';
 import { useTimeFormat } from '@/components/providers/TimeFormatProvider';
 import { formatTimeOfDay } from '@/components/calendar/cells/itemTime';
 import { useIdleDimSetting } from '@/components/screensaver/idleDim';
@@ -36,6 +36,8 @@ import { useSkyLocation } from '@/components/screensaver/useIdleBackground';
 import { SCREENSAVER_TIMEOUT_OPTIONS, useScreensaverTimeout } from '@/lib/hooks/useScreensaverTimeout';
 import { useStoredString, writeStored } from '@/lib/hooks/useStoredValue';
 import { DARK_AT_NIGHT } from '@/lib/themes/themeMode';
+import { SHUFFLE_POOL, type ShuffleSource } from '@/lib/ambient';
+import { useShuffleSetting } from '@/components/screensaver/idleDim';
 import { sameIdleBackground, tonight, type IdleBackground, type IdleSource, type IdleSwitch } from '@/lib/idleBackground';
 import { backgroundOf, DEFAULT_SCREEN_DAY, NIGHT_LEVELS } from '@/lib/screenDay';
 import { asDayAndNight, DEFAULT_NIGHT } from '@/lib/throughTheDay';
@@ -47,6 +49,7 @@ import {
   BUS_MINUTE_CHOICES, busWindowOf, EVERY_DAY, MAX_SWITCHES, routesOf, staysAwake,
   type BusSwitch, type ScreenPlan, type ScreenSwitch,
 } from '@/lib/screenSwitches';
+import { DeviceSteps } from '@/components/displays/DeviceChecklist';
 import { NameThisDevice } from './NameThisDevice';
 import { keepPanelFor } from './canvasPanel';
 import { busWindowsInWords, chip, dayChip, field, hhmm, iconButton, note, Swatch, useBusRoutes, type BusRoute } from './sheetRows';
@@ -86,6 +89,10 @@ const LOOKS: { value: IdleSource; label: string }[] = [
   { value: 'dashboard', label: 'The dashboard, quieter' },
   { value: 'photos', label: 'A photo frame' },
   { value: 'sky', label: 'The night sky' },
+  { value: 'weather', label: 'The weather sky' },
+  { value: 'gradient', label: 'Slow colours' },
+  { value: 'seasons', label: 'The season' },
+  { value: 'shuffle', label: 'Shuffle' },
 ];
 const NIGHT_ONLY: { value: IdleSource; label: string }[] = [{ value: 'off', label: 'Screen off' }];
 const SAME = 'same';
@@ -220,10 +227,12 @@ export function ScreenSheet({
   const storedRotate = Number(useStoredString(WALLPAPER_INTERVAL_KEY));
   const rotate = String(WALLPAPER_INTERVALS.some(([s]) => s === storedRotate) ? storedRotate : DEFAULT_WALLPAPER_INTERVAL);
   // Every row folded when the tab opens.
-  const [openRow, setOpenRow] = useState<number | 'normally' | null>(null);
-  const toggle = (row: number | 'normally') => setOpenRow((o) => (o === row ? null : row));
+  const [openRow, setOpenRow] = useState<number | 'normally' | 'upright' | null>(null);
+  const toggle = (row: number | 'normally' | 'upright') => setOpenRow((o) => (o === row ? null : row));
   /** On a device with no name: where a name was asked for, before what needs one, or at the top (#1448). */
-  const [askName, setAskName] = useState<'top' | 'normally' | 'add' | null>(null);
+  const [askName, setAskName] = useState<'top' | 'normally' | 'upright' | 'add' | null>(null);
+  // What to set on the device itself (#1003), from the button beside the scope line.
+  const [checklist, setChecklist] = useState(false);
   /** A switch row making a new dashboard to switch to, and its name so far. */
   const [making, setMaking] = useState<{ row: number; name: string; busy: boolean } | null>(null);
 
@@ -475,6 +484,7 @@ export function ScreenSheet({
   const sentence = screenSentence({
     name,
     normally: normallyName,
+    upright: plan?.portraitDashboardId && exists(plan.portraitDashboardId) ? dashboardName(plan.portraitDashboardId) : null,
     switches,
     dashboardName: (id) => (exists(id) ? dashboardName(id) : null),
     routes: busRoutes,
@@ -498,7 +508,20 @@ export function ScreenSheet({
 
   return (
     <div className="flex flex-col gap-5 pointer-fine:gap-4" data-screen-sheet>
-      <p className={HEADING} data-screen-scope>{scope}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className={HEADING} data-screen-scope>{scope}</p>
+        <button type="button" aria-expanded={checklist} onClick={() => setChecklist((o) => !o)} className={cn(chip(checklist), 'inline-flex shrink-0 items-center gap-1.5')} data-device-checklist-toggle>
+          <Info className="h-4 w-4" aria-hidden />
+          Device checklist
+        </button>
+      </div>
+      {checklist && (
+        <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-3">
+          <p className={note}>Set these on the device itself. Prism cannot do it for you.</p>
+          <DeviceSteps />
+          <p className={note}>Help &gt; Screens has the steps for each kind of device.</p>
+        </div>
+      )}
       {unnamed && onDeviceNamed && (askName === 'top' ? (
         <div className="rounded-xl bg-muted/50 p-3" data-name-top>
           <NameThisDevice shows={dashboardName(defaultId)} onNamed={onDeviceNamed} chip={chip} field={field} autoOpen
@@ -534,6 +557,25 @@ export function ScreenSheet({
             ) : unnamed && askName === 'normally' ? nameFirst : null}
             {plan && <p className={note}>Same as new screens follows what Settings &gt; Screens sets for new and unnamed screens.</p>}
           </ShowsRow>
+          {(plan || unnamed) && (
+            // A second dashboard for when the screen is turned upright (#1569).
+            // A device nobody named asks for a name first, as Normally does.
+            <ShowsRow swatch={-1} name="When upright"
+              summary={plan?.portraitDashboardId && exists(plan.portraitDashboardId) ? dashboardName(plan.portraitDashboardId) : 'Same as Normally'}
+              open={openRow === 'upright'} onToggle={() => { toggle('upright'); if (unnamed) setAskName('upright'); }} data-upright-row>
+              {plan ? (<>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Select id={fieldId('upright')} aria-label="When upright" value={plan.portraitDashboardId && exists(plan.portraitDashboardId) ? plan.portraitDashboardId : ''} data-screen-upright
+                  onChange={(e) => onScreenPlanChange?.({ ...plan, portraitDashboardId: e.target.value || null })}>
+                  <option value="">Same as Normally</option>
+                  {allDashboards.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </Select>
+                {plan.portraitDashboardId && exists(plan.portraitDashboardId) && openButton(plan.portraitDashboardId)}
+              </div>
+              <p className={note}>Turned so it is taller than wide, the screen shows this instead. Times above still win.</p>
+              </>) : askName === 'upright' ? nameFirst : null}
+            </ShowsRow>
+          )}
           {switches.map(switchRow)}
           <div className="flex flex-wrap items-center gap-2 pt-3">
             <button type="button" className={cn(chip(false), 'border-dashed')} onClick={addTimes} disabled={!unnamed && full} data-switch-add="times">
@@ -603,6 +645,9 @@ export function ScreenSheet({
               {canIdle ? 'This screen never idles, so it has no night look.' : 'This screen is too narrow to idle, so it has no idle or night look.'}
             </p>
           )}
+          {/* The same Shuffle by day and at night is one list (#1113). */}
+          {!neverIdles && pair.day === 'shuffle' && <ShufflePicker which={pair.night === 'shuffle' ? 'both' : 'day'} label={pair.night === 'shuffle' ? 'Shuffle' : 'Shuffle by day'} />}
+          {!neverIdles && pair.night === 'shuffle' && pair.day !== 'shuffle' && <ShufflePicker which="night" label="Shuffle at night" />}
           {!neverIdles && (pair.day === 'photos' || pair.night === 'photos') && onArrangePhotoFrame && (
             <button type="button" className={cn(chip(false), 'self-start')} data-arrange-photo-frame
               onClick={() => onArrangePhotoFrame(pair.day !== 'photos')}>
@@ -696,6 +741,38 @@ export function ScreenSheet({
           <ScreenOptions />
         </Disclosure>
       )}
+    </div>
+  );
+}
+
+const SHUFFLE_LABELS: Record<ShuffleSource, string> = {
+  photos: 'Photos', sky: 'Night sky', weather: 'Weather sky', gradient: 'Slow colours', seasons: 'The season',
+};
+
+/**
+ * Which backgrounds Shuffle picks from (#1113): one at random each time the
+ * screen goes idle, never the same twice running. At least one stays on.
+ */
+function ShufflePicker({ which, label }: { which: 'day' | 'night' | 'both'; label: string }) {
+  const { pool, setPool } = useShuffleSetting(which);
+  return (
+    <div className="flex flex-col gap-1.5" data-shuffle-picker={which}>
+      <span className="text-body font-medium">{label}</span>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+        {SHUFFLE_POOL.map((s) => {
+          const on = pool.includes(s);
+          return (
+            <button key={s} type="button" className={chip(on)} aria-pressed={on} data-shuffle-source={s}
+              onClick={() => {
+                const next = on ? pool.filter((p) => p !== s) : SHUFFLE_POOL.filter((p) => p === s || pool.includes(p));
+                if (next.length) setPool(next);
+              }}>
+              {SHUFFLE_LABELS[s]}
+            </button>
+          );
+        })}
+      </div>
+      <p className="m-0 text-caption text-muted-foreground">Picks one of these each time the screen goes idle, never the same twice running.</p>
     </div>
   );
 }

@@ -55,6 +55,8 @@ import { frameAll } from './frame-screenshots';
 import { SCENERY } from '../src/lib/scenery';
 import { freezeWeather } from './frozen-weather';
 import { LOOKS } from '../src/lib/looks';
+import { DEFAULT_SCREEN_DAY, HOUSEHOLD_DAY_SETTING } from '../src/lib/screenDay';
+import { HIDDEN_HOURS_SETTING_KEY, NEW_INSTALL_HIDDEN_HOURS } from '../src/lib/calendar/hiddenHours';
 import { DEVICES, SCREENSHOTS, STAGE_LAYOUTS, scenerySource, themeOf, type CaptureSpec, type Stage } from './screenshot-specs';
 
 // Refuse to run against anything that is not a declared test database. This is
@@ -177,7 +179,7 @@ async function stageLook(browser: Browser, stage: Stage): Promise<() => Promise<
   await loginAsAlex(page);
   const listed = await page.request.get('/api/layouts');
   const json = await listed.json().catch(() => ({}));
-  type Listed = { id: string; name?: string; isDefault?: boolean; widgets: unknown; idleBackground?: unknown; view?: string | null };
+  type Listed = { id: string; name?: string; isDefault?: boolean; widgets: unknown; view?: string | null };
   const all: Listed[] = json.layouts ?? [];
   const layout = all.find((l) => l.isDefault);
   if (!layout) {
@@ -190,13 +192,13 @@ async function stageLook(browser: Browser, stage: Stage): Promise<() => Promise<
         `layouts: ${seen}${json.error ? `, error: ${json.error}` : ''}`,
     );
   }
-  const settings = (await (await page.request.get('/api/settings')).json()) as Record<string, unknown>;
+  const { settings } = (await (await page.request.get('/api/settings')).json()) as { settings: Record<string, unknown> };
   const setSetting = (key: string, value: unknown) =>
     page.request.patch('/api/settings', { data: { key, value } });
 
   const original = {
-    widgets: layout.widgets, idleBackground: layout.idleBackground, view: layout.view,
-    theme: settings.theme, scenery: settings.wallpaperScenery,
+    widgets: layout.widgets, view: layout.view,
+    theme: settings.theme, scenery: settings.wallpaperScenery, day: settings[HOUSEHOLD_DAY_SETTING],
   };
   const widgets = STAGE_LAYOUTS[stage.layout].map((w) =>
     look.fill ? { ...w, backgroundColor: look.fill } : w,
@@ -205,10 +207,14 @@ async function stageLook(browser: Browser, stage: Stage): Promise<() => Promise<
     await page.request.patch(`/api/layouts/${layout.id}`, {
       // Simple is the default page drawn as one scene (view 'today'); the
       // other staged dashboards are grids.
-      data: { widgets, idleBackground: { source: 'dashboard' }, view: stage.layout === 'simple' ? 'today' : 'grid' },
+      data: { widgets, view: stage.layout === 'simple' ? 'today' : 'grid' },
     }),
     await setSetting('theme', { ...(original.theme as object | undefined), paletteId: look.paletteId }),
     await setSetting('wallpaperScenery', look.scenery),
+    // Idle, the screen keeps the dashboard up with fewer widgets, as a new
+    // install does. The seed starts on the photo frame, which is black here:
+    // there are no photos yet.
+    await setSetting(HOUSEHOLD_DAY_SETTING, DEFAULT_SCREEN_DAY),
   ]) {
     if (!resp.ok()) throw new Error(`Staging the ${stage.look} look failed: ${resp.status()}`);
   }
@@ -218,10 +224,11 @@ async function stageLook(browser: Browser, stage: Stage): Promise<() => Promise<
     // to start from whatever this one left behind.
     const answers = [
       await page.request.patch(`/api/layouts/${layout.id}`, {
-        data: { widgets: original.widgets, idleBackground: original.idleBackground ?? { source: 'photos' }, view: original.view ?? 'grid' },
+        data: { widgets: original.widgets, view: original.view ?? 'grid' },
       }),
       await setSetting('theme', original.theme ?? { mode: 'system' }),
       await setSetting('wallpaperScenery', original.scenery ?? false),
+      await setSetting(HOUSEHOLD_DAY_SETTING, original.day ?? DEFAULT_SCREEN_DAY),
     ];
     await context.close();
     const failed = answers.filter((r) => !r.ok());
@@ -229,6 +236,38 @@ async function stageLook(browser: Browser, stage: Stage): Promise<() => Promise<
       throw new Error(`Restoring after the ${stage.look} look failed: ${failed.map((r) => `${r.url()} ${r.status()}`).join(', ')}`);
     }
   };
+}
+
+/**
+ * Hide the empty night hours in the Day and Week shots, as a new install does.
+ * Setup writes this setting, and the seed never runs setup.
+ */
+async function hideEmptyHours(browser: Browser): Promise<void> {
+  const context = await browser.newContext({ baseURL: BASE_URL });
+  try {
+    const page = await context.newPage();
+    await loginAsAlex(page);
+    const answer = await page.request.patch('/api/settings', { data: { key: HIDDEN_HOURS_SETTING_KEY, value: NEW_INSTALL_HIDDEN_HOURS } });
+    if (!answer.ok()) throw new Error(`Hiding the empty hours failed: ${answer.status()}`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Stop when the calendar would show someone twice: every calendar shot would be wrong. */
+async function checkCalendarGroups(browser: Browser): Promise<void> {
+  const context = await browser.newContext({ baseURL: BASE_URL });
+  try {
+    const page = await context.newPage();
+    await loginAsAlex(page);
+    const { groups } = (await (await page.request.get('/api/calendar-groups')).json()) as { groups: { name: string }[] };
+    const names = groups.map((g) => g.name);
+    if (names.length === 0 || new Set(names).size !== names.length) {
+      throw new Error(`Each calendar group should be listed once, got: ${names.join(', ') || 'none'}`);
+    }
+  } finally {
+    await context.close();
+  }
 }
 
 /**
@@ -303,6 +342,11 @@ async function captureOnce(spec: CaptureSpec): Promise<void> {
   // The scenery opens on its first photo; serve the shot's chosen landscape
   // in its place (#1142), so each shot gets the one that suits it.
   if (spec.photo) await context.route(`**${SCENERY[0]!.src}`, (route) => route.fulfill({ path: scenerySource(spec.photo!) }));
+
+  // The set-up card of a browser nobody named (#1003) is not part of any shot.
+  await context.addInitScript(() => {
+    try { localStorage.setItem('prism:not-a-screen', '1'); } catch { /* storage blocked */ }
+  });
 
   const page = await context.newPage();
   // This screen's own auto-hide choice, so the rail and bar hide whatever the
@@ -440,6 +484,11 @@ async function captureOnce(spec: CaptureSpec): Promise<void> {
       // by fading in place rather than opening the separate screensaver.
       await page.evaluate(() => window.dispatchEvent(new Event('prism:screensaver')));
       await page.waitForTimeout(2500);
+      // The separate photo frame opening instead is a black picture with a few
+      // widgets on it, and nothing else would notice.
+      if (await page.locator('[data-screensaver]').count()) {
+        throw new Error(`${spec.name}: the photo frame opened instead of the idle dashboard`);
+      }
     }
 
     // Wait for any <img> (photo thumbnails, recipe images, avatars) to finish
@@ -580,6 +629,7 @@ async function main() {
   const otherSpecs = specs.filter((s) => !s.stage);
 
   try {
+    await hideEmptyHours(await browserFor({} as CaptureSpec));
     // Staged shots show a new install, so they run before any demo photos
     // exist: with photos, the scenery steps aside.
     for (const group of stages.values()) {
@@ -593,6 +643,8 @@ async function main() {
     // so always run it.
     if (otherSpecs.length > 0) await ensureDemoPhotos(await browserFor({} as CaptureSpec));
     for (const spec of otherSpecs) await run(spec);
+    // Last, once many pages have asked for the groups.
+    await checkCalendarGroups(await browserFor({} as CaptureSpec));
   } finally {
     if (restore) await restore().catch(() => {});
     for (const b of browsers.values()) await (await b).close();

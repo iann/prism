@@ -44,6 +44,7 @@ import { setCalmIdle, setScreenResting } from './calmMode';
 import { IdleDim } from './idleDim';
 import { idleInk, PhotoShade } from './IdleBackdrop';
 
+import { AmbientBackdrop, isAmbientLook } from './AmbientBackdrop';
 // Only displays that choose the sky load its star catalogue.
 const NightSky = React.lazy(() => import('./nightSky/NightSky').then((m) => ({ default: m.NightSky })));
 
@@ -109,8 +110,10 @@ export function Screensaver() {
   const source = scene.look;
   const calm = source === 'dashboard';
   const showSky = source === 'sky';
-  // Under the sky or a black screen there are no photos to load.
-  const noPhotos = showSky || source === 'off';
+  // The drawn backgrounds (#1113).
+  const ambient = isAmbientLook(source) ? source : null;
+  // Only the photo frame loads photos.
+  const noPhotos = source !== 'photos';
   const isIdle = idle && !calm;
   useEffect(() => {
     setCalmIdle(idle && calm);
@@ -225,7 +228,13 @@ export function Screensaver() {
             zoomMs={pinnedId || screensaverInterval === 0 ? 0 : screensaverInterval * 1000}
           />
         )}
-        {showSky ? (
+        {ambient ? (
+          <>
+            <AmbientBackdrop look={ambient} night={night} lat={lat} />
+            {/* The photo frame's shades where text sits, so the ink reads on a light sky. */}
+            <PhotoShade />
+          </>
+        ) : showSky ? (
           <React.Suspense fallback={null}>
             <NightSky lat={lat} lon={lon} eclipse={eclipse} />
           </React.Suspense>
@@ -427,7 +436,13 @@ function ScreensaverGrid() {
     const reg = WIDGET_REGISTRY[widgetType];
     if (!reg) return null;
     const Component = reg.component;
-    const rawProps = { ...widgetProps[widgetType] || {}, instanceId: w.i, gridW: w.w, gridH: w.h };
+    const rawProps = {
+      ...(widgetProps[w.i] || widgetProps[widgetType] || {}),
+      instanceId: w.i,
+      gridW: w.w,
+      gridH: w.h,
+      ...(w.settings ? { settings: w.settings } : {}),
+    };
     // Strip interactive callbacks — screensaver widgets are display-only
     const {
       onAddClick, onAddMeal, onListChange, onItemToggle, onTaskToggle,

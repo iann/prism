@@ -19,7 +19,7 @@ The globe shows both at the same time. A standalone pin stands on its own; a tri
 
 ### Places (standalone pins)
 
-The **Places** tab lists every standalone pin, with stats, filters and search.
+The **Places** tab lists every standalone pin with stats, filters and search.
 
 #### Statuses
 
@@ -29,7 +29,7 @@ Each pin has a status, shown by its colour on the globe:
 - **Want to go** (white dot): on the wishlist.
 - **Bucket list** (amber star): a place you really want to get to. This is a separate flag and works with either status.
 
-A status change saves as soon as you tap it, with no Save button.
+A status change saves as soon as you tap it with no Save button.
 
 #### National parks badge
 
@@ -65,7 +65,7 @@ When you add something new, the slide-out panel has a **Place / Trip toggle**, s
 
 #### Editing a pin
 
-Click a pin to open its detail panel. You edit right there in the panel, with no separate edit window:
+Click a pin to open its detail panel. You edit right there in the panel with no separate edit window:
 
 - **Name**
 - **Trip label** (free text such as "Spring Break 2026", separate from Trip objects)
@@ -83,8 +83,8 @@ The pencil icon next to the coordinates opens a place search in the panel. Type 
 
 A trip is a journey with several stops. You pick one of three styles when you create it:
 
-- **Route**: A → B → C → D, with a line joining the stops in order.
-- **Loop**: A → B → C → A, with the line closing back at the start.
+- **Route**: A → B → C → D with a line joining the stops in order.
+- **Loop**: A → B → C → A with the line closing back at the start.
 - **Hub**: a home base with day trips out from it. The home stop is marked `isHub: true` and the other stops spread out from it.
 
 Trips are objects in their own right, separate from standalone pins. You create one with the **Place / Trip toggle** in the add panel.
@@ -145,6 +145,10 @@ The 50 km radius (`photoRadiusKm`) is a fixed default set in the API and databas
 - **Globe vs. flat projection**: the default is the 3D globe, MapLibre's `projection: globe` setting. When you zoom in close, MapLibre may slide over to a flat Mercator map.
 - **Sub-locations toggle** (top left): when on, every pin's stops and national parks show on the globe at once. When off, they show only for the pin you have selected.
 
+#### No globe in this browser
+
+The globe needs a browser that can show 3D graphics (WebGL2). In one that can't, Travel opens on the **Places** tab and says why there is no map. You can still add, edit and open places and trips. Turning on hardware acceleration in the browser's settings often brings the globe back.
+
 #### Initial zoom
 
 The starting zoom makes the Earth nearly fill the screen. To start closer or further out, change `zoom` in the initial view options.
@@ -153,7 +157,7 @@ The starting zoom makes the Earth nearly fill the screen. To start closer or fur
 
 #### Family travel scrapbook
 
-Drop a pin for every place you have been together, and use the status filters to see the ones you have done. Photos link to the pins through their GPS data, so each pin becomes a small album.
+Drop a pin for every place you have been together and use the status filters to see the ones you have done. Photos link to the pins through their GPS data, so each pin becomes a small album.
 
 #### Planning the next trip
 
@@ -174,7 +178,7 @@ The globe works well on the photo frame. Add the Travel Map widget to a dashboar
 Geocoding means turning a place name into coordinates. Prism uses two sources for it:
 
 - **Nominatim**: OpenStreetMap's search, reached through `/api/travel/geocode` (Prism's server passes the request on to OpenStreetMap's Nominatim). Prism uses it for general place search.
-- **NPS curated list**: a fixed list of US National Parks and Monuments, used for the "Add national park" action in trips. It skips Nominatim, because Nominatim often answers a park name with a natural feature (for example "Hawai'i Volcanoes" matches the volcano summit and misses the park boundary).
+- **NPS curated list**: a fixed list of US National Parks and Monuments, used for the "Add national park" action in trips. It skips Nominatim because Nominatim often answers a park name with a natural feature (for example "Hawai'i Volcanoes" matches the volcano summit and misses the park boundary).
 
 #### Quirks the geocoder handles
 
@@ -186,9 +190,9 @@ Geocoding means turning a place name into coordinates. Prism uses two sources fo
 
 Your travel data lives in your Prism database. Coordinates, place names, dates and photo links stay on your instance.
 
-Place searches go to `/api/travel/geocode` on your server, which passes them to Nominatim, OpenStreetMap's public service. Nominatim sees the place names you search for, and never sees your saved pins.
+Place searches go to `/api/travel/geocode` on your server, which passes them to Nominatim, OpenStreetMap's public service. Nominatim sees the place names you search for and never sees your saved pins.
 
-Map tiles come from OpenFreeMap (`https://tiles.openfreemap.org/...`). Tile requests are ordinary public web requests. They show which part of the globe you are looking at while you use the map, and carry no personal data.
+Map tiles come from OpenFreeMap (`https://tiles.openfreemap.org/...`). Tile requests are ordinary public web requests. They show which part of the globe you are looking at while you use the map and carry no personal data.
 
 For more isolation you can host the OpenFreeMap tiles yourself (the project publishes Docker images for its tile server) and then change the tile URL in the globe component.
 
@@ -222,7 +226,7 @@ There are three possible causes:
 
 MapLibre's globe projection works the GPU hard. On low-power hardware you can:
 
-- set the screen's **Performance** to Reduced or Minimal, in its editor under **More > Edit layout > Screen > Advanced**
+- set the screen's **Performance** to Reduced or Minimal in its editor under **More > Edit layout > Screen > Advanced**
 - turn off other widgets to leave the GPU more room
 - switch to the flat Mercator map, which looks plainer but is lighter, by setting `projection: 'mercator'` where the globe starts up.
 
@@ -232,4 +236,4 @@ This came from how Nominatim ranked results. Prism now ranks boundary and park r
 
 #### Trip polyline crosses the antimeridian (180° line) awkwardly
 
-This is a known MapLibre issue. A trip across the Pacific (the US to Japan, say) draws its line the long way round the globe. You can split it into two trips that don't cross the 180° line, or live with it.
+This is a known MapLibre issue. A trip across the Pacific (the US to Japan, say) draws its line the long way round the globe. You can split it into two trips that don't cross the 180° line or live with it.

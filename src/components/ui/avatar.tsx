@@ -31,8 +31,8 @@
 import * as React from 'react';
 import * as AvatarPrimitive from '@radix-ui/react-avatar';
 import { cn } from '@/lib/utils';
-import { contrastText } from '@/lib/utils/color';
 import { Emoji } from '@/components/ui/Emoji';
+import { isTooLightForWhiteText } from '@/lib/constants/memberColors';
 
 
 /**
@@ -183,6 +183,7 @@ export function UserAvatar({
     const emoji = imageUrl!.slice(6);
     return (
       <div
+        data-keep-bg
         className={cn(
           sizeClasses[size],
           'rounded-full flex items-center justify-center shrink-0',
@@ -201,7 +202,12 @@ export function UserAvatar({
         <AvatarImage src={imageUrl} alt={name} />
       )}
       <AvatarFallback
-        style={color ? { backgroundColor: color, color: contrastText(color) } : undefined}
+        // The idle screen clears backgrounds and whitens text; this keeps both.
+        data-keep-bg
+        data-keep-color
+        // White initials, as always, except on a custom colour too light for
+        // them to show. Every preset keeps white (see memberColors.ts).
+        style={color ? { backgroundColor: color, color: isTooLightForWhiteText(color) ? '#000000' : 'white' } : undefined}
       >
         {initials}
       </AvatarFallback>

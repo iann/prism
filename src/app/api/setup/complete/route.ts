@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { HIDDEN_HOURS_SETTING_KEY, NEW_INSTALL_HIDDEN_HOURS } from '@/lib/calendar/hiddenHours';
 import { db } from '@/lib/db/client';
 import { layouts, settings, users } from '@/lib/db/schema';
 import { NEW_INSTALL_HIDDEN_PAGES } from '@/lib/constants/layoutTemplates';
@@ -9,8 +10,21 @@ import {
 } from '@/lib/looks';
 import { memberOrder } from '@/lib/db/memberOrder';
 import { eq } from 'drizzle-orm';
+import { requireAuth, requireRole } from '@/lib/auth';
+import { setupWindowOpen } from '@/lib/setup';
 
 export async function POST() {
+  // While setup is open anyone may finish it. Once it is finished, running
+  // this again is a parent's change (#1535).
+  const windowOpen = await setupWindowOpen();
+  if (windowOpen instanceof NextResponse) return windowOpen;
+  if (!windowOpen) {
+    const auth = await requireAuth();
+    if (auth instanceof NextResponse) return auth;
+    const forbidden = requireRole(auth, 'canModifySettings');
+    if (forbidden) return forbidden;
+  }
+
   try {
     // Guard: setup cannot be "finished" with no family members. A completed
     // marker with zero users bricks the install — login has nobody to select,
@@ -96,6 +110,10 @@ async function writeFirstScreen(createdBy: string) {
   }
   if (!(await read('hiddenPages'))) {
     await db.insert(settings).values({ key: 'hiddenPages', value: [...NEW_INSTALL_HIDDEN_PAGES] });
+  }
+  // Day and week views open on the hours in use, not on an empty night.
+  if (!(await read(HIDDEN_HOURS_SETTING_KEY))) {
+    await db.insert(settings).values({ key: HIDDEN_HOURS_SETTING_KEY, value: NEW_INSTALL_HIDDEN_HOURS });
   }
   // Bundled scenery behind the dashboard until the household adds photos.
   if (!(await read(SCENERY_SETTING_KEY))) {

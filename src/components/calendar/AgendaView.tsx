@@ -298,7 +298,7 @@ function AgendaDaySection({
       {pinnedRows.length > 0 && (
         <div className={cn('flex flex-col gap-(--agenda-row-gap) pl-2', bordered && 'border-l-2 border-border')}>
           {pinnedRows.map((row) => (
-            <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} />
+            <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} bordered={bordered} />
           ))}
         </div>
       )}
@@ -306,7 +306,7 @@ function AgendaDaySection({
 
       <div data-agenda-rail="" className={cn('flex flex-col gap-(--agenda-row-gap) pl-2', bordered && 'border-l-2 border-border')}>
         {scrollRows.map((row) => (
-          <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} />
+          <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} bordered={bordered} />
         ))}
         {remainingCount > 0 && (
           <div className="text-xs text-muted-foreground pl-2">
@@ -446,7 +446,13 @@ function formatTimeLabel(hhmm: string, timeFormat: TimeFormat): string {
   return formatTimeOfDay(hhmm, timeFormat);
 }
 
-function AgendaRowItem({ row, anchor, cards = false }: { row: AgendaRow; anchor: string; cards?: boolean }) {
+function AgendaRowItem({ row, anchor, cards = false, bordered = true }: {
+  row: AgendaRow;
+  anchor: string;
+  cards?: boolean;
+  /** Grid lines: off, a card keeps its fill and colour bar and loses its outline. */
+  bordered?: boolean;
+}) {
   const draggable = useDraggable({
     id: row.dragId ?? `__static__:${row.key}`,
     disabled: !row.dragId,
@@ -482,7 +488,10 @@ function AgendaRowItem({ row, anchor, cards = false }: { row: AgendaRow; anchor:
       className={cn(
         'relative w-full text-left flex items-start gap-2 rounded p-(--agenda-row-padding)',
         cards
-          ? 'bg-calendar-surface border border-border shadow-sm hover:bg-calendar-surface text-foreground'
+          ? cn(
+              'bg-calendar-surface shadow-sm hover:bg-calendar-surface text-foreground',
+              bordered && 'border border-border',
+            )
           : 'hover:brightness-95',
         'transition-colors touch-action-manipulation',
         row.dragId && 'cursor-grab active:cursor-grabbing',

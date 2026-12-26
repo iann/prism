@@ -102,6 +102,9 @@ export function CanvasOverlap({ text }: { text: string }) {
 
 export function CanvasCaption({ text }: { text: string }) {
   return at('below', (
-    <p className="m-0 pt-2 text-body text-foreground" aria-live="polite" data-canvas-caption>{text}</p>
+    // The editor keeps a fixed 48px under the picture for this line. Caption
+    // sizing lets it wrap to two lines at every root size (14, 16, 18, 20px)
+    // without growing past that room.
+    <p className="m-0 pt-2 text-caption text-foreground line-clamp-2" aria-live="polite" title={text} data-canvas-caption>{text}</p>
   ));
 }

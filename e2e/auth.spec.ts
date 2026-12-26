@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test';
 import { loginViaAPI, loginViaUI, logout, getFirstParent, getFirstChild, FamilyMember, verifySettingsPinViaAPI } from './helpers/auth';
 import { resetAll } from './helpers/reset';
 import { waitForQuiet } from './helpers/network';
@@ -53,7 +53,7 @@ test.describe('Authentication', () => {
   test('parent login via UI with correct PIN succeeds', async ({ page }) => {
     await loginViaUI(page, parent.name);
 
-    await expect(page.getByRole('button', { name: parent.name, exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('button', { name: `Sign out ${parent.name}`, exact: true })).toBeVisible({ timeout: 5000 });
   });
 
   test('incorrect PIN shows error', async ({ page }) => {
@@ -126,7 +126,7 @@ test.describe('Authentication', () => {
       for (const ch of ['k', 'i', 't', 'e']) await modal.getByRole('button', { name: ch, exact: true }).click();
       await modal.getByRole('button', { name: 'Numbers' }).click();
       for (const d of ['4', '2']) await modal.getByRole('button', { name: d, exact: true }).click();
-      await expect(page.getByRole('button', { name: child.name, exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole('button', { name: `Sign out ${child.name}`, exact: true })).toBeVisible({ timeout: 10_000 });
     } finally {
       // The child's own PIN goes back whatever happened above, and at its
       // own length: a retry after a failed restore would otherwise read the
@@ -142,7 +142,7 @@ test.describe('Authentication', () => {
     await page.goto('/');
     await waitForQuiet(page);
 
-    await expect(page.getByRole('button', { name: child.name, exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('button', { name: `Sign out ${child.name}`, exact: true })).toBeVisible({ timeout: 5000 });
   });
 });
 

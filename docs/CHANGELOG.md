@@ -4,6 +4,159 @@ All notable changes to Prism are documented in this file.
 
 ## Unreleased
 
+## [1.40.3] – 2026-12-26
+
+### Fixed
+- **Name this screen** now says when blocked cookies keep the browser from remembering its name. Thanks @stan270. (#749)
+
+## [1.40.2] – 2026-12-26
+
+### Fixed
+- **Travel opens in a browser without 3D graphics.** It showed "Something went wrong" in place of the page. It now opens on your list of places and says why there is no map. (#1668)
+- **Emoji in event titles and headings show in colour on a Raspberry Pi kiosk.** They were blank: Chromium preferred Prism's bundled emoji font over the Pi's own, and could not draw the bundled one. Prism now uses the device's emoji font when it has one and downloads nothing extra. A screen with no emoji font gets a new bundled font that Chromium draws, half the size of the old one. Clock digits never switch to the emoji font. ([#1393](https://github.com/sandydargoport/prism/pull/1393))
+
+## [1.40.1] – 2026-12-26
+
+### Fixed
+- **Settings can create and delete backups on Docker Compose.** The app had no permission to write to the `backups` folder. New installs and `scripts/update.sh` now give it access and the folder still belongs to you. The nightly backup was not affected.
+- **Month with Cards shows readable events on a busy day.** A day with many chores and meals squeezed its events to thin slivers. Events that fit are now full size and the rest are in "+3 more". (#1690)
+
+## [1.40.0] – 2026-12-25
+
+### Added
+- **Install Prism with one command.** If you have Docker, one `docker run` starts everything, with nightly backups and https included. Docker Compose and the Home Assistant add-on stay and get every release at the same time, and you can move between the Docker installs with a backup. See [Install](https://sandydargoport.github.io/prism/getting-started/install/#one-command).
+- **The Points widget is in German** when the language is set to Deutsch. Thanks @AryanPatelx for the translation. (#1656)
+
+### Changed
+- **The Docker image is a third smaller to download**, about 340 MB instead of 500 MB. It no longer brings graphics and video libraries that Prism never used.
+
+### Fixed
+- **Restoring a backup puts everything back.** **Settings > Backups > Restore** said it worked, but on a Prism that already had data it left most changes in place. It now replaces everything with the backup. A damaged or half-finished backup is refused and nothing changes. You sign in again after a restore.
+- **Home Assistant: pictures and backups survive an update.** Profile pictures, recipe pictures and backups were saved inside the add-on and lost each time it updated. They are now kept in `/data`. Pictures added before this update need adding once more.
+- **Home Assistant: the backup buttons work.** Create, restore and clear looked for a database the add-on does not have.
+- **Home Assistant: `anonymous_stats: false` is respected.** Turning it off had no effect. It now stops the weekly anonymous update check.
+
+## [1.39.0] – 2026-12-25
+
+### Added
+- **Try Prism in your browser.** The [demo](https://sandydargoport.github.io/prism/demo/) is the real app with a made-up family, and there is nothing to install. What you change stays in your browser and goes away after you close it.
+
+### Fixed
+- **Snow, leaves and rain are easier to see on a large screen.** On the idle screen they were the same few pixels on every screen. They now grow with it: twice the size on a 1080p wall. Phones are unchanged.
+- **The Calendar shows the whole date on a tablet.** Under 1280 pixels wide it was cut, down to one letter on a small tablet. The View and Add Event buttons are icons there, and a long date takes two lines.
+- **The Chores title fits on a small tablet.** It was cut to "Chor…". On a screen under 1024 pixels wide, **History** and **Add reminder** are now in the **⋮** menu, as on a phone.
+- **Messages are solid.** One such as "Added 7 ingredients to shopping list!" was see-through, so the page showed through its words. Its close button is easy to see too.
+
+## [1.38.1] – 2026-12-25
+
+### Fixed
+- **Nobody is listed twice in the calendar.** On a new install, two screens opening at the same moment could each create everyone's calendar group, so every name showed twice for good. Updating removes the extra ones and keeps every calendar.
+- **A browser that blocks cookies is told so.** A PIN was accepted and then asked for again with no explanation. The sign-in page and PIN prompts now say that cookies are blocked. Thanks @Aarpit688 for the fix. (#1641)
+
+## [1.38.0] – 2026-12-25
+
+### Added
+- **Other ports for https.** When another program already uses port 80 or 443, set `HTTP_PORT` and `HTTPS_PORT` in `.env`. The defaults are unchanged.
+
+### Changed
+- **No outlines on the photo frame and night sky** unless you turn them on, in **More > Edit layout > Screen**, under **Advanced**. A screen where someone already chose keeps its choice.
+- **New installs hide the empty hours in the Day and Week views.** Auto-fit keeps an hour either side of what is on the calendar. Existing installs keep all 24 hours; switch in **Manage calendars > Calendar Hours**. In the Day view, Auto-fit now also counts chores, tasks and meals with a time, which it could hide before.
+- The demo family has a full week.
+
+### Fixed
+- On a new install, **Split** in the calendar's Day view could show only the Family events the first time the calendar opened. Everyone's events are there now.
+- **The plane flies for your own last chore.** Ticking the last of your chores due today on the Chores page now plays it. It used to play only under **Manage**, grouped by person, and waited for every chore in your column, even one due another day.
+- On the photo frame and night sky, the calendar's Agenda no longer has a white bar behind today's heading in light mode.
+- On the photo frame and night sky, colours that carry meaning are back: goal progress bars, people's dots and avatars, travel dots, calendar event marks and the shopping progress bar.
+- Amounts on the shopping list, such as "2 loaves", are readable in light mode on a Glass widget over a photo.
+
+## [1.37.1] – 2026-12-25
+
+### Fixed
+- **A new install answers on https:// too.** Nginx, which serves that address, had no certificate and restarted in a loop. The installer now makes one, and leaves an existing one alone. On an older install, run `bash scripts/make-certificate.sh`. (#1631)
+- **The pre-built Docker install works on an empty machine.** The old steps fetched a file that builds from source, without the source. The new ones are `git clone`, then `bash scripts/install.sh --prebuilt`, and updates download the new image too. Installs that build from source are unchanged.
+- **The demo family opens.** With `PRISM_DEMO_SEED=true` a new install showed the setup wizard instead of the made-up family.
+- **Every release gets its Docker image.** The Raspberry Pi half was built by emulation, which hung or failed for 1.34.0, 1.35.0, 1.36.0 and, at first, 1.37.0. Both halves now build on real machines of their kind.
+
+## [1.37.0] – 2026-12-24
+
+### Fixed
+- Editing a screen from a phone uses far less memory, which could crash the tab on an iPhone (#1557): the picture of the screen uses smaller photos, one at a time, with no blur or motion. The screen itself is unchanged.
+- The calendar's Agenda, in Cards, no longer outlines each event when **Grid lines** is off, and the dashboard calendar's **View** menu offers **Cards** and **Inline blocks** in Agenda too.
+- The calendar list no longer shows a light block behind today's heading and all-day events on the idle screen, or on a widget with no fill over a photo.
+- With the sign-in wall on, signing in on the sign-in page now carries over to the page it opens, which still asked for a PIN until it was reloaded.
+- The WiFi QR code in Babysitter Info shows even when nothing else has been added there.
+
+### Changed
+- **Reload**, under **More**, now brings the current version of Prism after an update, by dropping the browser's saved copy first. If Prism does not answer, it is a plain reload. It replaces **Clear Cache & Reload** in Settings > Backup.
+- **Photos in pages** (#1613): the Photos page has numbered pages in place of Load more, and filters cover the whole library. In Select, **Select page** and **Select all** (every photo matching the filters), **Shift-click** selects a range and dragging across photos selects them.
+
+### Added
+- **Arrange a dashboard from a phone** (#1536): in **More > Edit a screen**, the picture of the screen stays at the top while you scroll. Tap a widget in the list, then move and size it with buttons (Left, Right, Up, Down, Narrower, Wider, Shorter, Taller); hold one to keep going. Dragging on the small picture is off on a phone.
+- **Set up a wall screen from a phone** (#1003): a device not set up as a screen shows a QR code and a short code. Scan it, sign in as a parent, and pick the screen's name and dashboard on the phone; the screen switches in a few seconds, then shows a short checklist for the device itself (awake, pinned, charger, brightness). **More > Edit layout > Screen > Device checklist** shows it again. A code works once and lasts 10 minutes. On a laptop, **Not a wall screen** puts the card away.
+- **A WiFi widget.** A dashboard of your own can add a QR code that joins the household's WiFi, with the network's name under it, from More > Edit layout > Widgets. It uses the network saved in Settings > Babysitter Info.
+- **Copy a chore** (#1610): a chore's edit form has **Copy**, which keeps every field and saves it as a new chore.
+
+## [1.36.1] – 2026-12-21
+
+### Fixed
+- **Goals no longer lose points** (#1611): a recurring goal no longer swallows a week it didn't reach; those points flow on to the goals below. **Redeem** (was Reset) now spends the points, so a redeemed goal starts again at 0 and any extra points move on to the goals below, and it works per child, so one child can redeem a shared goal while the others keep their progress (#1602).
+
+### Added
+- **Goal history** (#1612): a count such as ×3 next to each child shows how many times they reached that goal.
+
+## [1.36.0] – 2026-12-21
+
+### Added
+- **More idle backgrounds, and Shuffle** (#1113): a screen can idle over **The weather sky** (clouds, rain or snow for the weather now, coloured by the time of day), **Slow colours** (soft colours drifting through the day) or **The season** (snow, blossom, fireflies or falling leaves). **Shuffle** picks one of the backgrounds you tick each time the screen goes idle, never the same twice running. Set them in **More > Edit layout > Screen > When idle**.
+- **More than one countdown** (#1594): a Countdown widget can count to several dates. The nearest is the big number and the others are rows under it, with dates already passed last. Add them under **More dates** in its settings. **Count down to this** on an event now adds the event as one more date, and keeps the date the widget already counted to.
+- **Goals for one child** (#1288): a goal can be for everyone or for some children, picked under **For** when adding or editing it. Only their points fill it, and other children's points go on to the next goal that is theirs. Existing goals stay for everyone.
+
+## [1.35.0] – 2026-12-20
+
+### Added
+- **Each day's forecast on the Meals page.** With weather set up, each day from today on shows its weather icon and high/low beside the date, the same forecast as the Calendar's week view. Past days and days beyond the forecast show nothing. ([#1251](https://github.com/sandydargoport/prism/issues/1251))
+- **A Sun arc widget.** A dashboard of your own can add the sun arc from Glance in More > Edit layout > Widgets: today's path of the sun, the sun at now, and today's timed events as beads, drawn to fit the widget. ([#995](https://github.com/sandydargoport/prism/issues/995))
+- **Count down to this.** An event's sheet has Count down to this, which points the dashboard's Countdown widget at the event, and adds a Countdown when the dashboard has none. A toast confirms it. ([#1593](https://github.com/sandydargoport/prism/issues/1593))
+
+## [1.34.1] – 2026-12-20
+
+### Added
+- **A dashboard for when a screen is turned upright.** A named screen can show a second dashboard while it is taller than wide, set in More > Edit layout > Screen > Shows > When upright, and goes back to its Normally dashboard when turned back. Its times still win over both. ([#1569](https://github.com/sandydargoport/prism/issues/1569))
+
+### Fixed
+- **The meals list loads while a repeating meal is being deleted.** Deleting a repeating meal at the moment its later dates were being made could make the Meals page fail to load once.
+
+## [1.34.0] – 2026-12-19
+
+### Added
+- **Update from Settings.** On a Docker install, **Settings > About > Update now** updates Prism in one click after `sudo ./scripts/install-updater.sh` is run once on the computer Prism runs on. Prism only asks for the update; a watcher on that computer runs it, so the app gets no Docker access. Without the watcher the card shows the command, and a Home Assistant add-on points to Home Assistant's own Update and Auto update. ([#1584](https://github.com/sandydargoport/prism/issues/1584))
+- **Countdown widget.** A new dashboard widget shows the days until a date, or the days since it, counted in the household time zone. The date is typed in or taken from a calendar event, and an option counts the last day in hours. ([#1231](https://github.com/sandydargoport/prism/issues/1231))
+- **Copy an event.** The event sheet has a Copy button that opens a new event filled in from the one you tapped, so you only change the date or time. ([#1491](https://github.com/sandydargoport/prism/issues/1491))
+- **Maintenance reminders in the app.** More > Maintenance lists reminders by next due date with add, edit, delete and Mark done, and a Maintenance widget shows what is due in the next two weeks. ([#1444](https://github.com/sandydargoport/prism/issues/1444))
+- **Custom chore categories.** Parents can add, rename and delete chore categories and pick the emoji for every category, built-in ones too, under Chores > the header menu > Manage categories; deleting a category moves its chores to Other. ([#841](https://github.com/sandydargoport/prism/issues/841))
+- **Choose the order of the dock.** Settings > Features > Dock order lists the dock's pages from left to right, and the up and down arrows move each one. ([#1174](https://github.com/sandydargoport/prism/issues/1174))
+- **Repeating meals.** When adding a meal, **Repeat** offers the same choices as an event or a task, including Custom, such as pizza every Friday. Deleting one of its meals asks whether to delete that meal or that one and every later one. ([#1572](https://github.com/sandydargoport/prism/issues/1572))
+
+### Changed
+- **What is finished takes less room.** On the dashboard's Chores widget, a chore ticked today becomes one slim, quieter line at the end of the list, and a list with nothing left says "All done today". ([#1004](https://github.com/sandydargoport/prism/issues/1004))
+- **Clearer glass on the Photo look.** Cards over a photo in light mode are lighter and clearer, so more of the photo shows through while text stays readable. ([#1179](https://github.com/sandydargoport/prism/issues/1179))
+- **Hardening batch.** Photo source updates return only the listed columns, source tokens from a request are stored encrypted, backup restore no longer uses a shell, and several routes check their inputs, sessions and rate limits more strictly. ([#1535](https://github.com/sandydargoport/prism/issues/1535))
+
+### Fixed
+- **Adding a shopping item on a tablet works.** Shopping's "Add an item" box has a **+** button to tap, and Enter on Prism's own on-screen keyboard now submits the field it is in, as a hardware Enter does, so other fields that add on Enter work from that keyboard too. ([#1585](https://github.com/sandydargoport/prism/issues/1585))
+- **A screen setting changed during a sync is kept.** On a named screen, a setting changed while the screen was sending its settings to the server could be put back to the old value and never sent. It is now kept and sent on the next round.
+
+### Internal
+- **API auth levels from the code.** docs/api-auth-levels.md is now generated from the guard each route handler calls, and Repo hygiene fails when it is stale or a handler is unguarded and not allowlisted. ([#1532](https://github.com/sandydargoport/prism/issues/1532))
+- **Voice typing on a wall display.** The https guide and Help now explain what the keyboard's mic key needs on a kiosk opened by an http:// address: Google Chrome, the secure-origin flag, a reboot and a microphone. ([#1508](https://github.com/sandydargoport/prism/issues/1508))
+- **CI builds the app once.** Each pull request's run builds the app in one job and the browser test jobs share it, and browser tests answer weather from a stand-in instead of the live service, so an outage there no longer fails CI. ([#1534](https://github.com/sandydargoport/prism/issues/1534))
+
+## [1.33.1] – 2026-12-19
+
+### Fixed
+- **The Home Assistant add-on opens a database made by an older Postgres.** 1.32.0 and 1.33.0 shipped Postgres 19, which could not open a bundled database made by Postgres 18, so an existing install stopped starting after the update. The add-on now upgrades the database at start and keeps the data as it was in `/data/postgres.pg18`. The add-on also names its Postgres version, so a base image update no longer changes it. ([#1570](https://github.com/sandydargoport/prism/issues/1570))
+
 ## [1.33.0] – 2026-12-15
 
 ### Added
@@ -447,16 +600,16 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.25.0] – 2026-09-07
 
 ### Added
-- **A theme can now choose a typeface and how tightly things pack.** Colour and three numbers were the whole vocabulary, and colour alone makes themes read as tints of each other. A theme can now name a typeface by role — sans, serif, rounded or mono — which is the largest identity lever left after density: a rounded geometric and a newspaper serif read as different products in a way no palette swap manages. It can also pick from a small set of display modes: whether calendar events pack *comfortably* or *compact*, and whether panels read as raised cards or flat regions of the page. A theme picks a name from a list; what the name means is decided in Prism, so themes stay pure data. Every one of these is optional, and a theme that sets none of them looks exactly as it did.
-- **A new built-in: Notice Board.** Near-white, flat and packed tight, with a rounded face and no borders at all. It is built for the job a shared wall calendar actually does — the events supply the colour, one hue per person, so everything around them gets out of the way. Compact events fit a family's whole week into a month cell. It is also the worked example of the new controls, for anyone building a theme of their own.
-- **The community gallery takes themes, and Prism can install them.** The gallery has held layouts since it opened; a theme had nowhere to go, even though a theme is the easier thing to share — it is pure data, nineteen colours per mode and three capped numbers, with no widget set to line up and no screen size to match. Two halves now exist. **Share**, next to the palettes in *Settings → Appearance*, takes the palette you are looking at, checks it, and hands you a prefilled submission form; nothing leaves the house until you submit it yourself, so a display with no GitHub session has published nothing. **Browse**, beside it, lists what other people have shared with both modes previewed on the card, and installs one in a tap. An installed theme is copied into the house rather than linked, so a display that boots without a network still comes up in the palette it was left on, and it appears in the palette picker beside the built-in five, marked *Community*, and can be removed again.
-- **A submitted theme is checked before a person ever reads it.** Every colour has to be a bare HSL triple — which is what makes a theme unable to carry CSS into a page — and text has to clear 3:1 against its background in both modes, because Prism is read from across a room, often by somebody without their glasses. Below that it is refused with the failing pairs named; between 3:1 and 4.5:1 it is accepted and the card says so, so whoever installs it can judge for themselves. Subtle borders are counted separately and never held against a theme: a borderless look is a style, and Snow Day ships that way on purpose. What survives all that becomes a pull request a maintainer reads, because the part that actually matters — whether a theme belongs on a screen in a family kitchen — is not something a checker can decide.
+- **A theme can now choose a typeface and how tightly things pack.** Colour and three numbers were the whole vocabulary, and colour alone makes themes read as tints of each other. A theme can now name a typeface by role , sans, serif, rounded or mono , which is the largest identity lever left after density: a rounded geometric and a newspaper serif read as different products in a way no palette swap manages. It can also pick from a small set of display modes: whether calendar events pack *comfortably* or *compact*, and whether panels read as raised cards or flat regions of the page. A theme picks a name from a list; what the name means is decided in Prism, so themes stay pure data. Every one of these is optional, and a theme that sets none of them looks exactly as it did.
+- **A new built-in: Notice Board.** Near-white, flat and packed tight, with a rounded face and no borders at all. It is built for the job a shared wall calendar actually does , the events supply the colour, one hue per person, so everything around them gets out of the way. Compact events fit a family's whole week into a month cell. It is also the worked example of the new controls, for anyone building a theme of their own.
+- **The community gallery takes themes, and Prism can install them.** The gallery has held layouts since it opened; a theme had nowhere to go, even though a theme is the easier thing to share , it is pure data, nineteen colours per mode and three capped numbers, with no widget set to line up and no screen size to match. Two halves now exist. **Share**, next to the palettes in *Settings → Appearance*, takes the palette you are looking at, checks it, and hands you a prefilled submission form; nothing leaves the house until you submit it yourself, so a display with no GitHub session has published nothing. **Browse**, beside it, lists what other people have shared with both modes previewed on the card, and installs one in a tap. An installed theme is copied into the house rather than linked, so a display that boots without a network still comes up in the palette it was left on, and it appears in the palette picker beside the built-in five, marked *Community*, and can be removed again.
+- **A submitted theme is checked before a person ever reads it.** Every colour has to be a bare HSL triple , which is what makes a theme unable to carry CSS into a page , and text has to clear 3:1 against its background in both modes, because Prism is read from across a room, often by somebody without their glasses. Below that it is refused with the failing pairs named; between 3:1 and 4.5:1 it is accepted and the card says so, so whoever installs it can judge for themselves. Subtle borders are counted separately and never held against a theme: a borderless look is a style, and Snow Day ships that way on purpose. What survives all that becomes a pull request a maintainer reads, because the part that actually matters , whether a theme belongs on a screen in a family kitchen , is not something a checker can decide.
 - **The calendar is translated into German.** The calendar page, its widget and the add/edit event form now follow the selected language, including all views (agenda, week, multi-week, three-month, side-by-side day), the view and filter menus, the manage-calendars and pending-deletions dialogs, and the recurrence and reminder options. Date labels are built from the language rather than a fixed pattern, so a German calendar reads `4. September 2026` and `1. Sep. – 14. Sep. 2026` rather than the English order. Event titles are left as typed. The German is a first draft and corrections are welcome: see the [Languages guide](features/LANGUAGES.md) and [#289](https://github.com/sandydargoport/prism/issues/289).
 
 ## [1.24.0] – 2026-09-05
 
 ### Added
-- **Themes now change the shape of the UI, not just its colour.** Five palettes that differed only in hue read as one app with a filter over it — colour alone changes what something is coloured, not what it looks like. A theme can now also state three capped numbers: corner rounding (0 – 1.5rem), density (a 0.75 – 1.5 multiplier on card padding) and border weight (0 – 3px). Density does the most work of the three, because spacing is most of what separates one design language from another. Values outside the range are clamped rather than rejected, so a theme degrades to the nearest legal look instead of failing to load, and a theme only states what it wants to change. The built-ins now differ by more than hue: **Arcade** is square, tight and heavily outlined; **Snow Day** is round and airy with no borders at all; **Clay** is soft and roomy; **Harvest** sits between them; **Prism** is unchanged. Themes are still plain data — three numbers are not code — so they stay shareable through the gallery.
+- **Themes now change the shape of the UI, not just its colour.** Five palettes that differed only in hue read as one app with a filter over it , colour alone changes what something is coloured, not what it looks like. A theme can now also state three capped numbers: corner rounding (0 – 1.5rem), density (a 0.75 – 1.5 multiplier on card padding) and border weight (0 – 3px). Density does the most work of the three, because spacing is most of what separates one design language from another. Values outside the range are clamped rather than rejected, so a theme degrades to the nearest legal look instead of failing to load, and a theme only states what it wants to change. The built-ins now differ by more than hue: **Arcade** is square, tight and heavily outlined; **Snow Day** is round and airy with no borders at all; **Clay** is soft and roomy; **Harvest** sits between them; **Prism** is unchanged. Themes are still plain data , three numbers are not code , so they stay shareable through the gallery.
 
 ### Fixed
 - **Cards now actually take their shape from the theme.** They were hard-coded to a fixed rounding and border, so a theme could set those values and nothing on screen would move: the variables existed and nothing read them. Cards are the surface a dashboard is made of, so this is where shape has to land to be visible at all.
@@ -464,41 +617,41 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.23.0] – 2026-09-05
 
 ### Added
-- **The screensaver can bring its widgets in and out, four different ways.** It has always drawn every widget in its layout, all the time: busy to look at, and the worst case for a panel, since nothing on screen ever moves. It can now show about two thirds of them and rotate which ones — *Settings → Appearance → Screensaver → Widget transition effect*. **Fade** is opacity, eased at both ends. **Smoke** dissolves the widget's own pixels through a turbulence mask. **Fill and drain** runs a waterline across it, with one widget draining as another fills — the water leaving one is exactly the water arriving in the other, and the pair is chosen from opposite sides of the board so it reads as a transfer. **Fireworks** takes the widget apart into its own pixels: it is sampled pixel by pixel and each fragment carries that pixel's colour, so at the instant it comes apart you are looking at the widget itself. Off by default; no display changes character on an update without being asked.
-- **Widgets can drift, to spare the panel.** Slow, out-of-step movement — *Breathe*, *Ripple* or *Figure eight* — over periods of twenty seconds to a minute and a half. Rotating which widgets are shown helps with burn-in; moving the ones that are showing helps more, because it shifts the edges rather than what is inside them. Breathe and Figure eight are meant to go unnoticed. Ripple is meant to be just noticeable.
-- **The screensaver's settings can be reached from the screensaver.** Judging a transition means watching it, and every adjustment otherwise meant leaving the screensaver, finding the settings page, changing one value and waiting for it to come back. Switch on *Show a settings shortcut on the screensaver* and a Prism mark appears in the top-left — invisible until you hover it, then fading in over two seconds — which opens the same settings in place. The screensaver editor opens it too, since arranging a screensaver and deciding how it moves are two halves of the same job.
-- **Prism now tells you when a calendar has stopped syncing.** When a calendar's connection expires or is revoked, syncing stops. The only sign of it was a banner on the calendar management panel, which nobody opens unless they already suspect something — so what a household actually saw was a calendar that quietly stopped changing, which looks exactly like a quiet week. The calendar page now carries a *Sync paused* badge next to the one for held-back removals, and the calendar widget carries a line saying the same; either one opens Manage Calendars, where the button to reconnect already was. It says how many calendars are affected, and which service when they are all the same one — never which calendar, because a wall display is read by whoever walks past it. The screensaver stays clear of it.
+- **The screensaver can bring its widgets in and out, four different ways.** It has always drawn every widget in its layout, all the time: busy to look at, and the worst case for a panel, since nothing on screen ever moves. It can now show about two thirds of them and rotate which ones , *Settings → Appearance → Screensaver → Widget transition effect*. **Fade** is opacity, eased at both ends. **Smoke** dissolves the widget's own pixels through a turbulence mask. **Fill and drain** runs a waterline across it, with one widget draining as another fills , the water leaving one is exactly the water arriving in the other, and the pair is chosen from opposite sides of the board so it reads as a transfer. **Fireworks** takes the widget apart into its own pixels: it is sampled pixel by pixel and each fragment carries that pixel's colour, so at the instant it comes apart you are looking at the widget itself. Off by default; no display changes character on an update without being asked.
+- **Widgets can drift, to spare the panel.** Slow, out-of-step movement , *Breathe*, *Ripple* or *Figure eight* , over periods of twenty seconds to a minute and a half. Rotating which widgets are shown helps with burn-in; moving the ones that are showing helps more, because it shifts the edges rather than what is inside them. Breathe and Figure eight are meant to go unnoticed. Ripple is meant to be just noticeable.
+- **The screensaver's settings can be reached from the screensaver.** Judging a transition means watching it, and every adjustment otherwise meant leaving the screensaver, finding the settings page, changing one value and waiting for it to come back. Switch on *Show a settings shortcut on the screensaver* and a Prism mark appears in the top-left , invisible until you hover it, then fading in over two seconds , which opens the same settings in place. The screensaver editor opens it too, since arranging a screensaver and deciding how it moves are two halves of the same job.
+- **Prism now tells you when a calendar has stopped syncing.** When a calendar's connection expires or is revoked, syncing stops. The only sign of it was a banner on the calendar management panel, which nobody opens unless they already suspect something , so what a household actually saw was a calendar that quietly stopped changing, which looks exactly like a quiet week. The calendar page now carries a *Sync paused* badge next to the one for held-back removals, and the calendar widget carries a line saying the same; either one opens Manage Calendars, where the button to reconnect already was. It says how many calendars are affected, and which service when they are all the same one , never which calendar, because a wall display is read by whoever walks past it. The screensaver stays clear of it.
 - **Appearance uses the width of a landscape screen.** Its sections now lay their cards out across the page instead of running down a single narrow column, so Seasonal Theme sits beside Color Scheme rather than below it. Only Appearance: widening the short sections would leave a thin strip of controls across a lot of nothing.
 
 ### Fixed
-- **The screensaver's transitions start from an empty board again.** With an effect switched on, the screensaver is meant to come up empty and bring its widgets in one at a time — that first second is when somebody is most likely to be watching, and it was being spent on the opposite. The board came up complete and then drained itself away all at once, because the per-display settings are read a moment after the first frame is drawn, and for that frame every display looks like one with the effects switched off. It now waits for the display's own settings before drawing anything. Screensavers with effects off are unchanged.
-- **A dashboard's text size now survives moving around the app.** A dashboard can carry its own text size, and its subpages honoured it — but the navigation linked out of the dashboard rather than within it, so one tap on the sidebar landed on the unscoped page and the display dropped back to 100%. It looked like the setting not sticking; what actually happened is that the page it applies to was no longer the page you were on. Navigation now stays inside whichever dashboard you are in, and Travel and Weekend, which had no dashboard-scoped page at all, now have one. Settings is a deliberate exception: it is where the size is changed, and a settings page at 150% is the one place being oversized gets in the way.
-- **Away Mode no longer switches itself back on a minute after you switch it off.** It decides whether the house is empty from how long *that browser* has been idle, but it turns the mode on for everyone — so any screen sitting untouched somewhere in the house re-asserted it within a minute of anyone dismissing it. Set to "1 day", it could come back over and over. A deliberate switch-off is now counted as activity by every screen, so it stays off until the house has genuinely been quiet again. This also explains a stranger symptom: because the screensaver yields to Away Mode, the screensaver button appeared to do nothing.
-- **Turning off widget outlines in the screensaver now turns off the outlines.** It was removing the rules *inside* a widget — between rows of a table — and leaving the outline around it, which is precisely backwards.
+- **The screensaver's transitions start from an empty board again.** With an effect switched on, the screensaver is meant to come up empty and bring its widgets in one at a time , that first second is when somebody is most likely to be watching, and it was being spent on the opposite. The board came up complete and then drained itself away all at once, because the per-display settings are read a moment after the first frame is drawn, and for that frame every display looks like one with the effects switched off. It now waits for the display's own settings before drawing anything. Screensavers with effects off are unchanged.
+- **A dashboard's text size now survives moving around the app.** A dashboard can carry its own text size, and its subpages honoured it , but the navigation linked out of the dashboard rather than within it, so one tap on the sidebar landed on the unscoped page and the display dropped back to 100%. It looked like the setting not sticking; what actually happened is that the page it applies to was no longer the page you were on. Navigation now stays inside whichever dashboard you are in, and Travel and Weekend, which had no dashboard-scoped page at all, now have one. Settings is a deliberate exception: it is where the size is changed, and a settings page at 150% is the one place being oversized gets in the way.
+- **Away Mode no longer switches itself back on a minute after you switch it off.** It decides whether the house is empty from how long *that browser* has been idle, but it turns the mode on for everyone , so any screen sitting untouched somewhere in the house re-asserted it within a minute of anyone dismissing it. Set to "1 day", it could come back over and over. A deliberate switch-off is now counted as activity by every screen, so it stays off until the house has genuinely been quiet again. This also explains a stranger symptom: because the screensaver yields to Away Mode, the screensaver button appeared to do nothing.
+- **Turning off widget outlines in the screensaver now turns off the outlines.** It was removing the rules *inside* a widget , between rows of a table , and leaving the outline around it, which is precisely backwards.
 - **The unlock screen no longer shows the same person twice.** Choosing who you are when leaving Away mode, leaving Babysitter mode, or opening Settings could draw one parent's picture next to another parent's name, so it looked as though somebody appeared twice and somebody else was missing. Signing in still worked; only the pictures were shuffled. Present since 1.10.0 and easy to miss on a household with one parent.
 
 ## [1.22.0] – 2026-09-03
 
 ### Added
-- **Chores, Messages, Meals and Wishes remember how you left them.** Grouping, sorting and show/hide choices survive a reload, the way the Tasks page already did — set Chores to group by person once and it stays that way. Filters are treated differently on purpose: they are kept across a refresh but forgotten once the display has sat idle, so nobody walks up to a board that is silently hiding most of it with no memory of why.
+- **Chores, Messages, Meals and Wishes remember how you left them.** Grouping, sorting and show/hide choices survive a reload, the way the Tasks page already did , set Chores to group by person once and it stays that way. Filters are treated differently on purpose: they are kept across a refresh but forgotten once the display has sat idle, so nobody walks up to a board that is silently hiding most of it with no memory of why.
 - **Prism now credits the work it is built on.** The emoji artwork is licensed in a way that requires attribution from anyone who passes it on, and Prism was not giving any. There is now a NOTICE file and a Credits page covering the emoji graphics and both bundled typefaces, and they ship inside the container image rather than only living in the source repository.
 
 ### Changed
-- **The per-display *Font Scale* setting is now *Text Size*: renamed, moved near the bottom of Settings, and collapsed by default.** The old name described the mechanism rather than the decision, and the control sat open near the top of Settings for everyone in order to serve the few who read a dashboard from right across a room. It keeps its value, it now says out loud that larger text means fewer rows fit, and it stays expanded on any display where it has been changed from 100% — so a screen you have already tuned never hides that from you.
+- **The per-display *Font Scale* setting is now *Text Size*: renamed, moved near the bottom of Settings, and collapsed by default.** The old name described the mechanism rather than the decision, and the control sat open near the top of Settings for everyone in order to serve the few who read a dashboard from right across a room. It keeps its value, it now says out loud that larger text means fewer rows fit, and it stays expanded on any display where it has been changed from 100% , so a screen you have already tuned never hides that from you.
 
 ### Fixed
-- **The screensaver no longer covers Away or Babysitter mode.** Both put a full screen up deliberately, and both matter most when nobody is standing at the display — which is exactly when the screensaver used to slide over the top of them. A home left in Away mode showed photos instead of the away screen, and a babysitter's notes disappeared after a couple of minutes with nobody there to touch the screen and bring them back. Being idle now yields to both.
+- **The screensaver no longer covers Away or Babysitter mode.** Both put a full screen up deliberately, and both matter most when nobody is standing at the display , which is exactly when the screensaver used to slide over the top of them. A home left in Away mode showed photos instead of the away screen, and a babysitter's notes disappeared after a couple of minutes with nobody there to touch the screen and bring them back. Being idle now yields to both.
 - **A theme installed from the gallery no longer flashes the default palette on every load.** Built-in palettes were drawn correctly from the first frame, but a theme you installed yourself was not: the page rendered in Prism's own colours and only corrected itself a moment later. The same fix that stopped built-in themes flashing now covers installed ones.
-- **Turning up the display text size no longer pushes the dashboard off the screen.** The setting made text bigger and the board taller in equal measure, so at 150% the bottom widget was simply below the edge of the screen — on a display nobody can scroll. The dashboard now re-fits itself as the text grows: fewer rows, all of them on screen. Nobody's saved scale changes, and a display that was overflowing stops.
-- **Text is the right size again on a display with no mouse or touchscreen.** Prism picks its text size from what it can tell about the screen it is on, and a display with no pointing device attached — a Pi or a streaming stick driving a wall panel — fell through to the size meant for a phone held at arm's length. That is the one kind of screen guaranteed to be read from across a room, and it was getting nearly the smallest text Prism has. It now scales up with the screen the way a touchscreen already did. If you turned the text size up under *Settings → Text Size* to work around this, you will want to bring it back down.
+- **Turning up the display text size no longer pushes the dashboard off the screen.** The setting made text bigger and the board taller in equal measure, so at 150% the bottom widget was simply below the edge of the screen , on a display nobody can scroll. The dashboard now re-fits itself as the text grows: fewer rows, all of them on screen. Nobody's saved scale changes, and a display that was overflowing stops.
+- **Text is the right size again on a display with no mouse or touchscreen.** Prism picks its text size from what it can tell about the screen it is on, and a display with no pointing device attached , a Pi or a streaming stick driving a wall panel , fell through to the size meant for a phone held at arm's length. That is the one kind of screen guaranteed to be read from across a room, and it was getting nearly the smallest text Prism has. It now scales up with the screen the way a touchscreen already did. If you turned the text size up under *Settings → Text Size* to work around this, you will want to bring it back down.
 - **The dashboard no longer shifts as it finishes loading.** Prism ships a stand-in font whose letter widths are matched to the real one, so that text does not jump when the real font arrives. It was being built and then skipped over, so every cold start nudged the whole layout by a few percent as it settled. Most noticeable on a wall display, which reloads on its own.
 - **Pages that remember a view no longer redraw themselves on every load.** Restoring a saved grouping or filter made the browser throw away the page it had just been sent and build it again, so a display briefly showed the ungrouped list before settling. Nothing looked broken, which is why it went unnoticed. Tasks was affected as well as the pages above.
-- **Prism no longer downloads ~4 MB of emoji font up front.** The offline cache was told to fetch every font in the build the moment it installed, including all ten chunks of the colour-emoji fallback — undoing the careful arrangement that only fetches the emoji ranges a screen actually draws. Emoji are unchanged; they now arrive when something needs them. First load drops from about 4 MB of fonts to about 210 KB.
+- **Prism no longer downloads ~4 MB of emoji font up front.** The offline cache was told to fetch every font in the build the moment it installed, including all ten chunks of the colour-emoji fallback , undoing the careful arrangement that only fetches the emoji ranges a screen actually draws. Emoji are unchanged; they now arrive when something needs them. First load drops from about 4 MB of fonts to about 210 KB.
 
 ## [1.21.0] – 2026-08-31
 
 ### Added
-- **Colour themes.** Prism has had light and dark; it now has palettes. Five to start — Prism, Clay, Harvest, Snow Day and Arcade — chosen under *Settings → Appearance*. The palette applies to every screen in the house, while light and dark stay per-screen, because one is a decision about how the home looks and the other is about the room a particular screen is in. Every palette is checked for readability before it can ship: Prism is read from across a kitchen, often by someone who is not wearing their glasses.
+- **Colour themes.** Prism has had light and dark; it now has palettes. Five to start , Prism, Clay, Harvest, Snow Day and Arcade , chosen under *Settings → Appearance*. The palette applies to every screen in the house, while light and dark stay per-screen, because one is a decision about how the home looks and the other is about the room a particular screen is in. Every palette is checked for readability before it can ship: Prism is read from across a kitchen, often by someone who is not wearing their glasses.
 - **Groundwork for sharing themes.** Themes are plain colour values, which means they can be passed between households the way dashboard layouts already are. Two ways to share one, and they differ in what happens to your work: through the gallery it stays yours, or as a contribution it ships with Prism for everyone. Neither is better. The submission side of this is not finished yet; what is here is the part that has to be right first.
 
 ### Fixed
@@ -522,9 +675,9 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.19.1] – 2026-08-30
 
 ### Fixed
-- **Prism no longer offers a Google sign-in button that cannot work.** Google refuses a private address as a sign-in redirect, so on a home-network-only install the button sent you to Google and Google turned you away in its own words, with nothing on the Prism side explaining why. Where the address you are using cannot work, Prism now says so, names the ways round it — reopen Prism on a public https address or on localhost, or paste a token instead — and opens the paste-a-token section for you. On a public address nothing changes.
+- **Prism no longer offers a Google sign-in button that cannot work.** Google refuses a private address as a sign-in redirect, so on a home-network-only install the button sent you to Google and Google turned you away in its own words, with nothing on the Prism side explaining why. Where the address you are using cannot work, Prism now says so, names the ways round it , reopen Prism on a public https address or on localhost, or paste a token instead , and opens the paste-a-token section for you. On a public address nothing changes.
 - **The backups page put its most-used button last.** *Clear Cache & Reload* now sits above the list of backups rather than below it, and the list shows the five most recent with the rest behind a *Show older backups* toggle. Nothing is deleted; the list simply no longer grows until it pushes everything else off the screen.
-- **A locked-out PIN no longer says the PIN is wrong.** After five failed attempts Prism stops accepting a PIN for a while, and during that pause it was reporting even the *correct* PIN as incorrect — for up to four hours, with nothing to suggest waiting would help. It now says how many tries are left before the pause, and once paused, the time to try again. A PIN entered while Prism cannot be reached is no longer reported as wrong either.
+- **A locked-out PIN no longer says the PIN is wrong.** After five failed attempts Prism stops accepting a PIN for a while, and during that pause it was reporting even the *correct* PIN as incorrect , for up to four hours, with nothing to suggest waiting would help. It now says how many tries are left before the pause, and once paused, the time to try again. A PIN entered while Prism cannot be reached is no longer reported as wrong either.
 - **A screensaver you opened yourself can always be closed again.** Opening it from the toolbar button, on an installed app or with the timeout set to *Never*, produced a screensaver that nothing could dismiss. It still will not switch itself on in those cases, which is deliberate.
 - **Your calendar no longer stops rolling over at midnight.** A display left running for days kept asking for the range of days it worked out when it started, so "today" on screen quietly stopped being today. Nothing looked wrong, which is why it went unnoticed.
 - **The screensaver was quietly fetching everything.** It loaded data for every widget in Prism while showing three of them, and asked your task provider to sync each time it appeared. It now loads only what it draws.
@@ -533,7 +686,7 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.19.0] – 2026-08-29
 
 ### Added
-- **Tasks removed in Google or Microsoft are now held for your review instead of disappearing.** When a task you sync stops being listed by the other app, Prism no longer deletes it. It stays put and a *Review* button appears on the Tasks page, where you choose to delete it or keep it as a local task. If an unusual number vanish at once — the shape of an outage rather than someone ticking things off — nothing is flagged at all and the sync says why, so a bad connection cannot quietly empty your list. A task that comes back on its own clears itself with no action from you.
+- **Tasks removed in Google or Microsoft are now held for your review instead of disappearing.** When a task you sync stops being listed by the other app, Prism no longer deletes it. It stays put and a *Review* button appears on the Tasks page, where you choose to delete it or keep it as a local task. If an unusual number vanish at once , the shape of an outage rather than someone ticking things off , nothing is flagged at all and the sync says why, so a bad connection cannot quietly empty your list. A task that comes back on its own clears itself with no action from you.
 - **Tasks can be deleted from the Tasks page.** There was previously no delete anywhere in the task list or its edit window; you could only mark something complete. Both now have one.
 - **A read-only Google calendar can be connected on its own.** See 1.18.3; this release extends the same idea to task sources.
 
@@ -563,13 +716,13 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.18.1] – 2026-08-28
 
 ### Fixed
-- **A misconfigured encryption key is now reported clearly instead of surfacing later as a broken integration.** If the `ENCRYPTION_KEY` in your `.env` was missing, left as the example placeholder, or otherwise malformed, Prism started and looked completely healthy — nothing encrypts until an integration first stores a credential. The problem only appeared later, as an unexplained failure when connecting Google Calendar, iCloud, bus tracking or photo sources, which pointed at those integrations rather than at the key. Prism now checks the key when it starts and prints a clear message saying what is wrong and how to generate a valid one, and connecting an account will tell you the key is at fault rather than blaming your credentials. The example `.env` no longer ships placeholder values for secrets, since a placeholder looks configured when it isn't.
+- **A misconfigured encryption key is now reported clearly instead of surfacing later as a broken integration.** If the `ENCRYPTION_KEY` in your `.env` was missing, left as the example placeholder, or otherwise malformed, Prism started and looked completely healthy , nothing encrypts until an integration first stores a credential. The problem only appeared later, as an unexplained failure when connecting Google Calendar, iCloud, bus tracking or photo sources, which pointed at those integrations rather than at the key. Prism now checks the key when it starts and prints a clear message saying what is wrong and how to generate a valid one, and connecting an account will tell you the key is at fault rather than blaming your credentials. The example `.env` no longer ships placeholder values for secrets, since a placeholder looks configured when it isn't.
 
 ## [1.18.0] – 2026-08-28
 
 ### Added
 - **The clock and weather widget now speak the language you picked, and the German wording has been corrected by a native speaker.** Choosing Deutsch previously left the day of the week, the weather conditions and the "today" label in English. Those now follow the selected language, along with corrections to the existing German throughout, contributed off the back of [#289](https://github.com/sandydargoport/prism/issues/289). Catalogues are also checked automatically now, so a language can no longer drift out of step with English without the tests noticing.
-- **Birthdays are found on any calendar you use, not just two specific Google ones.** Prism previously only picked up birthdays from Google's contacts calendar and from a calendar that happened to be named "Friends & Family", which worked if you kept one and did nothing at all otherwise. It now reads them from every calendar you've connected — Google, iCloud, an iCal subscription, or a calendar you created inside Prism. That last one is the answer to "how do I add a birthday Prism can't find": make an **all-day** event with the person's name and the word *birthday* in the title, and it appears on the next sync. Add the year in brackets, like `Grandma's Birthday (1948)`, to show their age. Anniversaries work the same way with the word *anniversary*, and anything else you want to remember is picked up if it's all-day, repeats yearly, and has a year in the title. Deleting a birthday now sticks too, rather than reappearing on the next sync. Read-only calendars you subscribe to (school terms, public holidays) are skipped on purpose, so "No School — Martin Luther King's Birthday" doesn't become a family birthday, and titles like "birthday party" or "prep for Sam's birthday" are ignored because they describe the celebration rather than the day. Titles are recognised in English and German. Full details in the [Birthdays & Milestones](features/BIRTHDAYS.md) guide.
+- **Birthdays are found on any calendar you use, not just two specific Google ones.** Prism previously only picked up birthdays from Google's contacts calendar and from a calendar that happened to be named "Friends & Family", which worked if you kept one and did nothing at all otherwise. It now reads them from every calendar you've connected , Google, iCloud, an iCal subscription, or a calendar you created inside Prism. That last one is the answer to "how do I add a birthday Prism can't find": make an **all-day** event with the person's name and the word *birthday* in the title, and it appears on the next sync. Add the year in brackets, like `Grandma's Birthday (1948)`, to show their age. Anniversaries work the same way with the word *anniversary*, and anything else you want to remember is picked up if it's all-day, repeats yearly, and has a year in the title. Deleting a birthday now sticks too, rather than reappearing on the next sync. Read-only calendars you subscribe to (school terms, public holidays) are skipped on purpose, so "No School , Martin Luther King's Birthday" doesn't become a family birthday, and titles like "birthday party" or "prep for Sam's birthday" are ignored because they describe the celebration rather than the day. Titles are recognised in English and German. Full details in the [Birthdays & Milestones](features/BIRTHDAYS.md) guide.
 
 ### Fixed
 - **Input and Bus Tracking settings now actually save.** Turning off the on-screen keyboard, changing any of the barcode scanner options, or setting the bus Gmail label appeared to work and then quietly reverted, because those pages were sending their save in a form the settings API rejects. Nothing was written and no error was shown; the Bus Tracking page went as far as reporting "Gmail label saved" while saving nothing. Both pages now save correctly and will tell you if a save ever fails. Reported in [#298](https://github.com/sandydargoport/prism/issues/298). If you use a tablet where Prism's own keyboard appears on top of the system one, turning the keyboard off under *Settings → Input* now works and stays off.
@@ -578,25 +731,25 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.17.2] – 2026-08-27
 
 ### Fixed
-- **The weather widget now shows the location you actually chose.** Setting a location in *Settings → General* updated the forecast but not the name above it, so the widget kept displaying whatever place was in the install's environment file — Springfield, on a default install. The forecast data was correct the whole time, which made it look like the setting had done nothing at all. The name and the forecast now always come from the same place. If you upgrade and still see the old name for a few minutes, that's the cached forecast expiring; changing your location clears it immediately.
+- **The weather widget now shows the location you actually chose.** Setting a location in *Settings → General* updated the forecast but not the name above it, so the widget kept displaying whatever place was in the install's environment file , Springfield, on a default install. The forecast data was correct the whole time, which made it look like the setting had done nothing at all. The name and the forecast now always come from the same place. If you upgrade and still see the old name for a few minutes, that's the cached forecast expiring; changing your location clears it immediately.
 
 ## [1.17.1] – 2026-08-25
 
 ### Fixed
-- **A birthday on the day itself no longer disappears from the widget.** The next occurrence was worked out against the current time rather than the start of the day, so a birthday falling today always compared as already past, rolled forward a year, and was then filtered out of the 30-day window — meaning the one day it mattered most was the one day it wasn't shown. Today's entries now appear at the top of the list, counted as 0 days, and are highlighted in green.
+- **A birthday on the day itself no longer disappears from the widget.** The next occurrence was worked out against the current time rather than the start of the day, so a birthday falling today always compared as already past, rolled forward a year, and was then filtered out of the 30-day window , meaning the one day it mattered most was the one day it wasn't shown. Today's entries now appear at the top of the list, counted as 0 days, and are highlighted in green.
 
 ### Added
-- **Choose the interface language.** A new **Language** option under *Settings → Appearance* switches Prism's wording, starting with German (Deutsch) alongside English. Navigation is fully translated and the Birthdays widget is done; the rest of the app follows in stages, and anything not yet translated simply stays in English rather than breaking. Dates and numbers automatically follow the language you pick. Whether the clock shows 12- or 24-hour time stays a separate choice under *Settings → General*, so you can mix the two however you like. Translations are plain files anyone can correct or extend — see the [Languages guide](features/LANGUAGES.md).
+- **Choose the interface language.** A new **Language** option under *Settings → Appearance* switches Prism's wording, starting with German (Deutsch) alongside English. Navigation is fully translated and the Birthdays widget is done; the rest of the app follows in stages, and anything not yet translated simply stays in English rather than breaking. Dates and numbers automatically follow the language you pick. Whether the clock shows 12- or 24-hour time stays a separate choice under *Settings → General*, so you can mix the two however you like. Translations are plain files anyone can correct or extend , see the [Languages guide](features/LANGUAGES.md).
 
 ## [1.17.0] – 2026-08-23
 
 ### Integrations
-- **Connect Google Calendar on a Home Assistant / LAN-only install — no public URL required.** If Prism only runs on your local network (the Home Assistant add-on, or bare Docker on a private IP), Google refuses to accept your address as an OAuth redirect, so the normal **Connect** button can't finish. There's now a **"Connect without a public URL (advanced)"** option under *Settings → Integrations → Google*: you generate a refresh token with Google's OAuth Playground and paste it in for full two-way calendar sync — the sign-in stays entirely on Google's own domain, with no reverse proxy or tunnel needed. The in-app instructions walk through the whole setup end-to-end — creating the project, publishing the consent screen to Production (so the connection doesn't expire after 7 days), and generating the token — all under a single Google account.
+- **Connect Google Calendar on a Home Assistant / LAN-only install , no public URL required.** If Prism only runs on your local network (the Home Assistant add-on, or bare Docker on a private IP), Google refuses to accept your address as an OAuth redirect, so the normal **Connect** button can't finish. There's now a **"Connect without a public URL (advanced)"** option under *Settings → Integrations → Google*: you generate a refresh token with Google's OAuth Playground and paste it in for full two-way calendar sync , the sign-in stays entirely on Google's own domain, with no reverse proxy or tunnel needed. The in-app instructions walk through the whole setup end-to-end , creating the project, publishing the consent screen to Production (so the connection doesn't expire after 7 days), and generating the token , all under a single Google account.
 
 ## [1.16.2] – 2026-08-23
 
 ### Integrations
-- **Connect Google Calendar without a public URL.** For installs that only run on your local network (Home Assistant add-on, LAN-only Docker) — where Google refuses to register a private address as an OAuth redirect URI — you can now connect Google Calendar by pasting a refresh token you generate with Google's OAuth Playground, under Settings → Integrations → Google → "Connect without a public URL (advanced)." It's full two-way read/write, needs no public URL or reverse proxy, and the sign-in stays on Google's own domain.
+- **Connect Google Calendar without a public URL.** For installs that only run on your local network (Home Assistant add-on, LAN-only Docker) , where Google refuses to register a private address as an OAuth redirect URI , you can now connect Google Calendar by pasting a refresh token you generate with Google's OAuth Playground, under Settings → Integrations → Google → "Connect without a public URL (advanced)." It's full two-way read/write, needs no public URL or reverse proxy, and the sign-in stays on Google's own domain.
 
 ## [1.16.1] – 2026-08-22
 
@@ -608,8 +761,8 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.16.0] – 2026-08-21
 
 ### Display
-- **Choose 12-hour or 24-hour time, family-wide.** A new time-format preference under Settings → Display applies everywhere times appear — clocks, weather, every calendar view, and the Away/Babysitter overlays — instead of each surface deciding on its own. Thanks to @m4rtski for the contribution.
-- **Pin a display timezone for the household.** You can now set the timezone Prism renders times in (defaults to each device's own, so nothing changes unless you set it) — keeping calendar, reminder, weather, and clock times consistent across devices. Also from @m4rtski's contribution.
+- **Choose 12-hour or 24-hour time, family-wide.** A new time-format preference under Settings → Display applies everywhere times appear , clocks, weather, every calendar view, and the Away/Babysitter overlays , instead of each surface deciding on its own. Thanks to @m4rtski for the contribution.
+- **Pin a display timezone for the household.** You can now set the timezone Prism renders times in (defaults to each device's own, so nothing changes unless you set it) , keeping calendar, reminder, weather, and clock times consistent across devices. Also from @m4rtski's contribution.
 
 ### Calendar
 - **Multi-day events render as one continuous bar.** Trips, holidays, and other events that span several days now draw as a single connected bar across the month, multi-week, and week views instead of repeating as a separate chip on each day, with clipped ends where the bar crosses a week or month boundary. Events already in the past are dimmed. Thanks to @m4rtski for the contribution.
@@ -618,7 +771,7 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.15.5] – 2026-08-20
 
 ### Integrations
-- **Set up Google Calendar entirely in the app — no `.env` file needed.** You can now enter your Google OAuth credentials (Client ID, Secret, Redirect URI) directly in Settings → Integrations → Google, stored encrypted in Prism's database. This unblocks Home Assistant addon and other installs where you can't edit `.env` — previously the Google card only pointed you at `.env`, so there was no way to configure it. (Microsoft already worked this way; Google now matches.)
+- **Set up Google Calendar entirely in the app , no `.env` file needed.** You can now enter your Google OAuth credentials (Client ID, Secret, Redirect URI) directly in Settings → Integrations → Google, stored encrypted in Prism's database. This unblocks Home Assistant addon and other installs where you can't edit `.env` , previously the Google card only pointed you at `.env`, so there was no way to configure it. (Microsoft already worked this way; Google now matches.)
 
 ### Security
 - **The OAuth credential-save endpoints now require an admin.** `/api/setup/credentials/google` and `/api/setup/credentials/microsoft` were unauthenticated; they now require a signed-in user with settings-management permission before storing app credentials.
@@ -626,31 +779,31 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.15.4] – 2026-08-20
 
 ### Calendar
-- **The "Review removals" window now scrolls to show every item.** When the sync holds a lot of removed events for review (Delete vs. Keep in your local calendar), the list is now natively scrollable — including drag-to-scroll on touch wall displays — and the Delete/Keep buttons stay pinned at the bottom, so a long list is fully reachable instead of clipped.
+- **The "Review removals" window now scrolls to show every item.** When the sync holds a lot of removed events for review (Delete vs. Keep in your local calendar), the list is now natively scrollable , including drag-to-scroll on touch wall displays , and the Delete/Keep buttons stay pinned at the bottom, so a long list is fully reachable instead of clipped.
 
 ## [1.15.3] – 2026-08-20
 
 ### Calendar
-- **Deleting a calendar in Google no longer flashes a "Sync failed" error in Prism.** When you remove a calendar from Google, Prism used to surface the resulting "not found" error as an alarming sync failure for a few cycles before auto-disabling the calendar. It now handles that quietly and, once confirmed, labels the calendar **"Removed in Google — auto-disabled"** in Manage calendars so you can see why it went inactive.
-- **Restore a Google calendar you removed by mistake.** Deleting a Google calendar from Prism tombstones it so it won't reappear on your next sign-in — but until now there was no way to undo that. Manage calendars now has a **Removed calendars** section listing anything you've deleted, each with a **Restore** button that brings it back. (The tombstone now remembers the calendar's name, so the list is readable rather than a cryptic id.)
+- **Deleting a calendar in Google no longer flashes a "Sync failed" error in Prism.** When you remove a calendar from Google, Prism used to surface the resulting "not found" error as an alarming sync failure for a few cycles before auto-disabling the calendar. It now handles that quietly and, once confirmed, labels the calendar **"Removed in Google , auto-disabled"** in Manage calendars so you can see why it went inactive.
+- **Restore a Google calendar you removed by mistake.** Deleting a Google calendar from Prism tombstones it so it won't reappear on your next sign-in , but until now there was no way to undo that. Manage calendars now has a **Removed calendars** section listing anything you've deleted, each with a **Restore** button that brings it back. (The tombstone now remembers the calendar's name, so the list is readable rather than a cryptic id.)
 
 ## [1.15.2] – 2026-08-20
 
 ### Calendar
-- **Google calendars you've hidden in your list are now discoverable, and hiding one in Google no longer removes it from Prism.** Prism now sees all your Google calendars regardless of their visibility in your Google sidebar. Newly-discovered hidden calendars are added switched **off**, so they're available in Manage Calendars without cluttering your dashboard — and your on/off choices in Prism are now independent of Google's list, so tidying up your Google sidebar won't make calendars vanish from your board.
+- **Google calendars you've hidden in your list are now discoverable, and hiding one in Google no longer removes it from Prism.** Prism now sees all your Google calendars regardless of their visibility in your Google sidebar. Newly-discovered hidden calendars are added switched **off**, so they're available in Manage Calendars without cluttering your dashboard , and your on/off choices in Prism are now independent of Google's list, so tidying up your Google sidebar won't make calendars vanish from your board.
 
 ## [1.15.1] – 2026-08-20
 
 ### Calendar
-- **Re-authenticating Google now picks up newly-subscribed calendars.** Once Google was connected, re-authenticating only refreshed the calendars Prism already knew about — so a calendar you subscribed to *afterward* never appeared, and the only workaround was to fully disconnect and reconnect. Re-auth now also discovers and adds any new calendars (skipping ones you've deleted from Prism before), so subscribing to a calendar and re-authenticating brings it in.
+- **Re-authenticating Google now picks up newly-subscribed calendars.** Once Google was connected, re-authenticating only refreshed the calendars Prism already knew about , so a calendar you subscribed to *afterward* never appeared, and the only workaround was to fully disconnect and reconnect. Re-auth now also discovers and adds any new calendars (skipping ones you've deleted from Prism before), so subscribing to a calendar and re-authenticating brings it in.
 
 ## [1.15.0] – 2026-08-20
 
 ### Privacy
-- **Anonymous update check (on by default, one switch to turn off).** Once a week Prism now checks whether a newer version is available and, in the same request, adds one anonymous install to a count the maintainer uses to gauge real usage. Exactly four fields are sent — a random per-install id, the version, docker-vs-Home-Assistant, and CPU architecture — with **no IP address, no personal data, and no usage tracking**. See the exact payload any time under Settings → About, disable it there with one switch, or hard-disable it for the whole install with `PRISM_DISABLE_TELEMETRY=true`. Update notices are quiet: they appear only in Settings (never on the dashboard) and only for minor/major releases, never patches. Full details in the [Anonymous update check](features/TELEMETRY.md) guide.
+- **Anonymous update check (on by default, one switch to turn off).** Once a week Prism now checks whether a newer version is available and, in the same request, adds one anonymous install to a count the maintainer uses to gauge real usage. Exactly four fields are sent , a random per-install id, the version, docker-vs-Home-Assistant, and CPU architecture , with **no IP address, no personal data, and no usage tracking**. See the exact payload any time under Settings → About, disable it there with one switch, or hard-disable it for the whole install with `PRISM_DISABLE_TELEMETRY=true`. Update notices are quiet: they appear only in Settings (never on the dashboard) and only for minor/major releases, never patches. Full details in the [Anonymous update check](features/TELEMETRY.md) guide.
 
 ### Calendar
-- **Fixed calendar sync failing for events with long locations.** Events whose location lists several venues (e.g. a CalDAV event with three rooms joined by `;`, ~300+ characters) exceeded the location field's 255-character limit, so every occurrence of that recurring series failed to sync and flooded the logs with errors. The location field is now unbounded (stored as `text`), matching the description field — nothing is truncated, and existing data is preserved.
+- **Fixed calendar sync failing for events with long locations.** Events whose location lists several venues (e.g. a CalDAV event with three rooms joined by `;`, ~300+ characters) exceeded the location field's 255-character limit, so every occurrence of that recurring series failed to sync and flooded the logs with errors. The location field is now unbounded (stored as `text`), matching the description field , nothing is truncated, and existing data is preserved.
 
 ## [1.14.4] – 2026-08-19
 
@@ -660,20 +813,20 @@ Dates and times now follow the household's time zone wherever Prism decides what
 ## [1.14.3] – 2026-08-18
 
 ### Calendar
-- **Events more than ~2 months out no longer disappear from the calendar.** The calendar only loaded a rolling window around today (about 30 days back and 60 days forward), so events further out silently dropped from every view — Month, Agenda, and the rest — and paging ahead showed empty grids. This was purely a display limit: the events were always saved and simply reappear once you update. The calendar now loads a much wider window (Jan 1 of last year through the end of two years out), so future events stay visible while navigation stays fast. Thanks to @JoshuaPostema for the precise report (#250).
+- **Events more than ~2 months out no longer disappear from the calendar.** The calendar only loaded a rolling window around today (about 30 days back and 60 days forward), so events further out silently dropped from every view , Month, Agenda, and the rest , and paging ahead showed empty grids. This was purely a display limit: the events were always saved and simply reappear once you update. The calendar now loads a much wider window (Jan 1 of last year through the end of two years out), so future events stay visible while navigation stays fast. Thanks to @JoshuaPostema for the precise report (#250).
 
 ## [1.14.2] – 2026-08-17
 
 ### Integrations
-- **OAuth sign-in returns you to the right place behind a reverse proxy.** After connecting Google or Microsoft (calendar, tasks, or the bus tracker), the post-connect redirect now uses your configured `APP_URL` instead of an undocumented variable that fell back to `localhost:3000` — so you land back on your dashboard's Integrations page instead of an unreachable address. The connection itself always worked; only the redirect afterward was wrong. Thanks to @c-jw for the precise report (#245).
+- **OAuth sign-in returns you to the right place behind a reverse proxy.** After connecting Google or Microsoft (calendar, tasks, or the bus tracker), the post-connect redirect now uses your configured `APP_URL` instead of an undocumented variable that fell back to `localhost:3000` , so you land back on your dashboard's Integrations page instead of an unreachable address. The connection itself always worked; only the redirect afterward was wrong. Thanks to @c-jw for the precise report (#245).
 
 ## [1.14.1] – 2026-08-17
 
 ### Dashboard
-- **The dashboard no longer flashes and rebuilds every few minutes.** Background data refreshes now happen silently — the dashboard stays on screen and updates in place, instead of every widget briefly blanking to a loading skeleton on each refresh.
+- **The dashboard no longer flashes and rebuilds every few minutes.** Background data refreshes now happen silently , the dashboard stays on screen and updates in place, instead of every widget briefly blanking to a loading skeleton on each refresh.
 
 ### Calendar
-- **The agenda view lists all of your events.** It no longer caps each day at five and hides the rest behind a "+N more" line — since the agenda scrolls, every event across the next 30 days is shown.
+- **The agenda view lists all of your events.** It no longer caps each day at five and hides the rest behind a "+N more" line , since the agenda scrolls, every event across the next 30 days is shown.
 - **The "+N more" button on the month and multi-week views is an easier touch target.** Tapping it still opens a popup listing that day's hidden events; the button is now bigger and simpler to hit on a wall display.
 
 ## [1.14.0] – 2026-08-17
@@ -683,7 +836,7 @@ Dates and times now follow the household's time zone wherever Prism decides what
 
 ### Calendar
 - **Meals now sit at the bottom of each day cell in cards mode.** The events lead the cell, and the day's chores, tasks, and meals are grouped in a delineated band pinned to the bottom (meals last), so the schedule and the day's plan read as separate zones.
-- **Day view is available at more widget sizes.** The single-day timeline no longer needs a very wide calendar widget — it's offered wherever the week view is.
+- **Day view is available at more widget sizes.** The single-day timeline no longer needs a very wide calendar widget , it's offered wherever the week view is.
 
 ### On-screen keyboard
 - **The touch keyboard now works inside pop-up dialogs** (for example, posting a message). Previously the first key tap closed the dialog and lost the keystroke, Shift dismissed the keyboard, and dropdowns were hard to land on a touch display. Typing, Shift/capitals, and dropdowns are all reliable now.
@@ -696,7 +849,7 @@ Dates and times now follow the household's time zone wherever Prism decides what
 
 ### Screensaver
 - **Refreshed screensaver templates.** The calendar (or tonight's meals) is the hero; the clock, weather and messages are small, aligned accents floating over one clean photo region, calmer and less cluttered, with everything sitting fully on-screen.
-- **The calendar's controls now work on the screensaver.** You can change the view, toggle hide-hours, and use the other calendar controls directly on the screensaver without it dismissing on the first tap — and the screensaver's calendar keeps its own view, independent of the dashboard calendar.
+- **The calendar's controls now work on the screensaver.** You can change the view, toggle hide-hours, and use the other calendar controls directly on the screensaver without it dismissing on the first tap , and the screensaver's calendar keeps its own view, independent of the dashboard calendar.
 
 ### Weather
 - **Sunrise, sunset, moonrise and moonset now show their times** along the sun/moon arc. The arc and the hourly timeline appear only when the widget is tall enough to draw them cleanly, so a short widget no longer clips them.

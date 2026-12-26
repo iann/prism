@@ -19,7 +19,7 @@
 .husky/local/
 
 # Dependencies
-node_modules/
+node_modules
 
 # Build outputs
 .next/
@@ -145,8 +145,6 @@ nul
 # Claude Code artifacts
 transcript*.json
 
-# Lighthouse reports
-lighthouse-*
 /public/twemoji/
 /public/maplibre/
 

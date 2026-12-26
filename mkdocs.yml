@@ -1,6 +1,7 @@
 site_name: Prism
 site_description: A subscription-free, self-hosted family dashboard.
 site_url: https://sandydargoport.github.io/prism/
+copyright: This site counts visits without cookies.
 repo_url: https://github.com/sandydargoport/prism
 repo_name: sandydargoport/prism
 edit_uri: edit/master/docs/
@@ -13,9 +14,9 @@ theme:
   custom_dir: overrides
   logo: assets/logo.svg
   favicon: assets/logo.svg
-  font:
-    text: Inter
-    code: JetBrains Mono
+  # The typefaces are served from docs/assets/fonts (landing.css), so a visit
+  # asks no other site for them.
+  font: false
   features:
     - navigation.instant
     - navigation.tracking
@@ -82,13 +83,22 @@ extra_css:
   - stylesheets/extra.css
   - stylesheets/landing.css
 
+extra_javascript:
+  - javascripts/landing.js
+  - javascripts/strips.js
+
 extra:
+  # overrides/partials/integrations/analytics/cloudflare.html
+  analytics:
+    provider: cloudflare
+    token: 82a81bdb77d74ce58c58ea3da1d4c73e
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/sandydargoport/prism
 
 nav:
   - Home: index.md
+  - Features: features-index.md
   - Screenshots: screenshots.md
   - Get Started:
       - Install: getting-started/install.md
@@ -109,6 +119,7 @@ nav:
       - Photos: features/PHOTOS.md
       - Travel map: features/TRAVEL.md
       - Weekend ideas: features/WEEKEND.md
+      - Maintenance: features/MAINTENANCE.md
       - School bus: features/BUS.md
       - Birthdays: features/BIRTHDAYS.md
       - Languages: features/LANGUAGES.md
@@ -117,7 +128,7 @@ nav:
       - On your phone: features/MOBILE.md
       - Update check: features/TELEMETRY.md
   - Integrations:
-      - Services Prism works with: integrations.md
+      - Works with Prism: integrations.md
       - Apple iCloud: features/ICLOUD.md
       - Grocery cart: features/KROGER.md
       - Home Assistant: home-assistant.md
@@ -129,7 +140,7 @@ nav:
 # Two reasons something might be here:
 #   - Engineering reference (the *-review*, code-review-modalities, etc.)
 #   - SEO-only landing pages we want indexed by Google/LLM crawlers but
-#     not surfaced to users browsing the docs (alternatives, features-index).
+#     not surfaced to users browsing the docs (alternatives).
 #     They stay in the build → sitemap.xml → are crawlable, but don't
 #     appear in the side nav.
 not_in_nav: |
@@ -144,6 +155,5 @@ not_in_nav: |
   /decisions-log.md
   /api-auth-levels.md
   /alternatives.md
-  /features-index.md
   /features/global-input-system.md
   /demo-deployment.md

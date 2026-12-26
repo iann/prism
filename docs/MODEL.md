@@ -58,6 +58,7 @@ Editor directions start at the editor of a screen, for example Editor > Screen >
 |---|---|---|---|
 | Name | `displays.name` | unchanged | Editor > Screen > This screen (saves on Done) |
 | Normally (what it shows) | `displays.dashboard_id`, null for the household's dashboard | unchanged | Editor > Screen > Shows > Normally |
+| When upright (shown while taller than wide) | `displays.portrait_dashboard_id`, null for the same as Normally | new (#1569) | Editor > Screen > Shows > When upright |
 | Switches (set times, bus time) | `displays.switches` | unchanged | Editor > Screen > Shows |
 | Stays awake, per switch | `staysAwake` on each entry of `displays.switches`; absent is on for bus time, off for set times | unchanged | Editor > Screen > Shows, in the switch's row |
 | Idle after | screen key `prism-screensaver-timeout` | unchanged | Editor > Screen > When idle |
@@ -91,6 +92,8 @@ Editor directions start at the editor of a screen, for example Editor > Screen >
 | Notices | screen key `prism-screen-attention` | unchanged | Editor > Screen > Advanced |
 | Safe zones | screen key `prism:screen-safe-zones` | unchanged; the photo frame fits itself to them | none |
 | Reported size | `displays.screen_width`, `displays.screen_height` | unchanged | none; the screen reports it |
+| Not a wall screen (the set-up card put away, #1003) | browser `prism:not-a-screen` | unchanged | Dashboard of an unnamed device > Not a wall screen |
+| Device checklist showing (#1003) | browser `prism:device-checklist` | unchanged | shows after set-up, until Done |
 | Timeline (retired) | `displays.timeline_id`, table `timelines`, both unread | kept unread, dropped after the release | none |
 
 ### Dashboard

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test';
 import { loginViaAPI, logout, getFirstParent, FamilyMember } from './helpers/auth';
 import { waitForQuiet } from './helpers/network';
 
@@ -71,22 +71,22 @@ test.describe('Calendar', () => {
     await page.goto('/calendar');
     await waitForQuiet(page);
 
-    // View switcher buttons are inside a bordered container
-    const viewSwitcher = page.locator('.border.rounded-md');
+    // The view switcher is a menu button that names the active view.
+    const viewSwitcher = page.locator('.wall-view-menu');
+    const trigger = viewSwitcher.getByRole('button').first();
+    await expect(trigger).toBeVisible({ timeout: 5000 });
 
-    // Try switching to Month view
-    const monthBtn = viewSwitcher.getByRole('button', { name: 'Month' });
-    if (await monthBtn.isVisible({ timeout: 3000 })) {
-      await monthBtn.click();
-      await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 });
-    }
+    // Switch to Day view.
+    await trigger.click();
+    await page.getByRole('button', { name: 'Day', exact: true }).click();
+    await expect(trigger).toContainText('Day', { timeout: 5000 });
+    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 });
 
-    // Try switching to Day view
-    const dayBtn = viewSwitcher.getByRole('button', { name: 'Day' });
-    if (await dayBtn.isVisible({ timeout: 3000 })) {
-      await dayBtn.click();
-      await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 });
-    }
+    // Switch back to Month view.
+    await trigger.click();
+    await page.getByRole('button', { name: 'Month', exact: true }).click();
+    await expect(trigger).toContainText('Month', { timeout: 5000 });
+    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 });
   });
 
   test('add event button is visible for parents', async ({ page }) => {

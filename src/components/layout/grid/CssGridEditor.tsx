@@ -20,12 +20,13 @@ import {
 import { EyeOff, Moon } from 'lucide-react';
 import { WidgetBgOverrideProvider, WidgetEmptyReportContext } from '@/components/widgets/WidgetContainer';
 import { shownWhenIdle } from '@/components/screensaver/calmMode';
-import { getWidgetStyle, getWidgetContentStyle, getTextColorClass, getWidgetOutlineClass } from './gridWidgetStyles';
+import { designRows, getWidgetCell, getWidgetContentStyle } from './gridWidgetStyles';
 import type { EditorTheme } from './gridEditorTypes';
 import { useEmptyWidgets } from './useEmptyWidgets';
 import { canHideWhenEmpty, hidesWhenEmpty } from './hideWhenEmpty';
 import type { WidgetConfig } from '@/lib/hooks/useLayouts';
 import { overlappingIds } from '../arrangement';
+import { useEditingOnPhone } from '@/lib/hooks/useEditingOnPhone';
 
 type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'se' | 'sw';
 
@@ -61,6 +62,10 @@ export interface CssGridEditorProps {
    * picked and set to stay.
    */
   fadedIds?: ReadonlySet<string>;
+  /** See CssGridDisplayProps: glass cards that stay drop their glass, while the canvas shows it idle. */
+  idleClear?: boolean;
+  /** The rows of the frame the design is fitted to, when it is (the photo frame's). */
+  frameRows?: number;
 }
 
 /** Set for the rest of this task, so the click a drop ends with is not a tap. */
@@ -89,8 +94,13 @@ export function CssGridEditor({
   idleToggles = false,
   hideEmptyByDefault = false,
   fadedIds,
+  idleClear = false,
+  frameRows,
 }: CssGridEditorProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  // On a phone the picture is a preview (#1536): a tap picks a widget, and
+  // the buttons in the list move and size it.
+  const previewOnly = useEditingOnPhone();
   const { emptyIds, reporterFor } = useEmptyWidgets();
   const [editMode, setEditMode] = useState<EditMode>('move');
   const [resizePreview, setResizePreview] = useState<{
@@ -162,13 +172,15 @@ export function CssGridEditor({
     if (selectedWidget !== id) {
       onSelectWidget(id);
       setEditMode('move');
+    } else if (previewOnly) {
+      return;
     } else if (editMode === 'move') {
       setEditMode('resize');
     } else {
       onSelectWidget(null);
       setEditMode('move');
     }
-  }, [selectedWidget, editMode, onSelectWidget]);
+  }, [selectedWidget, editMode, onSelectWidget, previewOnly]);
 
   // Reset mode when widget is deselected externally
   const handleDeselect = useCallback(() => {
@@ -302,6 +314,12 @@ export function CssGridEditor({
     return { x: w.x, y: w.y, w: w.w, h: w.h };
   }, [resizePreview]);
 
+  // Each widget as the screen draws it: its corner is one of the design's own.
+  const rows = designRows(visibleWidgets, frameRows);
+  const cellOf = (w: WidgetConfig) => getWidgetCell(w, {
+    cols, rows, clear: idleClear && w.backgroundColor === 'glass' && !fadedIds?.has(w.i),
+  });
+
   const activeWidget = activeId ? visibleWidgets.find(w => w.i === activeId) : null;
 
   return (
@@ -328,16 +346,18 @@ export function CssGridEditor({
           <DraggableWidget
             key={w.i}
             widget={w}
+            look={cellOf(w)}
             pos={getWidgetPos(w)}
             isSelected={selectedWidget === w.i}
             isDragging={activeId === w.i}
-            editMode={selectedWidget === w.i ? editMode : 'move'}
+            editMode={selectedWidget === w.i && !previewOnly ? editMode : 'move'}
+            previewOnly={previewOnly}
             onSelect={handleWidgetClick}
             overlaps={overlapping.has(w.i)}
             onResizeStart={handleResizeStart}
             renderWidget={renderWidget}
             theme={theme}
-            onToggleIdle={idleToggles ? handleToggleIdle : undefined}
+            onToggleIdle={idleToggles && !previewOnly ? handleToggleIdle : undefined}
             faded={fadedIds?.has(w.i) ?? false}
             reportEmpty={reporterFor(w.i)}
             emptyHidden={!emptyIds.has(w.i) ? null
@@ -353,6 +373,7 @@ export function CssGridEditor({
         {activeWidget ? (
           <DragOverlayContent
             widget={activeWidget}
+            look={cellOf(activeWidget)}
             cellSize={cellSize}
             margin={margin}
             renderWidget={renderWidget}
@@ -366,33 +387,33 @@ export function CssGridEditor({
 // Drag overlay — follows pointer with grid snapping
 function DragOverlayContent({
   widget,
+  look,
   cellSize,
   margin,
   renderWidget,
 }: {
   widget: WidgetConfig;
+  look: ReturnType<typeof getWidgetCell>;
   cellSize: number;
   margin: number;
   renderWidget: (widget: WidgetConfig) => React.ReactNode;
 }) {
-  const widgetStyle = getWidgetStyle(widget);
   const contentStyle = getWidgetContentStyle(widget);
-  const textClass = getTextColorClass(widget);
-  const outlineClass = getWidgetOutlineClass(widget);
 
   return (
     <div
       style={{
         width: widget.w * cellSize + (widget.w - 1) * margin,
         height: widget.h * cellSize + (widget.h - 1) * margin,
-        ...widgetStyle,
         opacity: 0.85,
       }}
-      className={`rounded-lg border-2 border-primary shadow-lg ${textClass} ${outlineClass}`}
+      className="rounded-lg border-2 border-primary shadow-lg"
     >
       <WidgetBgOverrideProvider value={{ hasCustomBg: !!widget.backgroundColor, textColor: widget.textColor, textOpacity: widget.textOpacity, gridLineOpacity: widget.gridLineOpacity, cellBackgroundColor: widget.cellBackgroundColor, cellBackgroundOpacity: widget.cellBackgroundOpacity }}>
-        <div className="h-full w-full overflow-hidden" style={{ pointerEvents: 'none', ...contentStyle }}>
-          {renderWidget(widget)}
+        <div className={`h-full w-full ${look.className}`} style={{ pointerEvents: 'none', ...look.style }} {...look.data}>
+          <div className="h-full w-full overflow-hidden" style={contentStyle}>
+            {renderWidget(widget)}
+          </div>
         </div>
       </WidgetBgOverrideProvider>
     </div>
@@ -402,6 +423,7 @@ function DragOverlayContent({
 // Individual draggable widget cell
 interface DraggableWidgetProps {
   widget: WidgetConfig;
+  look: ReturnType<typeof getWidgetCell>;
   pos: { x: number; y: number; w: number; h: number };
   isSelected: boolean;
   isDragging: boolean;
@@ -418,10 +440,13 @@ interface DraggableWidgetProps {
   emptyHidden: 'always' | 'idle' | null;
   /** Covers another widget, or is covered (#1520). */
   overlaps?: boolean;
+  /** Drawn on a phone, too small to drag or resize (#1536). */
+  previewOnly?: boolean;
 }
 
 function DraggableWidget({
   widget,
+  look,
   pos,
   isSelected,
   isDragging,
@@ -435,21 +460,19 @@ function DraggableWidget({
   reportEmpty,
   emptyHidden,
   overlaps = false,
+  previewOnly = false,
 }: DraggableWidgetProps) {
   const inMoveMode = isSelected && editMode === 'move';
   const inResizeMode = isSelected && editMode === 'resize';
 
   // Drags in move mode, and unselected too, so the first drag moves it (#1520).
-  const draggable = !inResizeMode;
+  const draggable = !inResizeMode && !previewOnly;
   const { attributes, listeners, setNodeRef } = useDraggable({
     id: widget.i,
-    disabled: inResizeMode,
+    disabled: !draggable,
   });
 
-  const widgetStyle = getWidgetStyle(widget);
   const contentStyle = getWidgetContentStyle(widget);
-  const textClass = getTextColorClass(widget, '');
-  const outlineClass = getWidgetOutlineClass(widget);
   const hasCustomBg = !!widget.backgroundColor;
 
   // Ring color: blue for move, orange for resize
@@ -463,15 +486,15 @@ function DraggableWidget({
     <div
       ref={setNodeRef}
       data-editor-widget={widget.i}
-      className={`group relative ${inResizeMode ? '' : 'cursor-grab active:cursor-grabbing'} ${ringClass} ${isDragging ? 'opacity-30' : ''}`}
+      className={`group relative ${!draggable ? '' : 'cursor-grab active:cursor-grabbing'} ${ringClass} ${isDragging ? 'opacity-30' : ''}`}
       style={{
         gridColumn: `${pos.x + 1} / span ${pos.w}`,
         gridRow: `${pos.y + 1} / span ${pos.h}`,
         // In move mode: disable browser scrolling so dnd-kit handles drag.
         // In resize mode: disable scrolling on handles (set per-handle below).
         // Unselected: keep touch-manipulation for normal scrolling.
-        ...(inMoveMode ? { touchAction: 'none' } : {}),
-        ...widgetStyle,
+        ...(inMoveMode && draggable ? { touchAction: 'none' } : {}),
+        borderRadius: look.style?.borderRadius,
       }}
       onClick={(e) => { e.stopPropagation(); onSelect(widget.i); }}
       {...(draggable ? listeners : {})}
@@ -498,13 +521,18 @@ function DraggableWidget({
           onClick + dnd-kit listeners. */}
       <WidgetBgOverrideProvider value={{ hasCustomBg, textColor: widget.textColor, textOpacity: widget.textOpacity, gridLineOpacity: widget.gridLineOpacity, cellBackgroundColor: widget.cellBackgroundColor, cellBackgroundOpacity: widget.cellBackgroundOpacity }}>
         <WidgetEmptyReportContext.Provider value={reportEmpty}>
+          {/* The same cell the screen draws, inside the editor's own frame and
+              labels, which the rules for a cell over a photo would clear. */}
           <div
-            className={`h-full w-full overflow-hidden transition-opacity duration-300 ${textClass} ${outlineClass} ${emptyHidden && !faded ? 'opacity-50' : ''}`}
-            style={{ pointerEvents: 'none', ...contentStyle, ...(faded ? { opacity: CANVAS_FADED_OPACITY } : {}) }}
+            className={`h-full w-full ${look.className} transition-opacity duration-300 ${emptyHidden && !faded ? 'opacity-50' : ''}`}
+            style={{ pointerEvents: 'none', ...look.style, ...(faded ? { opacity: CANVAS_FADED_OPACITY } : {}) }}
+            {...look.data}
             data-faded={faded || undefined}
             data-editor-content
           >
-            {renderWidget(widget)}
+            <div className="h-full w-full overflow-hidden" style={contentStyle}>
+              {renderWidget(widget)}
+            </div>
           </div>
         </WidgetEmptyReportContext.Provider>
       </WidgetBgOverrideProvider>
@@ -519,7 +547,7 @@ function DraggableWidget({
       )}
 
       {/* Mode label — visible when selected */}
-      {isSelected && !isDragging && (
+      {isSelected && !isDragging && !previewOnly && (
         <div className={`absolute top-1 left-1/2 -translate-x-1/2 z-10 text-white rounded-full px-2 py-0.5 flex items-center gap-1 pointer-events-none text-3xs font-medium shadow-xs ${
           inResizeMode ? 'bg-warning/90' : 'bg-blue-500/90'
         }`}>
@@ -542,7 +570,7 @@ function DraggableWidget({
       )}
 
       {/* Hint: tap again to switch mode */}
-      {isSelected && !isDragging && (
+      {isSelected && !isDragging && !previewOnly && (
         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-10 bg-black/60 text-white rounded-full px-2 py-0.5 pointer-events-none text-4xs shadow-xs whitespace-nowrap">
           Tap to {inResizeMode ? 'deselect' : 'resize'}
         </div>

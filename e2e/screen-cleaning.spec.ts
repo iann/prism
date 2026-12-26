@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './helpers/test';
 
 // This spec touches only the seeded test service. Never run it against a
 // household database; see e2e/calendar-geometry.spec.ts for the DB gate.

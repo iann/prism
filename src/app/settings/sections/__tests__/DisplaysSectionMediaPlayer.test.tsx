@@ -8,6 +8,11 @@ jest.mock('@/components/providers/TimeFormatProvider', () => ({
   useTimeFormat: () => ({ timeFormat: '12h' }),
 }));
 
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), refresh: jest.fn() }),
+  usePathname: () => '/settings',
+}));
+
 jest.mock('@/lib/hooks/useLayouts', () => ({
   useLayouts: (() => {
     const layouts = [

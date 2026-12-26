@@ -174,12 +174,22 @@ describe('the Screen tab (#1326, #1349)', () => {
     expect(sheet.querySelector('[data-screen-scope]')!.textContent).toBe('Kitchen · This screen');
     expect(sentence()).toBe('Kitchen shows Bus. Mon to Fri, 16:00 to 18:00 it shows Home. Idle for 2 minutes, it becomes a photo frame. At night nothing changes.');
     // Normally first, then the switch, each with its swatch, name, words and Edit.
-    expect(Array.from(sheet.querySelectorAll('[data-row-name]')).map((n) => n.textContent)).toEqual(['Normally', 'Set times']);
+    expect(Array.from(sheet.querySelectorAll('[data-row-name]')).map((n) => n.textContent)).toEqual(['Normally', 'When upright', 'Set times']);
     expect(summary(normally())).toBe('Bus');
     expect(summary(rows()[0]!)).toBe('Home · Mon to Fri, 16:00 to 18:00');
     expect(screen.getByText('Higher rows win where times overlap. Times are in the household time zone.')).toBeTruthy();
     expect(screen.getByText('Night changes how the screen idles. To show a different dashboard in the evening, add a time above.')).toBeTruthy();
   });
+
+  it.each([['a named screen', {}], ['an unnamed device', { screenId: null, deviceNamed: false }]])(
+    'Device checklist shows what to set on the device, and folds away again, on %s (#1003)', async (_what, props) => {
+      render(<Harness {...props} />);
+      expect(document.querySelector('[data-device-steps]')).toBeNull();
+      await act(async () => { press('Device checklist'); });
+      expect(document.querySelectorAll('[data-device-steps] li')).toHaveLength(4);
+      await act(async () => { press('Device checklist'); });
+      expect(document.querySelector('[data-device-steps]')).toBeNull();
+    });
 
   it('the sentence follows each control, before Done', async () => {
     await show({ idle: { day: 'photos', night: 'photos', switch: DEFAULT_NIGHT } });
@@ -196,10 +206,10 @@ describe('the Screen tab (#1326, #1349)', () => {
     expect(Array.from(after.options).map((o) => o.textContent)).toEqual(['30 sec', '1 min', '2 min', '10 min', '1 hour', 'Never']);
     expect(document.querySelector('[data-idle-head="night"]')!.textContent).toBe('At night (dusk to dawn)');
     const day = screen.getByLabelText('By day it shows') as HTMLSelectElement;
-    expect(Array.from(day.options).map((o) => o.textContent)).toEqual(['The dashboard, quieter', 'A photo frame', 'The night sky']);
+    expect(Array.from(day.options).map((o) => o.textContent)).toEqual(['The dashboard, quieter', 'A photo frame', 'The night sky', 'The weather sky', 'Slow colours', 'The season', 'Shuffle']);
     const night = screen.getByLabelText('At night it shows') as HTMLSelectElement;
     expect(night.value).toBe('same');
-    expect(Array.from(night.options).map((o) => o.textContent)).toEqual(['Same as by day', 'The dashboard, quieter', 'The night sky', 'Screen off']);
+    expect(Array.from(night.options).map((o) => o.textContent)).toEqual(['Same as by day', 'The dashboard, quieter', 'The night sky', 'The weather sky', 'Slow colours', 'The season', 'Shuffle', 'Screen off']);
     // Same as by day follows the day's look.
     pick('By day it shows', 'sky');
     expect(seen.idle).toEqual({ source: 'sky' });
@@ -213,6 +223,22 @@ describe('the Screen tab (#1326, #1349)', () => {
     expect(seen.idle).toEqual({ source: 'sky' });
     expect(Array.from((screen.getByLabelText('Darker at night') as HTMLSelectElement).options).map((o) => o.textContent))
       .toEqual(['Not darker', '25%', '50%', '75%']);
+  });
+
+  it('Shuffle by day shows which backgrounds it picks from, and keeps at least one (#1113)', async () => {
+    await show({ idle: { day: 'shuffle', night: 'sky', switch: DEFAULT_NIGHT } });
+    const picker = document.querySelector('[data-shuffle-picker="day"]')!;
+    expect(picker).toBeTruthy();
+    expect(document.querySelector('[data-shuffle-picker="night"]')).toBeNull();
+    const on = () => Array.from(picker.querySelectorAll('[aria-pressed="true"]')).map((b) => b.textContent);
+    // A new Shuffle picks from the drawn backgrounds.
+    expect(on()).toEqual(['Weather sky', 'Slow colours', 'The season']);
+    fireEvent.click(within(picker as HTMLElement).getByText('Night sky'));
+    expect(on()).toEqual(['Night sky', 'Weather sky', 'Slow colours', 'The season']);
+    expect(JSON.parse(localStorage.getItem('prism-screen-day')!).shuffle).toEqual({ day: ['sky', 'weather', 'gradient', 'seasons'] });
+    for (const name of ['Night sky', 'Weather sky', 'Slow colours', 'The season']) fireEvent.click(within(picker as HTMLElement).getByText(name));
+    // The last one stays on.
+    expect(on()).toEqual(['The season']);
   });
 
   it('a screen that never idles greys the night column and says why', async () => {
@@ -430,6 +456,30 @@ describe('Shows: Normally and the switches (#1282, #1326, #1349)', () => {
     expect(seen.plan!.dashboardId).toBe(HOME);
   });
 
+  it('When upright offers Same as Normally, which stores null, and each dashboard, and the sentence says it (#1569)', async () => {
+    await show({ plan: { dashboardId: HOME, switches: [] } });
+    const upright = document.querySelector<HTMLElement>('[data-upright-row]')!;
+    expect(summary(upright)).toBe('Same as Normally');
+    unfold(upright);
+    const select = screen.getByLabelText('When upright') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Same as Normally', 'Home', 'Bus']);
+    pick('When upright', BUS);
+    expect(seen.plan!.portraitDashboardId).toBe(BUS);
+    expect(summary(document.querySelector<HTMLElement>('[data-upright-row]')!)).toBe('Bus');
+    expect(document.querySelector('[data-screen-sentence]')!.textContent).toMatch(/^Kitchen shows Home, and Bus when turned upright\./);
+    pick('When upright', '');
+    expect(seen.plan!.portraitDashboardId).toBeNull();
+  });
+
+  it('a device nobody named still shows When upright, and opening it asks for a name first (#1569)', async () => {
+    await show({ screenId: null, plan: null, deviceNamed: false });
+    const upright = document.querySelector<HTMLElement>('[data-upright-row]')!;
+    expect(upright).toBeTruthy();
+    expect(summary(upright)).toBe('Same as Normally');
+    unfold(upright);
+    expect(screen.queryByLabelText('When upright')).toBeNull();
+  });
+
   it('+ Add a time adds a row on every day from this quarter hour, and its days and hours change in it', async () => {
     await show();
     press('Add a time');
@@ -645,8 +695,8 @@ describe('a device nobody named (#1267, #1349, #1527)', () => {
   it('starts with Name this screen, which asks for the name, with Or it is, and names it (#1448)', async () => {
     await show({ screenId: null, plan: null, deviceNamed: false });
     const button = screen.getByRole('button', { name: 'Name this screen' });
-    // At the top: straight after the scope line, before the sentence and Shows.
-    expect(document.querySelector('[data-screen-scope]')!.nextElementSibling).toBe(button);
+    // At the top: straight after the scope line's row, before the sentence and Shows.
+    expect(document.querySelector('[data-screen-scope]')!.parentElement!.nextElementSibling).toBe(button);
     await act(async () => { press('Name this screen'); });
     expect(screen.queryByRole('button', { name: 'Name this screen' })).toBeNull();
     const form = document.querySelector<HTMLElement>('[data-name-top] [data-name-device-form]')!;

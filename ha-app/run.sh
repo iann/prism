@@ -28,7 +28,9 @@ REDIS_DATA=/data/redis
 
 # bashio is HA's tiny helper for reading options, but to avoid the
 # dependency we read JSON directly via jq. jq is part of base.
-opt() { jq -r ".$1 // empty" "$OPTIONS"; }
+# `values` drops only null: `// empty` also dropped false, so turning
+# anonymous_stats off did nothing.
+opt() { jq -r ".$1 | values" "$OPTIONS"; }
 
 LOG_LEVEL="$(opt log_level || echo info)"
 BUNDLED_DB="$(opt bundled_db || echo true)"
@@ -52,6 +54,10 @@ if [ -n "$FRAME_ANCESTORS" ]; then
     export ALLOWED_FRAME_ANCESTORS="$FRAME_ANCESTORS"
 fi
 
+# Everything Prism saves goes under /data, which outlives an add-on update.
+# Without this, profile pictures, recipe pictures and backups went into the
+# container and were lost with it.
+export PRISM_DATA_ROOT=/data
 mkdir -p "$PHOTOS_ROOT"
 export PRISM_PHOTO_ROOT="$PHOTOS_ROOT"
 
@@ -94,6 +100,11 @@ if [ "$BUNDLED_DB" = "true" ]; then
     # .lock": No such file or directory. See issue #81.
     mkdir -p /run/postgresql
     chown postgres:postgres /run/postgresql
+
+    # An add-on update can bring a newer Postgres major than the one that
+    # created the data (#1570). Upgrade it first; refuse to start on failure
+    # rather than let Postgres reject the directory.
+    /pg-upgrade.sh "$PG_DATA" || die "the bundled database could not be upgraded to this image's Postgres"
 
     log "Starting bundled postgres"
     # On failure, surface the server log — pg_ctl only says "could not start

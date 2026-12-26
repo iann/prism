@@ -50,6 +50,8 @@ type Entry = {
   online: boolean;
   /** The dashboard it shows (null is the default) and its switches (#1282). */
   dashboardId: string | null;
+  /** Shown instead while turned upright (#1569). */
+  portraitDashboardId?: string | null;
   switches: ScreenSwitch[];
   settings: ScreenSettings;
   width: number | null;
@@ -60,6 +62,11 @@ type Size = { width: number; height: number };
 
 /** What a screen that never reported its size is shown as. */
 const FALLBACK: Size = { width: 1920, height: 1080 };
+/**
+ * The same on a phone. The phone draws the whole screen at its own sharpness
+ * before shrinking it, and at 1920 × 1080 that is about 1 GB in Safari.
+ */
+const PHONE_FALLBACK: Size = { width: 1280, height: 800 };
 /** Common sizes, offered after the screens that show a dashboard. */
 const COMMON: Size[] = [
   { width: 1920, height: 1080 },
@@ -71,8 +78,12 @@ const COMMON: Size[] = [
 ];
 /** The editing note is renewed this often while the page is open. */
 const RENEW_MS = 60 * 1000;
-/** On a phone the picture is above the panels and takes no more of the height than this. */
+/** Above the panels, the picture takes no more of the height than this. */
 const PICTURE_MAX_HEIGHT = 0.45;
+/** On a phone it stays pinned to the top while the panels scroll (#1536), so it takes less. */
+const PINNED_MAX_HEIGHT = 0.3;
+/** The page's side padding on a phone (`px-4`), both sides, in px. */
+const PHONE_GUTTERS = 32;
 /** Beside the panels, the room kept under the picture for its caption (#1348), in px. */
 const CAPTION_ROOM = 48;
 /** From this width the panels sit beside the picture (Tailwind's `lg`). */
@@ -104,7 +115,7 @@ export type SizeChoice = { key: string; label: string; size: Size; group: 'shows
  * of cards, not the dashboard's grid, so it is not offered (#1280).
  */
 export function sizeChoices(dashboard: Pick<Layout, 'id' | 'isDefault'>, displays: Pick<Entry, 'id' | 'name' | 'dashboardId' | 'switches' | 'width' | 'height'>[]): SizeChoice[] {
-  const shows = (d: Pick<Entry, 'dashboardId' | 'switches'>) => screenShows({ dashboardId: d.dashboardId, switches: d.switches ?? [] }, dashboard);
+  const shows = (d: Pick<Entry, 'dashboardId' | 'portraitDashboardId' | 'switches'>) => screenShows({ dashboardId: d.dashboardId, portraitDashboardId: d.portraitDashboardId ?? null, switches: d.switches ?? [] }, dashboard);
   const sized = displays.filter((d) => d.width && d.height && d.width >= MOBILE_BREAKPOINT);
   const screen = (d: Pick<Entry, 'id' | 'name' | 'width' | 'height'>, group: 'shows' | 'other'): SizeChoice => {
     const size = { width: d.width!, height: d.height! };
@@ -120,6 +131,12 @@ export function sizeChoices(dashboard: Pick<Layout, 'id' | 'isDefault'>, display
     })),
     ...sized.filter((d) => !shows(d)).map((d) => screen(d, 'other')),
   ];
+}
+
+/** The choice the editor opens at: a screen that shows the dashboard, or a common size with no such screen. */
+export function startChoice(choices: SizeChoice[], onPhone: boolean): string {
+  const { width, height } = onPhone ? PHONE_FALLBACK : FALLBACK;
+  return choices.find((c) => c.group === 'shows')?.key ?? `${width}x${height}`;
 }
 
 export function CanvasEditor(target: { screenId: string; startDashboardId?: string } | { dashboardId: string }) {
@@ -139,6 +156,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
   const [problem, setProblem] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const pinRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const aboveRef = useRef<HTMLDivElement>(null);
   const belowRef = useRef<HTMLDivElement>(null);
@@ -200,7 +218,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     () => (dashboard && displays ? sizeChoices(dashboard, displays) : []),
     [dashboard, displays],
   );
-  const firstChoice = choices.find((c) => c.group === 'shows')?.key ?? `${FALLBACK.width}x${FALLBACK.height}`;
+  const firstChoice = startChoice(choices, narrow);
   const picked = choices.find((c) => c.key === (choice ?? firstChoice));
   const size: Size = screen
     ? (screen.width && screen.height ? { width: screen.width, height: screen.height } : FALLBACK)
@@ -260,7 +278,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
         // Done sends the screen's own settings, and the dashboard it shows
         // and its switches (#1282) when they changed; Cancel sends nothing.
         const changes = changedSettings(original.current, host.settings);
-        const plan: ScreenPlan = { dashboardId: host.dashboardId, switches: host.switches };
+        const plan: ScreenPlan = { dashboardId: host.dashboardId, portraitDashboardId: host.portraitDashboardId ?? null, switches: host.switches };
         const planChanged = !samePlan(originalPlan.current, plan);
         if (Object.keys(changes).length > 0 || planChanged) {
           const res = await fetch(`/api/displays/${screen.id}`, {
@@ -278,7 +296,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
       }
       if (saved) {
         const at = layouts.find((l) => l.id === chosen.current?.id) ?? startedOn.current;
-        const showing = showingOf(at, { id: screen.id, plan: { dashboardId: host.dashboardId, switches: host.switches } });
+        const showing = showingOf(at, { id: screen.id, plan: { dashboardId: host.dashboardId, portraitDashboardId: host.portraitDashboardId ?? null, switches: host.switches } });
         if (showing.length > 1) toastAcrossLoad(savedMessage(showing));
       }
       if (ownScreenId() === screen.id) {
@@ -314,7 +332,7 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
       settings[SCREEN_DAY_KEY] = serializeScreenDay(household);
     }
     original.current = { ...settings };
-    const plan: ScreenPlan = { dashboardId: screen?.dashboardId ?? null, switches: [...(screen?.switches ?? [])] };
+    const plan: ScreenPlan = { dashboardId: screen?.dashboardId ?? null, portraitDashboardId: screen?.portraitDashboardId ?? null, switches: [...(screen?.switches ?? [])] };
     originalPlan.current = { ...plan, switches: [...plan.switches] };
     const next: RemoteEditHost = {
       displayId: screen?.id ?? null,
@@ -328,10 +346,10 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
       onDashboard: (layoutId, isDefault) => { chosen.current = { id: layoutId, isDefault }; },
       onFinish: (saved) => { void finishRef.current(saved); },
       unsaved: () => Object.keys(changedSettings(original.current, next.settings)).length > 0
-        || !samePlan(originalPlan.current, { dashboardId: next.dashboardId, switches: next.switches }),
+        || !samePlan(originalPlan.current, { dashboardId: next.dashboardId, portraitDashboardId: next.portraitDashboardId ?? null, switches: next.switches }),
       pending: () => ({
         keys: Object.keys(changedSettings(original.current, next.settings)),
-        plan: !samePlan(originalPlan.current, { dashboardId: next.dashboardId, switches: next.switches }),
+        plan: !samePlan(originalPlan.current, { dashboardId: next.dashboardId, portraitDashboardId: next.portraitDashboardId ?? null, switches: next.switches }),
       }),
       // The heading says the new name at once.
       onRenamed: (name) => setDisplays((list) => list?.map((d) => (d.id === next.displayId ? { ...d, name } : d)) ?? list),
@@ -376,6 +394,13 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     if (!el) return;
     const side = window.matchMedia(SIDE_BY_SIDE);
     const measure = () => {
+      if (window.innerWidth < MOBILE_BREAKPOINT) {
+        // Pinned (#1536). Only a new width measures it again: a phone's
+        // address bar and keyboard change the height while the page scrolls.
+        const width = document.documentElement.clientWidth - PHONE_GUTTERS;
+        setRoom((was) => (was.width === width ? was : { width, height: window.innerHeight * PINNED_MAX_HEIGHT }));
+        return;
+      }
       const r = el.getBoundingClientRect();
       // The caption under the picture keeps its line in the box (#1348).
       setRoom({ width: r.width, height: side.matches ? Math.max(0, r.height - CAPTION_ROOM) : window.innerHeight * PICTURE_MAX_HEIGHT });
@@ -393,6 +418,18 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
     return Math.min(room.width / size.width, room.height / size.height);
   }, [room, size.width, size.height]);
   const shown = { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
+
+  // How much of the top the pinned picture covers, for what scrolls under it (#1536).
+  const [pinned, setPinned] = useState(0);
+  useLayoutEffect(() => {
+    const el = pinRef.current;
+    if (!el) return;
+    const measure = () => setPinned(narrow ? el.getBoundingClientRect().height : 0);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [narrow, src, shown.height]);
 
   // The screen itself goes back to what it shows; another device to the list.
   const back = self ? '/' : screenId ? LIST : dashboardPath(dashboard);
@@ -418,7 +455,9 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
   const groups: Array<[SizeChoice['group'], string]> = [['shows', 'Screens that show it'], ['size', 'Sizes'], ['other', 'Other screens']];
   return (
     <main
-      className="min-h-dvh bg-background text-foreground lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)_min(30rem,36vw)] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden"
+      // The list keeps its own place on a phone (CoordinateEditor); the browser's would move it twice.
+      className="min-h-dvh bg-background text-foreground max-md:[overflow-anchor:none] lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)_min(30rem,36vw)] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden"
+      style={{ '--canvas-pin': `${pinned}px` } as React.CSSProperties}
       data-canvas-editor
     >
       <header className="px-4 pt-[max(1rem,env(safe-area-inset-top))] lg:col-start-1 lg:row-start-1 lg:px-6">
@@ -471,10 +510,12 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
           </div>
         )}
       </header>
-      <div className="px-4 lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:px-6 lg:pb-6">
+      {/* On a phone these wrappers draw no box, so the picture stays pinned over the whole page (#1536). */}
+      <div className="max-md:contents px-4 lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:px-6 lg:pb-6">
         {/* The frame draws the canvas's toggles here, In use | Idle and Day | Night (#1348). */}
-        <div ref={aboveRef} className="shrink-0" data-canvas-above />
-        <div ref={boxRef} className="flex w-full flex-col items-center lg:min-h-0 lg:flex-1" data-canvas-room>
+        <div ref={aboveRef} className="shrink-0 max-md:px-4" data-canvas-above />
+        <div ref={boxRef} className="flex w-full flex-col items-center max-md:contents lg:min-h-0 lg:flex-1" data-canvas-room>
+          <div ref={pinRef} className="max-md:sticky max-md:top-0 max-md:z-20 max-md:flex max-md:justify-center max-md:bg-background max-md:px-4 max-md:pb-2 max-md:pt-[max(0.5rem,env(safe-area-inset-top))] md:contents" data-canvas-pin>
           {src && scale > 0 && (
             <div
               className="relative shrink-0 overflow-hidden rounded-xl bg-black shadow-xl ring-1 ring-border"
@@ -493,8 +534,9 @@ export function CanvasEditor(target: { screenId: string; startDashboardId?: stri
               )}
             </div>
           )}
+          </div>
           {/* And what it draws, under it. */}
-          <div ref={belowRef} className="w-full shrink-0" style={shown.width ? { maxWidth: shown.width } : undefined} data-canvas-below />
+          <div ref={belowRef} className="w-full shrink-0 max-md:px-4" style={shown.width && !narrow ? { maxWidth: shown.width } : undefined} data-canvas-below />
         </div>
       </div>
       {/* The frame draws its editing panels and dialogs here. */}

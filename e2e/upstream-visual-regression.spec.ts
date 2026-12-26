@@ -3,7 +3,7 @@
  * from the synthetic CI seed; see e2e/helpers/upstream.ts and the CI workflow.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test';
 import { loginViaAPI } from './helpers/auth';
 import { resetAll } from './helpers/reset';
 import {

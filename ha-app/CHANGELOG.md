@@ -4,6 +4,159 @@ The add-on ships the same Prism release as the standalone Docker image, so these
 notes are the release notes for the whole app. Earlier releases are on the
 [full changelog](https://sandydargoport.github.io/prism/CHANGELOG/).
 
+## [1.40.3] – 2026-12-26
+
+### Fixed
+- **Name this screen** now says when blocked cookies keep the browser from remembering its name. Thanks @stan270. (#749)
+
+## [1.40.2] – 2026-12-26
+
+### Fixed
+- **Travel opens in a browser without 3D graphics.** It showed "Something went wrong" in place of the page. It now opens on your list of places and says why there is no map. (#1668)
+- **Emoji in event titles and headings show in colour on a Raspberry Pi kiosk.** They were blank: Chromium preferred Prism's bundled emoji font over the Pi's own, and could not draw the bundled one. Prism now uses the device's emoji font when it has one and downloads nothing extra. A screen with no emoji font gets a new bundled font that Chromium draws, half the size of the old one. Clock digits never switch to the emoji font. ([#1393](https://github.com/sandydargoport/prism/pull/1393))
+
+## [1.40.1] – 2026-12-26
+
+### Fixed
+- **Settings can create and delete backups on Docker Compose.** The app had no permission to write to the `backups` folder. New installs and `scripts/update.sh` now give it access and the folder still belongs to you. The nightly backup was not affected.
+- **Month with Cards shows readable events on a busy day.** A day with many chores and meals squeezed its events to thin slivers. Events that fit are now full size and the rest are in "+3 more". (#1690)
+
+## [1.40.0] – 2026-12-25
+
+### Added
+- **Install Prism with one command.** If you have Docker, one `docker run` starts everything, with nightly backups and https included. Docker Compose and the Home Assistant add-on stay and get every release at the same time, and you can move between the Docker installs with a backup. See [Install](https://sandydargoport.github.io/prism/getting-started/install/#one-command).
+- **The Points widget is in German** when the language is set to Deutsch. Thanks @AryanPatelx for the translation. (#1656)
+
+### Changed
+- **The Docker image is a third smaller to download**, about 340 MB instead of 500 MB. It no longer brings graphics and video libraries that Prism never used.
+
+### Fixed
+- **Restoring a backup puts everything back.** **Settings > Backups > Restore** said it worked, but on a Prism that already had data it left most changes in place. It now replaces everything with the backup. A damaged or half-finished backup is refused and nothing changes. You sign in again after a restore.
+- **Home Assistant: pictures and backups survive an update.** Profile pictures, recipe pictures and backups were saved inside the add-on and lost each time it updated. They are now kept in `/data`. Pictures added before this update need adding once more.
+- **Home Assistant: the backup buttons work.** Create, restore and clear looked for a database the add-on does not have.
+- **Home Assistant: `anonymous_stats: false` is respected.** Turning it off had no effect. It now stops the weekly anonymous update check.
+
+## [1.39.0] – 2026-12-25
+
+### Added
+- **Try Prism in your browser.** The [demo](https://sandydargoport.github.io/prism/demo/) is the real app with a made-up family, and there is nothing to install. What you change stays in your browser and goes away after you close it.
+
+### Fixed
+- **Snow, leaves and rain are easier to see on a large screen.** On the idle screen they were the same few pixels on every screen. They now grow with it: twice the size on a 1080p wall. Phones are unchanged.
+- **The Calendar shows the whole date on a tablet.** Under 1280 pixels wide it was cut, down to one letter on a small tablet. The View and Add Event buttons are icons there, and a long date takes two lines.
+- **The Chores title fits on a small tablet.** It was cut to "Chor…". On a screen under 1024 pixels wide, **History** and **Add reminder** are now in the **⋮** menu, as on a phone.
+- **Messages are solid.** One such as "Added 7 ingredients to shopping list!" was see-through, so the page showed through its words. Its close button is easy to see too.
+
+## [1.38.1] – 2026-12-25
+
+### Fixed
+- **Nobody is listed twice in the calendar.** On a new install, two screens opening at the same moment could each create everyone's calendar group, so every name showed twice for good. Updating removes the extra ones and keeps every calendar.
+- **A browser that blocks cookies is told so.** A PIN was accepted and then asked for again with no explanation. The sign-in page and PIN prompts now say that cookies are blocked. Thanks @Aarpit688 for the fix. (#1641)
+
+## [1.38.0] – 2026-12-25
+
+### Added
+- **Other ports for https.** When another program already uses port 80 or 443, set `HTTP_PORT` and `HTTPS_PORT` in `.env`. The defaults are unchanged.
+
+### Changed
+- **No outlines on the photo frame and night sky** unless you turn them on, in **More > Edit layout > Screen**, under **Advanced**. A screen where someone already chose keeps its choice.
+- **New installs hide the empty hours in the Day and Week views.** Auto-fit keeps an hour either side of what is on the calendar. Existing installs keep all 24 hours; switch in **Manage calendars > Calendar Hours**. In the Day view, Auto-fit now also counts chores, tasks and meals with a time, which it could hide before.
+- The demo family has a full week.
+
+### Fixed
+- On a new install, **Split** in the calendar's Day view could show only the Family events the first time the calendar opened. Everyone's events are there now.
+- **The plane flies for your own last chore.** Ticking the last of your chores due today on the Chores page now plays it. It used to play only under **Manage**, grouped by person, and waited for every chore in your column, even one due another day.
+- On the photo frame and night sky, the calendar's Agenda no longer has a white bar behind today's heading in light mode.
+- On the photo frame and night sky, colours that carry meaning are back: goal progress bars, people's dots and avatars, travel dots, calendar event marks and the shopping progress bar.
+- Amounts on the shopping list, such as "2 loaves", are readable in light mode on a Glass widget over a photo.
+
+## [1.37.1] – 2026-12-25
+
+### Fixed
+- **A new install answers on https:// too.** Nginx, which serves that address, had no certificate and restarted in a loop. The installer now makes one, and leaves an existing one alone. On an older install, run `bash scripts/make-certificate.sh`. (#1631)
+- **The pre-built Docker install works on an empty machine.** The old steps fetched a file that builds from source, without the source. The new ones are `git clone`, then `bash scripts/install.sh --prebuilt`, and updates download the new image too. Installs that build from source are unchanged.
+- **The demo family opens.** With `PRISM_DEMO_SEED=true` a new install showed the setup wizard instead of the made-up family.
+- **Every release gets its Docker image.** The Raspberry Pi half was built by emulation, which hung or failed for 1.34.0, 1.35.0, 1.36.0 and, at first, 1.37.0. Both halves now build on real machines of their kind.
+
+## [1.37.0] – 2026-12-24
+
+### Fixed
+- Editing a screen from a phone uses far less memory, which could crash the tab on an iPhone (#1557): the picture of the screen uses smaller photos, one at a time, with no blur or motion. The screen itself is unchanged.
+- The calendar's Agenda, in Cards, no longer outlines each event when **Grid lines** is off, and the dashboard calendar's **View** menu offers **Cards** and **Inline blocks** in Agenda too.
+- The calendar list no longer shows a light block behind today's heading and all-day events on the idle screen, or on a widget with no fill over a photo.
+- With the sign-in wall on, signing in on the sign-in page now carries over to the page it opens, which still asked for a PIN until it was reloaded.
+- The WiFi QR code in Babysitter Info shows even when nothing else has been added there.
+
+### Changed
+- **Reload**, under **More**, now brings the current version of Prism after an update, by dropping the browser's saved copy first. If Prism does not answer, it is a plain reload. It replaces **Clear Cache & Reload** in Settings > Backup.
+- **Photos in pages** (#1613): the Photos page has numbered pages in place of Load more, and filters cover the whole library. In Select, **Select page** and **Select all** (every photo matching the filters), **Shift-click** selects a range and dragging across photos selects them.
+
+### Added
+- **Arrange a dashboard from a phone** (#1536): in **More > Edit a screen**, the picture of the screen stays at the top while you scroll. Tap a widget in the list, then move and size it with buttons (Left, Right, Up, Down, Narrower, Wider, Shorter, Taller); hold one to keep going. Dragging on the small picture is off on a phone.
+- **Set up a wall screen from a phone** (#1003): a device not set up as a screen shows a QR code and a short code. Scan it, sign in as a parent, and pick the screen's name and dashboard on the phone; the screen switches in a few seconds, then shows a short checklist for the device itself (awake, pinned, charger, brightness). **More > Edit layout > Screen > Device checklist** shows it again. A code works once and lasts 10 minutes. On a laptop, **Not a wall screen** puts the card away.
+- **A WiFi widget.** A dashboard of your own can add a QR code that joins the household's WiFi, with the network's name under it, from More > Edit layout > Widgets. It uses the network saved in Settings > Babysitter Info.
+- **Copy a chore** (#1610): a chore's edit form has **Copy**, which keeps every field and saves it as a new chore.
+
+## [1.36.1] – 2026-12-21
+
+### Fixed
+- **Goals no longer lose points** (#1611): a recurring goal no longer swallows a week it didn't reach; those points flow on to the goals below. **Redeem** (was Reset) now spends the points, so a redeemed goal starts again at 0 and any extra points move on to the goals below, and it works per child, so one child can redeem a shared goal while the others keep their progress (#1602).
+
+### Added
+- **Goal history** (#1612): a count such as ×3 next to each child shows how many times they reached that goal.
+
+## [1.36.0] – 2026-12-21
+
+### Added
+- **More idle backgrounds, and Shuffle** (#1113): a screen can idle over **The weather sky** (clouds, rain or snow for the weather now, coloured by the time of day), **Slow colours** (soft colours drifting through the day) or **The season** (snow, blossom, fireflies or falling leaves). **Shuffle** picks one of the backgrounds you tick each time the screen goes idle, never the same twice running. Set them in **More > Edit layout > Screen > When idle**.
+- **More than one countdown** (#1594): a Countdown widget can count to several dates. The nearest is the big number and the others are rows under it, with dates already passed last. Add them under **More dates** in its settings. **Count down to this** on an event now adds the event as one more date, and keeps the date the widget already counted to.
+- **Goals for one child** (#1288): a goal can be for everyone or for some children, picked under **For** when adding or editing it. Only their points fill it, and other children's points go on to the next goal that is theirs. Existing goals stay for everyone.
+
+## [1.35.0] – 2026-12-20
+
+### Added
+- **Each day's forecast on the Meals page.** With weather set up, each day from today on shows its weather icon and high/low beside the date, the same forecast as the Calendar's week view. Past days and days beyond the forecast show nothing. ([#1251](https://github.com/sandydargoport/prism/issues/1251))
+- **A Sun arc widget.** A dashboard of your own can add the sun arc from Glance in More > Edit layout > Widgets: today's path of the sun, the sun at now, and today's timed events as beads, drawn to fit the widget. ([#995](https://github.com/sandydargoport/prism/issues/995))
+- **Count down to this.** An event's sheet has Count down to this, which points the dashboard's Countdown widget at the event, and adds a Countdown when the dashboard has none. A toast confirms it. ([#1593](https://github.com/sandydargoport/prism/issues/1593))
+
+## [1.34.1] – 2026-12-20
+
+### Added
+- **A dashboard for when a screen is turned upright.** A named screen can show a second dashboard while it is taller than wide, set in More > Edit layout > Screen > Shows > When upright, and goes back to its Normally dashboard when turned back. Its times still win over both. ([#1569](https://github.com/sandydargoport/prism/issues/1569))
+
+### Fixed
+- **The meals list loads while a repeating meal is being deleted.** Deleting a repeating meal at the moment its later dates were being made could make the Meals page fail to load once.
+
+## [1.34.0] – 2026-12-19
+
+### Added
+- **Update from Settings.** On a Docker install, **Settings > About > Update now** updates Prism in one click after `sudo ./scripts/install-updater.sh` is run once on the computer Prism runs on. Prism only asks for the update; a watcher on that computer runs it, so the app gets no Docker access. Without the watcher the card shows the command, and a Home Assistant add-on points to Home Assistant's own Update and Auto update. ([#1584](https://github.com/sandydargoport/prism/issues/1584))
+- **Countdown widget.** A new dashboard widget shows the days until a date, or the days since it, counted in the household time zone. The date is typed in or taken from a calendar event, and an option counts the last day in hours. ([#1231](https://github.com/sandydargoport/prism/issues/1231))
+- **Copy an event.** The event sheet has a Copy button that opens a new event filled in from the one you tapped, so you only change the date or time. ([#1491](https://github.com/sandydargoport/prism/issues/1491))
+- **Maintenance reminders in the app.** More > Maintenance lists reminders by next due date with add, edit, delete and Mark done, and a Maintenance widget shows what is due in the next two weeks. ([#1444](https://github.com/sandydargoport/prism/issues/1444))
+- **Custom chore categories.** Parents can add, rename and delete chore categories and pick the emoji for every category, built-in ones too, under Chores > the header menu > Manage categories; deleting a category moves its chores to Other. ([#841](https://github.com/sandydargoport/prism/issues/841))
+- **Choose the order of the dock.** Settings > Features > Dock order lists the dock's pages from left to right, and the up and down arrows move each one. ([#1174](https://github.com/sandydargoport/prism/issues/1174))
+- **Repeating meals.** When adding a meal, **Repeat** offers the same choices as an event or a task, including Custom, such as pizza every Friday. Deleting one of its meals asks whether to delete that meal or that one and every later one. ([#1572](https://github.com/sandydargoport/prism/issues/1572))
+
+### Changed
+- **What is finished takes less room.** On the dashboard's Chores widget, a chore ticked today becomes one slim, quieter line at the end of the list, and a list with nothing left says "All done today". ([#1004](https://github.com/sandydargoport/prism/issues/1004))
+- **Clearer glass on the Photo look.** Cards over a photo in light mode are lighter and clearer, so more of the photo shows through while text stays readable. ([#1179](https://github.com/sandydargoport/prism/issues/1179))
+- **Hardening batch.** Photo source updates return only the listed columns, source tokens from a request are stored encrypted, backup restore no longer uses a shell, and several routes check their inputs, sessions and rate limits more strictly. ([#1535](https://github.com/sandydargoport/prism/issues/1535))
+
+### Fixed
+- **Adding a shopping item on a tablet works.** Shopping's "Add an item" box has a **+** button to tap, and Enter on Prism's own on-screen keyboard now submits the field it is in, as a hardware Enter does, so other fields that add on Enter work from that keyboard too. ([#1585](https://github.com/sandydargoport/prism/issues/1585))
+- **A screen setting changed during a sync is kept.** On a named screen, a setting changed while the screen was sending its settings to the server could be put back to the old value and never sent. It is now kept and sent on the next round.
+
+### Internal
+- **API auth levels from the code.** docs/api-auth-levels.md is now generated from the guard each route handler calls, and Repo hygiene fails when it is stale or a handler is unguarded and not allowlisted. ([#1532](https://github.com/sandydargoport/prism/issues/1532))
+- **Voice typing on a wall display.** The https guide and Help now explain what the keyboard's mic key needs on a kiosk opened by an http:// address: Google Chrome, the secure-origin flag, a reboot and a microphone. ([#1508](https://github.com/sandydargoport/prism/issues/1508))
+- **CI builds the app once.** Each pull request's run builds the app in one job and the browser test jobs share it, and browser tests answer weather from a stand-in instead of the live service, so an outage there no longer fails CI. ([#1534](https://github.com/sandydargoport/prism/issues/1534))
+
+## [1.33.1] – 2026-12-19
+
+### Fixed
+- **The Home Assistant add-on opens a database made by an older Postgres.** 1.32.0 and 1.33.0 shipped Postgres 19, which could not open a bundled database made by Postgres 18, so an existing install stopped starting after the update. The add-on now upgrades the database at start and keeps the data as it was in `/data/postgres.pg18`. The add-on also names its Postgres version, so a base image update no longer changes it. ([#1570](https://github.com/sandydargoport/prism/issues/1570))
+
 ## [1.33.0] – 2026-12-15
 
 ### Added

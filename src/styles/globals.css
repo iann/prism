@@ -4,6 +4,8 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The 'Prism Emoji' faces behind --font-emoji live in emoji-font.css. */
+
 /* `inline` is required, not cosmetic. Every colour here resolves through a
    variable the theme system rewrites at runtime (--background, --radius,
    --theme-font and the rest), and a plain @theme snapshots those against
@@ -85,13 +87,9 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 
-  /* Emoji come from the platform, but only for emoji codepoints: the face is
-     range-limited in fonts.css so it can never claim a digit, a letter or
-     punctuation. Without that, a text face that fails to load hands the
-     clock's figures and the temperature to Noto's bitmap emoji — grey, soft
-     and wrong. Do not bundle Noto Color Emoji as a webfont either: on Linux
-     Chromium that face shadows the working local font but paints its emoji
-     glyphs blank. */
+  /* The device's colour emoji font, else the bundled one, and only for emoji
+     codepoints, so it can never claim a digit, a letter or punctuation. See
+     emoji-font.css. */
   --font-emoji: 'Prism Emoji', emoji;
   --font-sans:
     var(--theme-font, var(--font-inter, Inter)), Inter Fallback,
@@ -667,6 +665,8 @@ html[data-wallpaper] .widget-cell[data-fill="none"] {
   --foreground: 0 0% 100%;
   --card-foreground: 0 0% 100%;
   --muted-foreground: 0 0% 90%;
+  --secondary-foreground: 0 0% 100%;
+  --accent-foreground: 0 0% 100%;
   --background: 0 0% 0%;
   --primary: 0 0% 100%;
   color: hsl(var(--foreground));
@@ -707,6 +707,26 @@ html[data-wallpaper] [data-sun-arc] { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 
   backdrop-filter: blur(12px) saturate(1.2) !important;
 }
 
+/* On a card drawn fully clear over the photo, and on the photo frame and night
+   sky (.prism-screensaver-flat), there is no glass to take: the
+   card colour is still the theme's, so in light mode it was a white block
+   behind white text. The pinned day stays clear, and the rows are cut off
+   where it ends. Only the top edge is cut. */
+.prism-screensaver-flat [data-agenda-day-pin][data-stuck],
+.widget-cell.idle-clear [data-agenda-day-pin][data-stuck],
+html[data-wallpaper] .widget-cell[data-corner][data-fill="glass"] [data-agenda-day-pin][data-stuck],
+html[data-wallpaper] .widget-cell[data-fill="none"] [data-agenda-day-pin][data-stuck] {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.prism-screensaver-flat [data-agenda-rail],
+.widget-cell.idle-clear [data-agenda-rail],
+html[data-wallpaper] .widget-cell[data-corner][data-fill="glass"] [data-agenda-rail],
+html[data-wallpaper] .widget-cell[data-fill="none"] [data-agenda-rail] {
+  clip-path: inset(var(--pin-over, 0px) -100vw -100vh);
+}
+
 /* Water (#799, docs/DESIGN.md "Water"). While a wallpaper shows, the clock and
    weather corner tiles sit straight on the photo, awake as on the idle screen,
    over the shade WallpaperBackground draws under them. */
@@ -724,6 +744,8 @@ html[data-wallpaper] .widget-cell[data-fill="glass"]:not([data-corner]):not(.idl
   --card-foreground: 36 45% 94%;
   --popover-foreground: 36 45% 94%;
   --muted-foreground: 36 18% 82%;
+  --secondary-foreground: 36 45% 94%;
+  --accent-foreground: 36 45% 94%;
   --background: 30 15% 6%;
   --card: 30 15% 9%;
   --muted: 30 10% 22%;
@@ -3075,6 +3097,15 @@ body:has(.wall-display) [role='dialog'] select {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* A progress bar keeps its fill there (data-keep-bg), in the light ink the
+   text gets: the theme's own can be as dark as the photo. */
+.prism-screensaver-flat [role="progressbar"] { --primary: 0 0% 100%; }
+/* The unfilled part of a goal's bar: faint, so the person's colour leads. The
+   theme's own is near white in light mode. */
+.prism-screensaver-flat [data-bar-track],
+.widget-cell.idle-clear [data-bar-track],
+html[data-wallpaper] .widget-cell[data-fill="none"] [data-bar-track] { background-color: rgb(255 255 255 / 0.2); }
 
 /**
  * Widget drift — slow ambient motion, for the panel's sake.

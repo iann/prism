@@ -20,7 +20,7 @@ import { useWeekStartsOn } from '@/lib/hooks/useWeekStartsOn';
 import { DAYS_SHORT_ARRAY } from '@/lib/constants/days';
 import { useDateLabels } from '@/lib/hooks/useDateLabels';
 import type { CalendarEvent } from '@/types/calendar';
-import { useCardCapacity } from '@/lib/hooks/useCardCapacity';
+import { useCardCapacity, useMeasuredHeight } from '@/lib/hooks/useCardCapacity';
 import type { DayBucket } from '@/lib/hooks/useWeekViewData';
 import { CardHeightProbe, ChipProbe, DayEventList, DayOverflowPopover, DroppableOverlayCell, SpanningEventRows, useChipMetrics, useDayDroppable, type ChipMetrics, type OverlayItemRef } from './cells';
 import { splitDay, useDayPageTick, useDayPagingEnabled } from '@/lib/hooks/useDayPaging';
@@ -345,14 +345,21 @@ function DayCardsCell({
 }) {
   const { timeFormat, displayTimezone } = useTimeFormat();
   const overlayItemCount = bucket ? bucket.meals.length + bucket.chores.length + bucket.tasks.length : 0;
-  // Reserve ~22px for the popover trigger; each overlay row is ~24px (sm card)
-  // plus the cell's 4px gap-1 separator. 20px under-reserved enough that event
-  // rows pushed overlay items into clipped territory on dense days.
-  const popoverHeight = 28 + overlayItemCount * 26;
+  // Chores, tasks and meals are always drawn, so their space comes off the day
+  // whether or not events fold. Taking it off only when they fold let a day
+  // decide every event fitted, then squeeze each one to a sliver (#1690). Both
+  // heights are measured, since a fixed number goes stale with the text size.
+  const { ref: overlayRef, height: overlayHeight } = useMeasuredHeight();
+  const { ref: triggerRef, height: triggerHeight } = useMeasuredHeight();
+  const cellGap = 2; // matches `gap-0.5` on the cell below
 
   const { cellRef, fitWithOverflow, fitWithoutOverflow } = useCardCapacity({
     cardHeight,
-    popoverHeight,
+    headerHeight: bucket ? (overlayHeight ?? 0) + cellGap : 0,
+    popoverHeight: triggerHeight || cardHeight,
+    gap: cellGap,
+    // A day full of chores has room for no event: "+N more" holds them all.
+    minVisible: 0,
   });
 
   const fallback = FALLBACK_VISIBLE_CARDS;
@@ -386,7 +393,7 @@ function DayCardsCell({
               onEventClick(event);
             }}
             className={cn(
-              'wall-month-event-card flex w-full items-center text-left border-border bg-calendar-surface text-2xs px-1.5 py-0.5 rounded border shadow-sm truncate hover:bg-accent transition-colors leading-tight gap-1',
+              'wall-month-event-card flex w-full shrink-0 items-center text-left border-border bg-calendar-surface text-2xs px-1.5 py-0.5 rounded border shadow-sm truncate hover:bg-accent transition-colors leading-tight gap-1',
               isCalendarEventPast(
                 event.startTime,
                 event.endTime,
@@ -407,30 +414,35 @@ function DayCardsCell({
         );
       })}
       {hidden.length > 0 && (
-        <div onClick={(e) => e.stopPropagation()}>
-          <DayOverflowPopover date={date} hiddenEvents={hidden} onEventClick={onEventClick} page={page} />
+        <div ref={triggerRef} className="shrink-0" onClick={(e) => e.stopPropagation()}>
+          <DayOverflowPopover
+            date={date}
+            hiddenEvents={hidden}
+            onEventClick={onEventClick}
+            page={page}
+            triggerClassName="min-h-0 py-px leading-tight"
+          />
         </div>
       )}
       {/* Meals/chores/tasks overlay floats to the bottom of the cell, inside a
           faint theme-aware band (when populated) that delineates it from events. */}
       {bucket && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          // See the note in MultiWeekView: this band is inset on purpose.
-          data-day-overlay
-          className={cn(
-            'mt-auto',
-            overlayItemCount > 0 && 'rounded-md bg-muted/60 px-1.5 py-1 ring-1 ring-border/50',
-          )}
-        >
-          <DroppableOverlayCell
-            date={date}
-            bucket={bucket}
-            size="xs"
-            layout="row"
-            enableDnd={enableDnd}
-            onItemClick={onItemClick}
-          />
+        <div ref={overlayRef} className="mt-auto shrink-0">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            // See the note in MultiWeekView: this band is inset on purpose.
+            data-day-overlay
+            className={cn(overlayItemCount > 0 && 'rounded-md bg-muted/60 px-1.5 py-1 ring-1 ring-border/50')}
+          >
+            <DroppableOverlayCell
+              date={date}
+              bucket={bucket}
+              size="xs"
+              layout="row"
+              enableDnd={enableDnd}
+              onItemClick={onItemClick}
+            />
+          </div>
         </div>
       )}
     </div>

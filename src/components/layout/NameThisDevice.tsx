@@ -12,6 +12,7 @@
  */
 import * as React from 'react';
 import { useEffect, useState } from 'react';
+import { CookiesBlockedNotice } from '@/components/auth/CookiesBlockedNotice';
 import { resetSyncBase, syncScreenSettings } from '@/lib/displays/displaySettingsSync';
 import { releaseHeldSettings } from '@/lib/displays/remoteEdit';
 import { cn } from '@/lib/utils';
@@ -134,6 +135,7 @@ export function NameThisDevice({ shows, onNamed, chip, field, autoOpen = false, 
       onSubmit={(e) => { e.preventDefault(); if (name.trim()) void become({ name }); }}
       data-name-device-form
     >
+      <CookiesBlockedNotice message="This browser is blocking cookies, so it can't remember its name." />
       <span className="text-body">Name it as a screen, for example the room it is in.</span>
       <div className="flex flex-wrap items-center gap-2">
         <input
