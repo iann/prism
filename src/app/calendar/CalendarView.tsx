@@ -510,7 +510,6 @@ function CalendarViewHydrated() {
                 variant="outline"
                 size="sm"
                 onClick={handleNoSchoolWithAuth}
-                className="h-9"
                 title={t('toolbar.noSchool')}
                 aria-label={t('toolbar.noSchool')}
               >
