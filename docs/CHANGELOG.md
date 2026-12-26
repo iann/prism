@@ -4,6 +4,8 @@ All notable changes to Prism are documented in this file.
 
 ## Unreleased
 
+## [1.40.3] – 2026-12-26
+
 ### Fixed
 - **Name this screen** now says when blocked cookies keep the browser from remembering its name. Thanks @stan270. (#749)
 

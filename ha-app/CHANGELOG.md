@@ -4,6 +4,11 @@ The add-on ships the same Prism release as the standalone Docker image, so these
 notes are the release notes for the whole app. Earlier releases are on the
 [full changelog](https://sandydargoport.github.io/prism/CHANGELOG/).
 
+## [1.40.3] – 2026-12-26
+
+### Fixed
+- **Name this screen** now says when blocked cookies keep the browser from remembering its name. Thanks @stan270. (#749)
+
 ## [1.40.2] – 2026-12-26
 
 ### Fixed
