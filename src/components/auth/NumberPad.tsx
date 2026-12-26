@@ -57,7 +57,7 @@ export function NumberPad({ onKeyPress, onBackspace, disabled = false, size = 'c
     return (
       <div className={cn('flex w-full flex-col gap-1.5', className)} data-pin-pad={size} data-pin-letters>
         {LETTER_ROWS.map((row) => (
-          <div key={row} className="flex justify-center gap-1">
+          <div key={row} className="flex justify-center gap-0.5">
             {[...row].map((ch) => (
               <button
                 key={ch}

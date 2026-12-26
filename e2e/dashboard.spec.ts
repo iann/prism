@@ -176,7 +176,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
   test.setTimeout(90_000);
   test.use({ viewport: { width: 1920, height: 1080 }, hasTouch: true });
 
-  test('a tap shows the tab and presses nothing; the tab opens the dock; both go when quiet', async ({ page }) => {
+  test('a control acts on the first tap; a background tap shows the tab; the tab opens the dock; both go when quiet', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.setItem('prism:auto-hide-ui', 'true'));
     await page.clock.install();
     expect((await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: process.env.E2E_PIN || '1234' } })).ok(), 'precondition: login must succeed').toBe(true);
@@ -186,6 +186,20 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
     const rect = (sel: string) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
     // The CSS slide runs on real time, not the installed clock.
     const settled = (sel: string, test: (r: { top: number; bottom: number }) => boolean) => expect.poll(async () => test(await rect(sel)), { timeout: 5_000 }).toBe(true);
+    // A tap on the dashboard surface, not on a control.
+    const tapBackground = async () => {
+      const at = await page.evaluate(() => {
+        const interactive = 'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [role="menuitem"], [role="option"], [role="tab"], [role="combobox"], [contenteditable="true"]';
+        for (let y = 60; y < window.innerHeight - 60; y += 40) {
+          for (let x = 60; x < window.innerWidth - 60; x += 40) {
+            const el = document.elementFromPoint(x, y);
+            if (el && !el.closest(interactive) && !el.closest('[data-dock]') && !el.closest('[data-dock-menu]')) return { x, y };
+          }
+        }
+        return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      });
+      await page.touchscreen.tap(at.x, at.y);
+    };
     try {
       await page.goto(`/d/${layout.slug}`);
       const add = page.getByRole('button', { name: 'Add task' }).first();
@@ -196,8 +210,17 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await settled('[data-dock-menu-tab]', (r) => r.top >= 1080);
       await expect(dock).toHaveAttribute('aria-hidden', 'true');
 
-      // A tap on a control brings the tab and does not press the control.
+      // A control acts on the first tap (#1003) and does not bring the tab.
       await add.tap();
+      const addDialog = page.getByRole('dialog', { name: 'Add Task' });
+      await expect(addDialog).toBeVisible({ timeout: 5_000 });
+      await expect(tab, 'a control does not bring the Menu tab').toBeHidden();
+      await expect(dock).toHaveAttribute('aria-hidden', 'true');
+      await addDialog.getByRole('button', { name: 'Close' }).click();
+      await expect(addDialog).toBeHidden();
+
+      // A tap on the dashboard surface brings the tab and presses nothing.
+      await tapBackground();
       await expect(tab).toBeVisible();
       await settled('[data-dock-menu-tab]', (r) => Math.abs(r.bottom - 1080) <= 1 && r.top < 1080);
       await expect(page.getByRole('dialog'), 'the tap pressed nothing').toHaveCount(0);
@@ -208,7 +231,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await expect(tab).toBeHidden();
 
       // A tap on the tab opens the dock as a drawer from the bottom edge...
-      await page.touchscreen.tap(960, 540);
+      await tapBackground();
       await expect(tab).toBeVisible();
       await tab.tap();
       await expect(dock).not.toHaveAttribute('aria-hidden', 'true');
@@ -220,7 +243,7 @@ test.describe('the wall\'s Menu tab and dock drawer, by touch, at the wall\'s si
       await expect(tab).toBeHidden();
 
       // Pulling the tab up opens the dock too.
-      await page.touchscreen.tap(960, 540);
+      await tapBackground();
       await expect(tab).toBeVisible();
       const box = (await tab.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

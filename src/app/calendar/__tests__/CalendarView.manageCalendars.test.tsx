@@ -9,7 +9,7 @@
  * phone it is in the page header's menu; elsewhere it stays in View options.
  */
 import React from 'react';
-import { act, render, fireEvent, screen } from '@testing-library/react';
+import { act, render, fireEvent, screen, within } from '@testing-library/react';
 
 let mockIsMobile = true;
 
@@ -112,7 +112,7 @@ describe('Manage calendars on a phone (#1314)', () => {
     expect(screen.queryByTestId('header-menu')).toBeNull();
     const viewOptions = screen.getByTestId('view-options');
     expect(viewOptions.textContent).toContain('Manage calendars');
-    fireEvent.click(screen.getByRole('button', { name: 'Manage calendars' }));
+    fireEvent.click(within(viewOptions).getByRole('button', { name: 'Manage calendars' }));
     expect(screen.getByTestId('manage-calendars-modal')).toBeTruthy();
   });
 });

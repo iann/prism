@@ -493,13 +493,29 @@ function CalendarViewHydrated() {
             {/* One Add pill (#879), the height of the header's other
                 buttons; Manage calendars lives in the menu. */}
             {!isMobile && (
-              <Button variant="outline" size="sm" onClick={() => setShowManageCalendars(true)} className="h-9" title={t('toolbar.manageCalendars')}>
-                <CalendarCog className="h-4 w-4 mr-1" />{t('toolbar.manage')}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowManageCalendars(true)}
+                className="h-9"
+                title={t('toolbar.manageCalendars')}
+                aria-label={t('toolbar.manageCalendars')}
+              >
+                <CalendarCog className="h-4 w-4 mr-1 md:max-xl:mr-0" />
+                <span className="md:max-xl:hidden">{t('toolbar.manage')}</span>
               </Button>
             )}
             {!isMobile && (
-              <Button variant="outline" size="sm" onClick={handleNoSchoolWithAuth} title={t('toolbar.noSchool')}>
-                <CalendarOff className="h-4 w-4 mr-1" />{t('toolbar.noSchool')}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleNoSchoolWithAuth}
+                className="h-9"
+                title={t('toolbar.noSchool')}
+                aria-label={t('toolbar.noSchool')}
+              >
+                <CalendarOff className="h-4 w-4 mr-1 md:max-xl:mr-0" />
+                <span className="md:max-xl:hidden">{t('toolbar.noSchool')}</span>
               </Button>
             )}
             {!isMobile && (

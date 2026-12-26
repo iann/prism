@@ -488,7 +488,10 @@ function AgendaRowItem({ row, anchor, cards = false, bordered = true }: {
       className={cn(
         'relative w-full text-left flex items-start gap-2 rounded p-(--agenda-row-padding)',
         cards
-          ? 'bg-calendar-surface border border-border shadow-sm hover:bg-calendar-surface text-foreground'
+          ? cn(
+              'bg-calendar-surface shadow-sm hover:bg-calendar-surface text-foreground',
+              bordered && 'border border-border',
+            )
           : 'hover:brightness-95',
         'transition-colors touch-action-manipulation',
         row.dragId && 'cursor-grab active:cursor-grabbing',
