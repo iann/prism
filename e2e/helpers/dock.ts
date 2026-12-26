@@ -28,15 +28,20 @@ export async function tapWallBackground(page: Page, opts: { touch?: boolean } = 
       '[data-auto-hide-keep]',
       '[data-takes-taps]',
     ].join(', ');
-    for (let y = 60; y < window.innerHeight - 60; y += 20) {
-      for (let x = 60; x < window.innerWidth - 60; x += 20) {
-        const el = document.elementFromPoint(x, y);
-        if (el && !el.closest(interactive) && !el.closest('[data-dock]') && !el.closest('[data-dock-menu]')) {
-          return { x, y };
+    const dock = '[data-dock], [data-dock-menu]';
+    const pick = (selector: string) => {
+      for (let y = 4; y < window.innerHeight - 4; y += 8) {
+        for (let x = 4; x < window.innerWidth - 4; x += 8) {
+          const el = document.elementFromPoint(x, y);
+          if (el && !el.closest(selector) && !el.closest(dock)) return { x, y };
         }
       }
-    }
-    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      return null;
+    };
+    // Prefer the bare dashboard surface outside widget cells: repeated taps
+    // there cannot trigger a widget's double-tap-to-magnify.
+    const outsideWidgets = `${interactive}, [data-widget], .widget-cell, .wall-widget-container`;
+    return pick(outsideWidgets) ?? pick(interactive) ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   });
   if (opts.touch) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
