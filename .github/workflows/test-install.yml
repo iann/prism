@@ -68,6 +68,9 @@ permissions:
 env:
   HTTP_PORT: '8080'
   HTTPS_PORT: '8443'
+  # The personal fork keeps nginx behind the `https` Compose profile; the
+  # upstream install checks exercise the https stack, so enable that profile.
+  COMPOSE_PROFILES: https
 
 jobs:
   ha-pg-upgrade:
