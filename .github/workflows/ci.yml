@@ -167,7 +167,8 @@ jobs:
         working-directory: .mcp
 
   migration-replay:
-    name: Migration replay (modality TODO #3)
+    # Quoted so the "#3" is part of the check name the personal ruleset requires.
+    name: "Migration replay (modality TODO #3)"
     needs: same-tree
     if: needs.same-tree.outputs.skip != 'true'
     runs-on: ubuntu-latest
@@ -495,7 +496,8 @@ jobs:
           retention-days: 7
 
   visual-regression:
-    name: Visual regression (modality TODO #2)
+    # Quoted so the "#2" is part of the check name the personal ruleset requires.
+    name: "Visual regression (modality TODO #2)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     needs: [playwright-image, build]
