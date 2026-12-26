@@ -4,6 +4,9 @@ All notable changes to Prism are documented in this file.
 
 ## Unreleased
 
+### Fixed
+- **Name this screen** now says when blocked cookies keep the browser from remembering its name. Thanks @stan270. (#749)
+
 ## [1.40.2] – 2026-12-26
 
 ### Fixed
@@ -15,7 +18,6 @@ All notable changes to Prism are documented in this file.
 ### Fixed
 - **Settings can create and delete backups on Docker Compose.** The app had no permission to write to the `backups` folder. New installs and `scripts/update.sh` now give it access and the folder still belongs to you. The nightly backup was not affected.
 - **Month with Cards shows readable events on a busy day.** A day with many chores and meals squeezed its events to thin slivers. Events that fit are now full size and the rest are in "+3 more". (#1690)
-- **Name this screen** now says when blocked cookies keep the browser from remembering its name. (#749)
 
 ## [1.40.0] – 2026-12-25
 
