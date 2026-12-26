@@ -1,5 +1,6 @@
 ---
-title: Prism, the self-hosted family display
+title: "Prism: a self-hosted family wall calendar and dashboard"
+description: A free self-hosted family calendar for a screen on your wall. It gives each person their own color and runs on a computer in your house.
 template: home.html
 hide:
   - navigation

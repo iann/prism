@@ -23,18 +23,21 @@
  * (#1341): the dashboard and switches are held on the editor page, the
  * screen's settings in its in-memory layer, the idle looks with the editor.
  *
- * A device nobody named keeps its idle rows; Normally and Add a time ask for
+ * A device nobody named edits New and unnamed screens' idle rows (#1527); Normally and Add a time ask for
  * a name first, in place. A dashboard edited with no screen has no Screen tab.
  */
 import * as React from 'react';
 import { useMemo, useState } from 'react';
-import { ArrowUp, ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronRight, Info, Plus, X } from 'lucide-react';
 import { useTimeFormat } from '@/components/providers/TimeFormatProvider';
 import { formatTimeOfDay } from '@/components/calendar/cells/itemTime';
 import { useIdleDimSetting } from '@/components/screensaver/idleDim';
 import { useSkyLocation } from '@/components/screensaver/useIdleBackground';
 import { SCREENSAVER_TIMEOUT_OPTIONS, useScreensaverTimeout } from '@/lib/hooks/useScreensaverTimeout';
 import { useStoredString, writeStored } from '@/lib/hooks/useStoredValue';
+import { DARK_AT_NIGHT } from '@/lib/themes/themeMode';
+import { SHUFFLE_POOL, type ShuffleSource } from '@/lib/ambient';
+import { useShuffleSetting } from '@/components/screensaver/idleDim';
 import { sameIdleBackground, tonight, type IdleBackground, type IdleSource, type IdleSwitch } from '@/lib/idleBackground';
 import { backgroundOf, DEFAULT_SCREEN_DAY, NIGHT_LEVELS } from '@/lib/screenDay';
 import { asDayAndNight, DEFAULT_NIGHT } from '@/lib/throughTheDay';
@@ -46,6 +49,7 @@ import {
   BUS_MINUTE_CHOICES, busWindowOf, EVERY_DAY, MAX_SWITCHES, routesOf, staysAwake,
   type BusSwitch, type ScreenPlan, type ScreenSwitch,
 } from '@/lib/screenSwitches';
+import { DeviceSteps } from '@/components/displays/DeviceChecklist';
 import { NameThisDevice } from './NameThisDevice';
 import { keepPanelFor } from './canvasPanel';
 import { busWindowsInWords, chip, dayChip, field, hhmm, iconButton, note, Swatch, useBusRoutes, type BusRoute } from './sheetRows';
@@ -67,6 +71,9 @@ const WALLPAPER_INTERVALS: [number, string][] = [
   [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes'], [3600, '1 hour'],
 ];
 
+/** Light or dark as a named screen keeps it (#1340), and light by day, dark at night (#1415). */
+const SCREEN_MODES = [['light', 'Light'], ['dark', 'Dark'], [DARK_AT_NIGHT, 'Light by day, dark at night']] as const;
+
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** The day chips, Monday first as a week is read. */
@@ -82,6 +89,10 @@ const LOOKS: { value: IdleSource; label: string }[] = [
   { value: 'dashboard', label: 'The dashboard, quieter' },
   { value: 'photos', label: 'A photo frame' },
   { value: 'sky', label: 'The night sky' },
+  { value: 'weather', label: 'The weather sky' },
+  { value: 'gradient', label: 'Slow colours' },
+  { value: 'seasons', label: 'The season' },
+  { value: 'shuffle', label: 'Shuffle' },
 ];
 const NIGHT_ONLY: { value: IdleSource; label: string }[] = [{ value: 'off', label: 'Screen off' }];
 const SAME = 'same';
@@ -209,17 +220,19 @@ export function ScreenSheet({
   const { level: dim, setLevel: setDim } = useIdleDimSetting();
   // Light or dark: what the screen keeps, or what it shows now until it keeps one.
   const storedMode = useStoredString(THEME_KEY);
-  const mode = storedMode === 'light' || storedMode === 'dark' ? storedMode
+  const mode = storedMode === 'light' || storedMode === 'dark' || storedMode === DARK_AT_NIGHT ? storedMode
     : typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'light';
   // As WallpaperBackground reads them: on unless turned off, 60 seconds unless set.
   const photosOn = useStoredString(WALLPAPER_KEY) !== 'false';
   const storedRotate = Number(useStoredString(WALLPAPER_INTERVAL_KEY));
   const rotate = String(WALLPAPER_INTERVALS.some(([s]) => s === storedRotate) ? storedRotate : DEFAULT_WALLPAPER_INTERVAL);
   // Every row folded when the tab opens.
-  const [openRow, setOpenRow] = useState<number | 'normally' | null>(null);
-  const toggle = (row: number | 'normally') => setOpenRow((o) => (o === row ? null : row));
-  /** On a device with no name: where a name was asked for, before what needs one. */
-  const [askName, setAskName] = useState<'normally' | 'add' | null>(null);
+  const [openRow, setOpenRow] = useState<number | 'normally' | 'upright' | null>(null);
+  const toggle = (row: number | 'normally' | 'upright') => setOpenRow((o) => (o === row ? null : row));
+  /** On a device with no name: where a name was asked for, before what needs one, or at the top (#1448). */
+  const [askName, setAskName] = useState<'top' | 'normally' | 'upright' | 'add' | null>(null);
+  // What to set on the device itself (#1003), from the button beside the scope line.
+  const [checklist, setChecklist] = useState(false);
   /** A switch row making a new dashboard to switch to, and its name so far. */
   const [making, setMaking] = useState<{ row: number; name: string; busy: boolean } | null>(null);
 
@@ -471,6 +484,7 @@ export function ScreenSheet({
   const sentence = screenSentence({
     name,
     normally: normallyName,
+    upright: plan?.portraitDashboardId && exists(plan.portraitDashboardId) ? dashboardName(plan.portraitDashboardId) : null,
     switches,
     dashboardName: (id) => (exists(id) ? dashboardName(id) : null),
     routes: busRoutes,
@@ -488,11 +502,36 @@ export function ScreenSheet({
       <NameThisDevice shows={dashboardName(defaultId)} onNamed={onDeviceNamed} chip={chip} field={field} autoOpen />
     </div>
   );
-  const scope = screenId ? (name ? `${name} · This screen` : 'This screen') : 'Not named yet · This screen';
+  // With no name, the day here is the household's (#1527): what every new
+  // and unnamed screen goes by, as Settings > Screens sets it.
+  const scope = screenId ? (name ? `${name} · This screen` : 'This screen') : 'New and unnamed screens';
 
   return (
     <div className="flex flex-col gap-5 pointer-fine:gap-4" data-screen-sheet>
-      <p className={HEADING} data-screen-scope>{scope}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className={HEADING} data-screen-scope>{scope}</p>
+        <button type="button" aria-expanded={checklist} onClick={() => setChecklist((o) => !o)} className={cn(chip(checklist), 'inline-flex shrink-0 items-center gap-1.5')} data-device-checklist-toggle>
+          <Info className="h-4 w-4" aria-hidden />
+          Device checklist
+        </button>
+      </div>
+      {checklist && (
+        <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-3">
+          <p className={note}>Set these on the device itself. Prism cannot do it for you.</p>
+          <DeviceSteps />
+          <p className={note}>Help &gt; Screens has the steps for each kind of device.</p>
+        </div>
+      )}
+      {unnamed && onDeviceNamed && (askName === 'top' ? (
+        <div className="rounded-xl bg-muted/50 p-3" data-name-top>
+          <NameThisDevice shows={dashboardName(defaultId)} onNamed={onDeviceNamed} chip={chip} field={field} autoOpen
+            onCancel={() => setAskName(null)} />
+        </div>
+      ) : (
+        <button type="button" className={cn(chip(true), 'self-start')} onClick={() => setAskName('top')} data-name-this-screen>
+          Name this screen
+        </button>
+      ))}
       {ownsDay && (
         <>
           <p className="m-0 rounded-xl bg-muted/60 px-3.5 py-3 text-body leading-relaxed" aria-live="polite" data-screen-sentence>{sentence}</p>
@@ -518,6 +557,25 @@ export function ScreenSheet({
             ) : unnamed && askName === 'normally' ? nameFirst : null}
             {plan && <p className={note}>Same as new screens follows what Settings &gt; Screens sets for new and unnamed screens.</p>}
           </ShowsRow>
+          {(plan || unnamed) && (
+            // A second dashboard for when the screen is turned upright (#1569).
+            // A device nobody named asks for a name first, as Normally does.
+            <ShowsRow swatch={-1} name="When upright"
+              summary={plan?.portraitDashboardId && exists(plan.portraitDashboardId) ? dashboardName(plan.portraitDashboardId) : 'Same as Normally'}
+              open={openRow === 'upright'} onToggle={() => { toggle('upright'); if (unnamed) setAskName('upright'); }} data-upright-row>
+              {plan ? (<>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Select id={fieldId('upright')} aria-label="When upright" value={plan.portraitDashboardId && exists(plan.portraitDashboardId) ? plan.portraitDashboardId : ''} data-screen-upright
+                  onChange={(e) => onScreenPlanChange?.({ ...plan, portraitDashboardId: e.target.value || null })}>
+                  <option value="">Same as Normally</option>
+                  {allDashboards.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </Select>
+                {plan.portraitDashboardId && exists(plan.portraitDashboardId) && openButton(plan.portraitDashboardId)}
+              </div>
+              <p className={note}>Turned so it is taller than wide, the screen shows this instead. Times above still win.</p>
+              </>) : askName === 'upright' ? nameFirst : null}
+            </ShowsRow>
+          )}
           {switches.map(switchRow)}
           <div className="flex flex-wrap items-center gap-2 pt-3">
             <button type="button" className={cn(chip(false), 'border-dashed')} onClick={addTimes} disabled={!unnamed && full} data-switch-add="times">
@@ -538,6 +596,11 @@ export function ScreenSheet({
       {ownsDay && (
         <section className="flex flex-col gap-3" aria-labelledby={fieldId('idle')} data-screen-own>
           <h3 id={fieldId('idle')} className={HEADING} data-screen-heading>When idle</h3>
+          {unnamed && (
+            <p className={note} data-unnamed-day-note>
+              What it shows by day and at night, and how much darker, is the look for every new and unnamed screen, the same as in Settings &gt; Screens. Name this screen to give it its own.
+            </p>
+          )}
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-2.5">
             <label htmlFor={fieldId('after')} className="text-body font-medium">Idle after</label>
             <div className="max-w-[12rem]">
@@ -582,6 +645,9 @@ export function ScreenSheet({
               {canIdle ? 'This screen never idles, so it has no night look.' : 'This screen is too narrow to idle, so it has no idle or night look.'}
             </p>
           )}
+          {/* The same Shuffle by day and at night is one list (#1113). */}
+          {!neverIdles && pair.day === 'shuffle' && <ShufflePicker which={pair.night === 'shuffle' ? 'both' : 'day'} label={pair.night === 'shuffle' ? 'Shuffle' : 'Shuffle by day'} />}
+          {!neverIdles && pair.night === 'shuffle' && pair.day !== 'shuffle' && <ShufflePicker which="night" label="Shuffle at night" />}
           {!neverIdles && (pair.day === 'photos' || pair.night === 'photos') && onArrangePhotoFrame && (
             <button type="button" className={cn(chip(false), 'self-start')} data-arrange-photo-frame
               onClick={() => onArrangePhotoFrame(pair.day !== 'photos')}>
@@ -640,17 +706,20 @@ export function ScreenSheet({
         <Disclosure label="This screen: light or dark, photos behind the dashboard" defaultOpen data-screen-look>
             <div className="grid grid-cols-1 items-center gap-x-3 gap-y-1 text-body sm:grid-cols-[10rem_minmax(0,1fr)]">
               <span id={fieldId('mode')}>Light or dark</span>
-              <div role="radiogroup" aria-labelledby={fieldId('mode')} className="flex w-fit rounded-lg bg-muted p-0.5" data-screen-mode>
-                {(['light', 'dark'] as const).map((m) => (
+              <div role="radiogroup" aria-labelledby={fieldId('mode')} className="flex w-fit flex-wrap rounded-lg bg-muted p-0.5" data-screen-mode>
+                {SCREEN_MODES.map(([m, label]) => (
                   <button key={m} type="button" role="radio" aria-checked={mode === m} data-mode={m}
                     onClick={() => writeStored(THEME_KEY, m)}
                     className={cn('min-h-[40px] rounded-md px-4 text-body pointer-fine:min-h-8 pointer-fine:px-3',
                       mode === m ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground')}>
-                    {m === 'light' ? 'Light' : 'Dark'}
+                    {label}
                   </button>
                 ))}
               </div>
             </div>
+            {mode === DARK_AT_NIGHT && (
+              <p className={note} data-screen-mode-night>Dark from when night starts to when it ends, as set in When idle &gt; Advanced &gt; Night is.</p>
+            )}
             <label className="grid grid-cols-1 items-center gap-x-3 gap-y-1 text-body sm:grid-cols-[10rem_minmax(0,1fr)]">
               <span>Photos behind the dashboard</span>
               <Switch aria-label="Photos behind the dashboard" checked={photosOn} data-screen-photos
@@ -672,6 +741,38 @@ export function ScreenSheet({
           <ScreenOptions />
         </Disclosure>
       )}
+    </div>
+  );
+}
+
+const SHUFFLE_LABELS: Record<ShuffleSource, string> = {
+  photos: 'Photos', sky: 'Night sky', weather: 'Weather sky', gradient: 'Slow colours', seasons: 'The season',
+};
+
+/**
+ * Which backgrounds Shuffle picks from (#1113): one at random each time the
+ * screen goes idle, never the same twice running. At least one stays on.
+ */
+function ShufflePicker({ which, label }: { which: 'day' | 'night' | 'both'; label: string }) {
+  const { pool, setPool } = useShuffleSetting(which);
+  return (
+    <div className="flex flex-col gap-1.5" data-shuffle-picker={which}>
+      <span className="text-body font-medium">{label}</span>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+        {SHUFFLE_POOL.map((s) => {
+          const on = pool.includes(s);
+          return (
+            <button key={s} type="button" className={chip(on)} aria-pressed={on} data-shuffle-source={s}
+              onClick={() => {
+                const next = on ? pool.filter((p) => p !== s) : SHUFFLE_POOL.filter((p) => p === s || pool.includes(p));
+                if (next.length) setPool(next);
+              }}>
+              {SHUFFLE_LABELS[s]}
+            </button>
+          );
+        })}
+      </div>
+      <p className="m-0 text-caption text-muted-foreground">Picks one of these each time the screen goes idle, never the same twice running.</p>
     </div>
   );
 }

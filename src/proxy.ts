@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isAuthWallEnabled, verifyTrustedDeviceToken, TRUSTED_DEVICE_COOKIE } from '@/lib/auth/authWall';
+import { isAuthWallEnabled, trustedDeviceAllowed, TRUSTED_DEVICE_COOKIE } from '@/lib/auth/authWall';
 import { validateSession } from '@/lib/auth/session';
 import { validateApiToken } from '@/lib/auth/apiTokens';
 import { buildFramePolicy } from '@/lib/utils/securityHeaders';
@@ -22,6 +22,9 @@ const WALL_ALLOWLIST = [
   // the same thing the sign-in page itself already admits by existing. If the
   // 404-for-strangers option on #339 is taken, this goes behind it too.
   '/api/family',
+  // A new screen shows its set-up code on the sign-in page (#1003). It learns
+  // nothing until a parent claims the code, and claiming needs a session.
+  '/api/displays/pair',
   '/manifest.json',
   '/manifest.webmanifest',
   '/sw.js',
@@ -69,7 +72,7 @@ function lockedOutResponse(request: NextRequest, requestId: string): NextRespons
 
 /** A session cookie that actually validates, or a device a parent trusted. */
 async function callerMayPass(request: NextRequest): Promise<boolean> {
-  if (verifyTrustedDeviceToken(request.cookies.get(TRUSTED_DEVICE_COOKIE)?.value)) return true;
+  if (await trustedDeviceAllowed(request.cookies.get(TRUSTED_DEVICE_COOKIE)?.value)) return true;
 
   // API tokens: voice, Home Assistant, the MCP server. They carry no cookie,
   // so without this every token caller was locked out while the wall was on.

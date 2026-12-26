@@ -10,6 +10,7 @@ import {
   startOfDay,
 } from 'date-fns';
 import { useTranslations } from 'next-intl';
+import { useCallback } from 'react';
 import { Calendar, UtensilsCrossed } from 'lucide-react';
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
@@ -28,6 +29,7 @@ import {
   type TimeFormat,
 } from '@/lib/utils/timeFormat';
 import { withoutEndedEvents } from '@/lib/utils/pastEvents';
+import { useStuckPins } from '@/lib/hooks/useStuckPins';
 import { usePastEventsMode } from '@/lib/hooks/usePastEventsMode';
 import { eventsOverlappingRange } from '@/lib/utils/calendarRange';
 import { useDateLabels, type DateLabels } from '@/lib/hooks/useDateLabels';
@@ -54,6 +56,8 @@ export interface AgendaViewProps {
   /** Open scrolled to the next event, the ones that are over above it
    *  (#1369). The dashboard widget sets it; the Calendar page does not. */
   startAtNext?: boolean;
+  /** Grid lines (#1406): the rail beside each day's rows and a line between days. */
+  bordered?: boolean;
 }
 
 /**
@@ -118,6 +122,7 @@ export function AgendaView({
   mealColor,
   onItemClick,
   startAtNext = false,
+  bordered = true,
 }: AgendaViewProps) {
   const { displayTimezone, timeFormat } = useTimeFormat();
   const t = useTranslations('calendar');
@@ -171,7 +176,12 @@ export function AgendaView({
     over: Boolean(row.over),
     candidate: Boolean(row.startCandidate),
   })));
-  const listRef = useStartAtNext(startAtNext ? startAnchor(entries) : null);
+  const listRef = useStartAtNext(startAtNext ? withOneEnded(startAnchor(entries), entries) : null);
+  const pinRef = useStuckPins();
+  const setList = useCallback((el: HTMLElement | null) => {
+    pinRef(el);
+    if (startAtNext) listRef(el);
+  }, [pinRef, listRef, startAtNext]);
 
   if (eventsByDay.length === 0) {
     return (
@@ -183,11 +193,13 @@ export function AgendaView({
   }
 
   return (
-    <div ref={startAtNext ? listRef : undefined} data-agenda-list className="overflow-auto h-full -mr-2 pr-2">
+    <div ref={setList} data-agenda-list className="overflow-auto h-full -mr-2 pr-2">
       <div className="flex flex-col gap-(--agenda-group-gap)">
-        {eventsByDay.map(({ date, dayKey, rows }) => (
+        {eventsByDay.map(({ date, dayKey, rows }, i) => (
           <AgendaDaySection
             key={date.toISOString()}
+            bordered={bordered}
+            divided={bordered && i > 0}
             date={date}
             dayKey={dayKey}
             rows={rows}
@@ -201,6 +213,18 @@ export function AgendaView({
   );
 }
 
+/**
+ * The agenda opens one ended event above the next (#1509): with the day
+ * heading pinned, the list shows the date, a greyed reminder of what is
+ * over, and what is next.
+ */
+function withOneEnded(anchor: string | null, entries: StartEntry[]): string | null {
+  const i = entries.findIndex((e) => e.key === anchor);
+  if (i <= 0) return anchor;
+  const prev = entries[i - 1]!;
+  return prev.group === entries[i]!.group && prev.over && prev.candidate ? prev.key : anchor;
+}
+
 function AgendaDaySection({
   date,
   dayKey,
@@ -208,6 +232,8 @@ function AgendaDaySection({
   maxEvents,
   cards = false,
   enableDnd = false,
+  bordered,
+  divided,
 }: {
   date: Date;
   dayKey: string;
@@ -215,6 +241,9 @@ function AgendaDaySection({
   maxEvents: number;
   cards?: boolean;
   enableDnd?: boolean;
+  bordered: boolean;
+  /** A line above this day, separating it from the one before. */
+  divided: boolean;
 }) {
   const { displayTimezone } = useTimeFormat();
   const t = useTranslations('calendar');
@@ -222,20 +251,33 @@ function AgendaDaySection({
   const droppable = useDayDroppable({ date, enabled: cards && enableDnd });
   const displayRows = maxEvents > 0 ? rows.slice(0, maxEvents) : rows;
   const remainingCount = maxEvents > 0 ? rows.length - maxEvents : 0;
+  // All-day and continuing events lead the day; they pin with the heading.
+  const lead = displayRows.findIndex((r) => !(r.floating && !r.dragId));
+  const pinnedRows = lead === -1 ? displayRows : displayRows.slice(0, lead);
+  const scrollRows = lead === -1 ? [] : displayRows.slice(lead);
 
   return (
     <div
       ref={cards && enableDnd ? droppable.setNodeRef : undefined}
       data-scroll-anchor={`day-${dayKey}`}
+      data-agenda-day=""
+      data-scroll-pin-scope=""
       data-droppable-day={cards && enableDnd ? droppable.droppableId : undefined}
       className={cn(
         'rounded',
+        divided && 'border-t border-border pt-3',
         cards && enableDnd && droppable.isOver && 'ring-2 ring-seasonal-accent shadow-xs bg-card/40 p-1',
       )}
     >
       {/* The day as a word in the display face, the date as quiet meta
           (#879): "Tomorrow  Nov 6", "Saturday  Nov 8". The normal text
           colour: a seasonal accent is too light to read on some cards. */}
+      {/* The heading and the day's all-day events stay pinned while the day
+          scrolls (#1509): an agenda opened at mid-day still says which day
+          it is and what spans it. */}
+      {/* No ground of its own until rows pass under it (#1550); then the
+          widget's own fill (globals.css "Pinned agenda day"). */}
+      <div data-scroll-pin="" data-agenda-day-pin="" data-keep-bg="" className={cn('sticky top-0 z-10 pb-(--agenda-row-gap)', cards ? 'data-stuck:bg-background' : 'data-stuck:bg-card')}>
       <div className="flex items-baseline gap-2 mb-2">
         <span className="text-title text-foreground" style={{ fontFamily: 'var(--font-display)' }} data-agenda-day-word>
           {agendaDayWord(date, displayTimezone, t, d)}
@@ -243,9 +285,18 @@ function AgendaDaySection({
         <span className="text-caption text-muted-foreground" data-agenda-day-date>{d.monthDay(date)}</span>
       </div>
 
-      <div className="flex flex-col gap-(--agenda-row-gap) pl-2 border-l-2 border-border">
-        {displayRows.map((row) => (
-          <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} />
+      {pinnedRows.length > 0 && (
+        <div className={cn('flex flex-col gap-(--agenda-row-gap) pl-2', bordered && 'border-l-2 border-border')}>
+          {pinnedRows.map((row) => (
+            <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} bordered={bordered} />
+          ))}
+        </div>
+      )}
+      </div>
+
+      <div data-agenda-rail="" className={cn('flex flex-col gap-(--agenda-row-gap) pl-2', bordered && 'border-l-2 border-border')}>
+        {scrollRows.map((row) => (
+          <AgendaRowItem key={row.key} row={row} anchor={`${dayKey}:${row.key}`} cards={cards} bordered={bordered} />
         ))}
         {remainingCount > 0 && (
           <div className="text-xs text-muted-foreground pl-2">
@@ -383,7 +434,13 @@ function formatTimeLabel(hhmm: string, timeFormat: TimeFormat): string {
   return formatTimeOfDay(hhmm, timeFormat);
 }
 
-function AgendaRowItem({ row, anchor, cards = false }: { row: AgendaRow; anchor: string; cards?: boolean }) {
+function AgendaRowItem({ row, anchor, cards = false, bordered = true }: {
+  row: AgendaRow;
+  anchor: string;
+  cards?: boolean;
+  /** Grid lines: off, a card keeps its fill and colour bar and loses its outline. */
+  bordered?: boolean;
+}) {
   const draggable = useDraggable({
     id: row.dragId ?? `__static__:${row.key}`,
     disabled: !row.dragId,
@@ -392,7 +449,8 @@ function AgendaRowItem({ row, anchor, cards = false }: { row: AgendaRow; anchor:
 
   const transformStyle: React.CSSProperties = {
     transform: CSS.Translate.toString(draggable.transform),
-    touchAction: row.dragId ? 'none' : undefined,
+    // Panning stays the browser's; a drag waits for a long press (#1493).
+    touchAction: row.dragId ? 'manipulation' : undefined,
     zIndex: draggable.isDragging ? 50 : undefined,
     ...(cards ? { borderLeft: `3px solid ${row.stripeColor}` } : eventTintStyle(row.stripeColor, 'border')),
   };
@@ -412,7 +470,7 @@ function AgendaRowItem({ row, anchor, cards = false }: { row: AgendaRow; anchor:
       className={cn(
         'relative w-full text-left flex items-start gap-2 rounded p-(--agenda-row-padding)',
         cards
-          ? 'bg-card/85 backdrop-blur-xs border border-border/40 shadow-xs hover:bg-card text-foreground'
+          ? cn('bg-card/85 backdrop-blur-xs shadow-xs hover:bg-card text-foreground', bordered && 'border border-border/40')
           : 'hover:brightness-95',
         'transition-colors touch-action-manipulation',
         row.dragId && 'cursor-grab active:cursor-grabbing',

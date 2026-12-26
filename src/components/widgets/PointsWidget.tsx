@@ -1,6 +1,8 @@
 'use client';
 
+import { isGoalForChild } from '@/lib/utils/pointWaterfall';
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { Emoji } from '@/components/ui/Emoji';
 import { cn } from '@/lib/utils';
 import { WidgetContainer, WidgetEmpty } from './WidgetContainer';
@@ -24,16 +26,17 @@ export const PointsWidget = React.memo(function PointsWidget({
   error,
   titleHref = '/goals',
 }: PointsWidgetProps) {
+  const t = useTranslations('points');
   return (
     <WidgetContainer
-      title="Points"
+      title={t('title')}
       icon={<span className="text-sm"><Emoji e="🏆" /></span>}
       loading={loading}
       error={error}
       titleHref={titleHref}
     >
       {goals.length === 0 ? (
-        <WidgetEmpty message="No goals yet" />
+        <WidgetEmpty message={t('empty')} />
       ) : (
         <div className="space-y-3 p-2 overflow-y-auto h-full">
           {/* Per-child weekly counters */}
@@ -42,12 +45,13 @@ export const PointsWidget = React.memo(function PointsWidget({
               {goalChildren.map((child) => (
                 <div key={child.userId} className="flex items-center gap-1.5 text-xs">
                   <div
+                    data-keep-bg
                     className="w-2 h-2 rounded-full"
                     style={{ backgroundColor: child.color }}
                   />
                   <span className="font-medium">{child.name}</span>
                   <span className="text-muted-foreground tabular-nums">
-                    {child.counters.weekly}/wk
+                    {t('perWeek', { count: child.counters.weekly })}
                   </span>
                 </div>
               ))}
@@ -64,11 +68,11 @@ export const PointsWidget = React.memo(function PointsWidget({
                 <span><Emoji e={goal.emoji || '🎯'} /></span>
                 <span className="font-medium truncate">{goal.name}</span>
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
-                  {goal.pointCost}pts
+                  {t('pts', { count: goal.pointCost })}
                 </span>
               </div>
 
-              {goalChildren.map((child) => {
+              {goalChildren.filter((child) => isGoalForChild(goal, child.userId)).map((child) => {
                 const cp = progress[child.userId]?.[goal.id];
                 const allocated = cp?.allocated || 0;
                 const pct = Math.min(100, (allocated / goal.pointCost) * 100);
@@ -79,8 +83,9 @@ export const PointsWidget = React.memo(function PointsWidget({
                     ) : (
                       <div className="w-3 h-3 shrink-0" />
                     )}
-                    <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div data-keep-bg data-bar-track className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
                       <div
+                        data-keep-bg
                         className="h-full rounded-full transition-all"
                         style={{ width: `${pct}%`, backgroundColor: child.color }}
                       />

@@ -5,13 +5,10 @@ import { useMemo, useCallback, useState, useContext, lazy, Suspense } from 'reac
 import { format, startOfWeek, endOfWeek, addDays, addWeeks, startOfMonth, endOfMonth } from 'date-fns';
 import {
   DndContext,
-  PointerSensor,
-  KeyboardSensor,
-  useSensor,
-  useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import { useCalendarDragSensors } from '@/lib/hooks/useCalendarDragSensors';
 import { useTranslations } from 'next-intl';
 import { Calendar, Loader2, AlertTriangle, Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -163,10 +160,7 @@ export const CalendarWidget = React.memo(function CalendarWidget({
 
   // Drag-and-drop wiring: same dnd-kit setup as /week and the calendar
   // subpage so meals/chores/tasks can be reordered between days.
-  const dndSensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor),
-  );
+  const dndSensors = useCalendarDragSensors();
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const refreshAll = useCallback(async () => {
@@ -373,6 +367,7 @@ export const CalendarWidget = React.memo(function CalendarWidget({
                 maxEventsPerDay={0}
                 onEventClick={handleEventClick}
                 displayMode={displayMode}
+                bordered={widgetBordered}
                 bucketsByDate={overlaysActive ? bucketsByDate : undefined}
                 enableDnd={enableDnd}
                 // Opens at the next event, the ones that are over above it (#1369).

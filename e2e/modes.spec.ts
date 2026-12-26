@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test';
 import { loginViaAPI, logout, getFirstParent, FamilyMember } from './helpers/auth';
 import { resetModes } from './helpers/reset';
 import { waitForQuiet } from './helpers/network';
@@ -48,7 +48,7 @@ test.describe('Away Mode & Babysitter Mode', () => {
     await waitForQuiet(page);
 
     // Away mode overlay (z-9998) should eventually appear
-    const overlay = page.locator('.z-\\[9998\\]');
+    const overlay = page.locator('.z-9998');
     await expect(overlay).toBeVisible({ timeout: 15000 });
   });
 
@@ -92,7 +92,7 @@ test.describe('Away Mode & Babysitter Mode', () => {
     await waitForQuiet(page);
 
     // Babysitter mode overlay (z-9997) should be visible
-    const overlay = page.locator('.z-\\[9997\\]');
+    const overlay = page.locator('.z-9997');
     await expect(overlay).toBeVisible({ timeout: 10000 });
 
     // Should show babysitter info heading

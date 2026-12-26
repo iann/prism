@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { PlaneCelebration } from '@/components/ui/PlaneCelebration';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -25,21 +26,18 @@ import { PageLoader } from '@/components/ui/spinner';
 import { PageWrapper, SubpageHeader, FilterBar, SortSelect, FilterDropdown, PersonFilter } from '@/components/layout';
 import type { OverflowItem } from '@/components/layout';
 import { ChoreItem } from '@/app/chores/ChoreItem';
+import { useChoreCategories } from '@/lib/hooks/useChoreCategories';
+import { ChoreCategoriesModal } from './ChoreCategoriesModal';
+import { Emoji } from '@/components/ui/Emoji';
 import { ChoreModal } from '@/app/chores/ChoreModal';
 import { ChoreGroupGrid } from './ChoreGroupGrid';
 import { ChoreCompletionsList } from './ChoreCompletionsList';
 import { useChoresViewData } from './useChoresViewData';
 import { useChoreModals } from './useChoreModals';
+import { useChoreCelebration } from './useChoreCelebration';
 import { useAuth, useDisplayToday } from '@/components/providers';
+import type { Chore } from '@/types';
 
-const CHORE_CATEGORIES = [
-  { value: 'cleaning', label: 'Cleaning' },
-  { value: 'laundry', label: 'Laundry' },
-  { value: 'dishes', label: 'Dishes' },
-  { value: 'yard', label: 'Yard' },
-  { value: 'pets', label: 'Pets' },
-  { value: 'trash', label: 'Trash' },
-];
 
 export function ChoresView() {
   const isMobile = useIsMobile();
@@ -52,13 +50,15 @@ export function ChoresView() {
     filterCategory, setFilterCategory,
     showDisabled, setShowDisabled,
     hideCompleted, setHideCompleted,
+    now,
     showCompletions, setShowCompletions,
-    completions, completionsLoading,
+    completions, completionsLoading, rounds,
     sortBy, setSortBy,
     showAddModal, setShowAddModal,
     editingChore, setEditingChore,
-    filteredChores,
+    chores, filteredChores,
     completeChore, toggleEnabled, deleteChore, editChore, undoCompletion,
+    postponeChore, skipChore,
     inlineAddChore,
     enabledCount, dueCount,
     confirmDialogProps,
@@ -80,10 +80,22 @@ export function ChoresView() {
   const [groupByUser, setGroupByUser] = usePersistedState(
     'prism-chores-group-by-user', false, isBoolean,
   );
-  const [celebratingUser, setCelebratingUser] = useState<{ id: string; name: string } | null>(null);
+  // Every way of ticking a chore on this page goes through it, on the whole
+  // list, so a filter cannot make a chore look like someone's last.
+  const { celebrating, celebrateAfter, finish: finishCelebration } = useChoreCelebration(chores, now, displayTimezone);
+  const completeAndCelebrate = (chore: Chore) => celebrateAfter(chore, () => completeChore(chore.id));
   // The page opens on what to do (#880); switches, points and categories are
   // behind Manage.
   const [manage, setManage] = useState(false);
+  const [showCategories, setShowCategories] = useState(false);
+  // Each category wears the emoji its chore rows show, so the menu's checkmark
+  // column reads as a column and not as a gap before the name (#1499). The
+  // list is the household's own, custom categories included (#841).
+  const { categories } = useChoreCategories();
+  const categoryOptions = useMemo(
+    () => categories.map((c) => ({ value: c.key, label: c.label, icon: <Emoji e={c.emoji} /> })),
+    [categories],
+  );
   const { tick, element: whoDidIt } = useChoreTick(() => { void refreshChores(); });
   const [inlineChore, setInlineChore] = useState('');
   const [inlineChoreByUser, setInlineChoreByUser] = useState<Record<string, string>>({});
@@ -167,6 +179,18 @@ export function ChoresView() {
   };
   usePageAdd('Add chore', () => { void handleAddWithAuth(); });
 
+  // Adding, renaming and deleting categories is for parents (#841).
+  const openCategories = async () => {
+    const user = await requireAuth('Manage categories', 'Please log in to manage chore categories');
+    if (!user || user.role !== 'parent') return;
+    setShowCategories(true);
+  };
+
+  // On a small tablet too, History and Add Reminder go in the menu: with them
+  // in the header the title was cut to "Chor…".
+  const narrow = useMediaQuery('(max-width: 1023px)');
+  const compact = isMobile || narrow;
+
   return (
     <PageWrapper>
       <div className="h-page flex flex-col">
@@ -185,14 +209,14 @@ export function ChoresView() {
             <Button variant={manage ? 'secondary' : 'outline'} size="sm" onClick={() => setManage(!manage)} data-chores-manage>
               {manage ? 'Done' : 'Manage'}
             </Button>
-            {!isMobile && (
+            {!compact && (
               <Button variant={showCompletions ? 'secondary' : 'outline'} size="sm"
                 onClick={() => setShowCompletions(!showCompletions)}>
                 <History className="h-4 w-4 mr-1" />History
               </Button>
             )}
             {/* On a phone the round button adds (#1028). */}
-            {!isMobile && (
+            {!compact && (
               <Button variant="outline" onClick={() => void handleAddWithAuth('reminder')} size="sm" aria-label="Add Reminder" data-chores-add-reminder>
                 <Bell className="h-4 w-4 mr-1" />Add Reminder
               </Button>
@@ -204,19 +228,20 @@ export function ChoresView() {
             )}
           </>}
           overflow={[
-            ...(isMobile ? [
+            ...(compact ? [
               { label: 'Add reminder', icon: Bell, onClick: () => void handleAddWithAuth('reminder') },
               { label: showCompletions ? 'Back to chores' : 'History', icon: History, onClick: () => setShowCompletions(!showCompletions) },
             ] : []),
             { label: 'Hide Completed', checked: hideCompleted, onClick: () => setHideCompleted(!hideCompleted) },
             { label: 'Show Disabled', checked: showDisabled, onClick: () => setShowDisabled(!showDisabled) },
+            { label: 'Manage categories', onClick: () => void openCategories() },
           ] as OverflowItem[]}
         />
 
         {manage && <FilterBar>
           <PersonFilter members={familyMembers} selected={filterPerson} onSelect={setFilterPerson} />
           <div className="w-px h-5 bg-border shrink-0" />
-          <FilterDropdown label="Category" options={CHORE_CATEGORIES} selected={categoryFilters}
+          <FilterDropdown label="Category" options={categoryOptions} selected={categoryFilters}
             onSelectionChange={setCategoryFilters} mode="multi" />
           <FilterDropdown label="Group"
             options={[{ value: 'none', label: 'None' }, { value: 'person', label: 'Person' }]}
@@ -239,7 +264,7 @@ export function ChoresView() {
 
         <div className="flex-1 overflow-y-auto p-4">
           {showCompletions ? (
-            <ChoreCompletionsList completions={completions} completionsLoading={completionsLoading}
+            <ChoreCompletionsList completions={completions} rounds={rounds} completionsLoading={completionsLoading}
               onUndo={undoCompletion} />
           ) : loading ? (
             <div className="flex items-center justify-center h-full">
@@ -248,10 +273,12 @@ export function ChoresView() {
           ) : !manage && !error ? (
             <ChoresDoList
               chores={effectiveFilteredChores}
-              today={new Date()}
+              today={now}
               timeZone={displayTimezone}
-              onTick={(c) => tick(c, () => completeChore(c.id))}
+              onTick={(c) => celebrateAfter(c, () => tick(c, () => completeChore(c.id)))}
               onApprove={(c) => void completeChore(c.id)}
+              onPostpone={(c, by) => void postponeChore(c, by)}
+              onSkip={(c) => void skipChore(c)}
               canApprove={activeUser?.role === 'parent'}
               groupBy={groupByUser ? 'person' : 'none'}
               people={familyMembers.filter((m) => m.id)}
@@ -272,8 +299,8 @@ export function ChoresView() {
           ) : groupByUser && choresByUser && choresByUser.length > 0 ? (
             <ChoreGroupGrid choresByUser={choresByUser} inlineChoreByUser={inlineChoreByUser}
               setInlineChoreByUser={setInlineChoreByUser} inlineAddChore={inlineAddChore}
-              completeChore={completeChore} editChore={editChore} deleteChore={deleteChore}
-              setCelebratingUser={setCelebratingUser} isMobile={isMobile} />
+              completeChore={completeAndCelebrate} editChore={editChore} deleteChore={deleteChore}
+              isMobile={isMobile} />
           ) : (
             <div className="space-y-2 max-w-4xl mx-auto">
               <Input placeholder="Add chore..." value={inlineChore}
@@ -289,7 +316,7 @@ export function ChoresView() {
                 className="h-9 mb-2" />
               {effectiveFilteredChores.map((chore) => (
                 <ChoreItem key={chore.id} chore={chore}
-                  onComplete={() => completeChore(chore.id)}
+                  onComplete={() => completeAndCelebrate(chore)}
                   onToggleEnabled={() => toggleEnabled(chore.id)}
                   onEdit={() => editChore(chore)}
                   onDelete={() => deleteChore(chore.id)} />
@@ -306,11 +333,14 @@ export function ChoresView() {
           <ChoreModal chore={editingChore} onClose={() => setEditingChore(null)}
             onDelete={() => handleDeleteFromModal(editingChore.id)}
             onSave={(chore) => saveEditedChore(editingChore.id, chore)}
+            onSaveCopy={async (chore) => { await saveNewChore(chore); setEditingChore(null); }}
             familyMembers={familyMembers} />
         )}
 
-        <PlaneCelebration show={!!celebratingUser} userName={celebratingUser?.name || ''}
-          onComplete={() => setCelebratingUser(null)} />
+        {showCategories && <ChoreCategoriesModal onClose={() => setShowCategories(false)} onChanged={() => { void refreshChores(); }} />}
+
+        <PlaneCelebration show={!!celebrating} userName={celebrating?.name || ''}
+          onComplete={finishCelebration} />
         <ConfirmDialog {...confirmDialogProps} />
         {whoDidIt}
       </div>

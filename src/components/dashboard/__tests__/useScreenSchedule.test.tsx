@@ -17,10 +17,13 @@ jest.mock('@/components/providers/TimeFormatProvider', () => ({
   useTimeFormat: () => ({ householdTimezone: 'UTC' }),
 }));
 jest.mock('@/lib/hooks/usePerformanceMode', () => ({ usePerformanceLevel: () => 'full' }));
-// The check runs when the test says, not on a timer.
-let check: () => void = () => {};
+// The check runs when the test says, not on a timer. The hook polls twice
+// each render: the bus times, then the check.
+let polls: Array<() => void> = [];
+const check = () => polls[polls.length - 1]!();
+const readBusTimesAgain = () => polls[polls.length - 2]!();
 jest.mock('@/lib/hooks/useVisibilityPolling', () => ({
-  useVisibilityPolling: (callback: () => void) => { check = callback; },
+  useVisibilityPolling: (callback: () => void) => { polls.push(callback); },
 }));
 
 // Whether the screen has gone idle, as the Screensaver publishes it; the test says when.
@@ -71,12 +74,13 @@ beforeEach(() => {
   localStorage.clear();
   plan({ dashboardId: null, switches: [{ when: 'times', days: [1, 2, 3, 4, 5], from: '07:00', to: '08:00', dashboardId: MORNING }] });
   routes = [];
+  polls = [];
   mockIdle.value = false;
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ routes }) })) as never;
 });
 
 /** This browser is a named screen with this dashboard and these switches. */
-function plan(p: { dashboardId: string | null; switches: unknown[] }) {
+function plan(p: { dashboardId: string | null; portraitDashboardId?: string | null; switches: unknown[] }) {
   localStorage.setItem('prism:display-sync-base', JSON.stringify({ displayId: 'screen', ...p, settings: {}, settingsUpdatedAt: null }));
 }
 afterEach(() => jest.useRealTimers());
@@ -247,6 +251,45 @@ describe('useScreenSchedule', () => {
     expect(result.current.slug).toBeUndefined();
   });
 
+  describe('loaded at bus time, and in use (#1431)', () => {
+    // Due at the stop at 7:45: bus time is 7:15 to 8:00.
+    beforeEach(() => {
+      plan({ dashboardId: null, switches: [{ when: 'bus', dashboardId: MORNING }] });
+      routes = [{ scheduledTime: '07:45', activeDays: [1, 2, 3, 4, 5] }];
+    });
+    const touch = () => act(() => { window.dispatchEvent(new Event('pointerdown')); });
+
+    it('keeps the dashboard the page opened until the bus times arrive, then follows them', async () => {
+      const { result } = open('morning', '07:30');
+      // The times are on their way: what the server opened stays.
+      expect(result.current.slug).toBe('morning');
+      touch();
+      await act(async () => {});
+      expect(result.current.slug).toBe('morning');
+      tick('07:31');
+      expect(result.current.slug).toBe('morning');
+    });
+
+    it('with the bus times unreadable it follows the rest of its plan, and puts it right, touched or not, once they come', async () => {
+      const ok = global.fetch;
+      global.fetch = jest.fn(async () => { throw new Error('offline'); }) as never;
+      const { result } = open('morning', '07:30');
+      await act(async () => {});
+      expect(result.current.slug).toBeUndefined();
+      touch();
+      global.fetch = ok;
+      await act(async () => { readBusTimesAgain(); });
+      expect(result.current.slug).toBe('morning');
+      // A change of plan after that still waits for the screen to be left alone.
+      jest.setSystemTime(at('08:01'));
+      touch();
+      tick('08:01');
+      expect(result.current.slug).toBe('morning');
+      tick('08:02');
+      expect(result.current.slug).toBeUndefined();
+    });
+  });
+
   it('reads no bus times when it has no bus switch', async () => {
     open(undefined, '07:10');
     await act(async () => {});
@@ -301,6 +344,54 @@ describe('useScreenSchedule', () => {
       tick('06:50');
       expect(second.result.current.slug).toBe('morning');
       expect(isStayingAwake()).toBe(false);
+    });
+  });
+
+  describe('turned upright (#1569)', () => {
+    /** A matchMedia whose portrait answer the test turns. */
+    let portrait = false;
+    const listeners = new Set<() => void>();
+    beforeEach(() => {
+      portrait = false;
+      listeners.clear();
+      window.matchMedia = jest.fn((query: string) => ({
+        get matches() { return query === '(orientation: portrait)' && portrait; },
+        media: query,
+        addEventListener: (_: string, l: () => void) => listeners.add(l),
+        removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+      })) as never;
+    });
+    const turn = (to: 'portrait' | 'landscape') => act(() => {
+      portrait = to === 'portrait';
+      for (const l of listeners) l();
+    });
+
+    it('changes to the upright dashboard when turned, even in use, and back when turned back', () => {
+      plan({ dashboardId: null, portraitDashboardId: EVENING, switches: [] });
+      const { result } = open(undefined, '09:00');
+      expect(result.current.slug).toBeUndefined();
+      // Someone is holding it: turning still changes over at once.
+      act(() => { window.dispatchEvent(new Event('pointerdown')); });
+      turn('portrait');
+      expect(result.current.slug).toBe('evening');
+      turn('landscape');
+      expect(result.current.slug).toBeUndefined();
+    });
+
+    it('a switch still wins while upright, and a screen with none stays on Normally', () => {
+      plan({ dashboardId: null, portraitDashboardId: EVENING, switches: [{ when: 'times', days: [1], from: '07:00', to: '08:00', dashboardId: MORNING }] });
+      const { result } = open(undefined, '07:10');
+      turn('portrait');
+      expect(result.current.slug).toBe('morning');
+      tick('08:00');
+      expect(result.current.slug).toBe('evening');
+    });
+
+    it('with no upright dashboard, turning changes nothing', () => {
+      plan({ dashboardId: null, switches: [] });
+      const { result } = open(undefined, '09:00');
+      turn('portrait');
+      expect(result.current.slug).toBeUndefined();
     });
   });
 });

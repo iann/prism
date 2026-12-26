@@ -12,9 +12,12 @@ import { DEFAULT_PIN_LENGTH } from '@/lib/constants';
 import { pinErrorMessage } from '@/lib/utils/pinErrorMessage';
 import { useHydrated } from '@/lib/hooks/useStoredValue';
 import { SettingsView } from './SettingsView';
-import { NumberPad, PinDisplay } from '@/components/auth';
+import { CookiesBlockedNotice, NumberPad, PinDisplay } from '@/components/auth';
 
 type GateState = 'checking' | 'prompt' | 'verified';
+
+/** How often an open Settings asks the server whether it is still open. */
+export const SETTINGS_RECHECK_MS = 60_000;
 
 export function SettingsPinGate() {
   const router = useRouter();
@@ -39,6 +42,22 @@ export function SettingsPinGate() {
       })
       .catch(() => setState('prompt'));
   }, []);
+
+  // The server closes Settings after ten idle minutes (#1529). Check once a
+  // minute while it is open, so the prompt comes back when the server would
+  // refuse a save, not after one is refused.
+  useEffect(() => {
+    if (state !== 'verified') return;
+    const id = window.setInterval(() => {
+      fetch('/api/auth/settings-verified')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && !data.verified && data.pinRequired !== false) setState('prompt');
+        })
+        .catch(() => {});
+    }, SETTINGS_RECHECK_MS);
+    return () => window.clearInterval(id);
+  }, [state]);
 
   const handleVerified = useCallback((user?: { id: string; name: string; role: string; color: string; avatarUrl?: string | null }) => {
     setState('verified');
@@ -75,7 +94,7 @@ export function SettingsPinGate() {
   return <SettingsPinPrompt onVerified={handleVerified} onDismiss={handleDismiss} />;
 }
 
-function SettingsPinPrompt({
+export function SettingsPinPrompt({
   onVerified,
   onDismiss,
 }: {
@@ -226,6 +245,8 @@ function SettingsPinPrompt({
             <X className="h-4 w-4" />
           </Button>
         </div>
+
+        <CookiesBlockedNotice />
 
         {loading ? (
           <div className="flex justify-center py-8">

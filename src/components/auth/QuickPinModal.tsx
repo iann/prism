@@ -28,9 +28,11 @@ import { Button } from '@/components/ui/button';
 import { UserAvatar } from '@/components/ui/avatar';
 import { useFamily } from '@/components/providers';
 import { DEFAULT_PIN_LENGTH } from '@/lib/constants';
+import { useHydrated } from '@/lib/hooks/useStoredValue';
 import { pinErrorMessage } from '@/lib/utils/pinErrorMessage';
 import { detectBrowserTimezone } from '@/lib/hooks/useTimezone';
 import { useResetOn } from '@/lib/hooks/useResetOn';
+import { CookiesBlockedNotice } from './CookiesBlockedNotice';
 import { NumberPad } from './NumberPad';
 import { PinDisplay } from './PinDisplay';
 
@@ -89,6 +91,7 @@ export function QuickPinModal({
 }: QuickPinModalProps) {
   const titleId = React.useId();
   const descriptionId = React.useId();
+  const hydrated = useHydrated();
   // Family members from context
   const { members: contextMembers, loading: loadingMembers } = useFamily();
   const members: QuickPinMember[] = contextMembers.filter(m => m.name && (!parentsOnly || m.role === 'parent')).map(m => ({
@@ -238,7 +241,10 @@ export function QuickPinModal({
     verifyPin();
   }, [pin, selectedMember, onAuthenticated, onOpenChange]);
 
-  if (!open) return null;
+  // The portal needs document.body, which a server render does not have. The
+  // sign-in page renders this box already open, so without this its server
+  // render failed every time and the browser drew the page from scratch.
+  if (!open || !hydrated) return null;
 
   // Use portal to escape any stacking context (e.g., backdrop-blur-sm in parent)
   //
@@ -279,6 +285,8 @@ export function QuickPinModal({
             <X className="h-4 w-4" />
           </Button>
         </div>
+
+        <CookiesBlockedNotice />
 
         {/* Content — CSS grid stacking: both views share one cell so card never resizes */}
         <div className="grid">

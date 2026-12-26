@@ -514,6 +514,8 @@ html[data-wallpaper] .widget-cell[data-fill="none"] {
   --foreground: 0 0% 100%;
   --card-foreground: 0 0% 100%;
   --muted-foreground: 0 0% 90%;
+  --secondary-foreground: 0 0% 100%;
+  --accent-foreground: 0 0% 100%;
   --background: 0 0% 0%;
   --primary: 0 0% 100%;
   color: hsl(var(--foreground));
@@ -537,6 +539,43 @@ html[data-wallpaper] .widget-cell[data-fill="none"] svg { filter: drop-shadow(0 
    wash out on a light photo, so it gets the corner tiles' soft shadow. */
 html[data-wallpaper] [data-sun-arc] { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)); }
 
+/* Events on a see-through card (#1442, docs/DESIGN.md "Events"): Glass,
+   Frosted or None. The event is only a tint of the person's colour, with no
+   ground of its own, so it fades with the card. A ground of the same glass
+   stacked a second layer and read as a white block. */
+.widget-cell:is([data-fill="glass"], [data-fill="frosted"], [data-fill="none"]) {
+  --ds-event-ground: transparent;
+}
+
+/* Pinned agenda day (#1550). On a see-through card the day heading has no
+   ground of its own; once rows scroll under it, it takes the card's glass so
+   they do not show through, rather than the solid card colour. */
+.widget-cell:is([data-fill="glass"], [data-fill="frosted"], [data-fill="none"]) [data-agenda-day-pin][data-stuck] {
+  background-color: hsl(var(--card) / var(--ds-glass-alpha)) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2) !important;
+  backdrop-filter: blur(12px) saturate(1.2) !important;
+}
+
+/* On a card drawn fully clear over the photo, and on the photo frame and night
+   sky (.prism-screensaver-flat), there is no glass to take: the
+   card colour is still the theme's, so in light mode it was a white block
+   behind white text. The pinned day stays clear, and the rows are cut off
+   where it ends. Only the top edge is cut. */
+.prism-screensaver-flat [data-agenda-day-pin][data-stuck],
+.widget-cell.idle-clear [data-agenda-day-pin][data-stuck],
+html[data-wallpaper] .widget-cell[data-corner][data-fill="glass"] [data-agenda-day-pin][data-stuck],
+html[data-wallpaper] .widget-cell[data-fill="none"] [data-agenda-day-pin][data-stuck] {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.prism-screensaver-flat [data-agenda-rail],
+.widget-cell.idle-clear [data-agenda-rail],
+html[data-wallpaper] .widget-cell[data-corner][data-fill="glass"] [data-agenda-rail],
+html[data-wallpaper] .widget-cell[data-fill="none"] [data-agenda-rail] {
+  clip-path: inset(var(--pin-over, 0px) -100vw -100vh);
+}
+
 /* Water (#799, docs/DESIGN.md "Water"). While a wallpaper shows, the clock and
    weather corner tiles sit straight on the photo, awake as on the idle screen,
    over the shade WallpaperBackground draws under them. */
@@ -554,6 +593,8 @@ html[data-wallpaper] .widget-cell[data-fill="glass"]:not([data-corner]):not(.idl
   --card-foreground: 36 45% 94%;
   --popover-foreground: 36 45% 94%;
   --muted-foreground: 36 18% 82%;
+  --secondary-foreground: 36 45% 94%;
+  --accent-foreground: 36 45% 94%;
   --background: 30 15% 6%;
   --card: 30 15% 9%;
   --muted: 30 10% 22%;
@@ -1435,6 +1476,15 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* A progress bar keeps its fill there (data-keep-bg), in the light ink the
+   text gets: the theme's own can be as dark as the photo. */
+.prism-screensaver-flat [role="progressbar"] { --primary: 0 0% 100%; }
+/* The unfilled part of a goal's bar: faint, so the person's colour leads. The
+   theme's own is near white in light mode. */
+.prism-screensaver-flat [data-bar-track],
+.widget-cell.idle-clear [data-bar-track],
+html[data-wallpaper] .widget-cell[data-fill="none"] [data-bar-track] { background-color: rgb(255 255 255 / 0.2); }
 
 /**
  * Widget drift — slow ambient motion, for the panel's sake.

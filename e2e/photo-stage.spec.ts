@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test';
 import { waitForQuiet } from './helpers/network';
 import path from 'path';
 import { getSeededParentId } from './helpers/auth';
@@ -244,6 +244,9 @@ test('with both bottom corners covered the line hides, never moving to the top c
   test.skip(process.env.E2E_HAS_TEST_DB !== '1', 'needs the seeded test database');
   test.setTimeout(60_000);
   // A grid with widgets across the bottom left and bottom right, the top free.
+  // Auto-hide navigation on, so the grid runs to the bottom edge: with it off
+  // the dock keeps a strip below the widgets free (#1232).
+  await page.addInitScript(() => localStorage.setItem('prism:auto-hide-ui', 'true'));
   const cleanup = await captionPage(page, true, [
     { i: 'clock', x: 0, y: 17, w: 20, h: 10 },
     { i: 'weather', x: 28, y: 17, w: 20, h: 10 },

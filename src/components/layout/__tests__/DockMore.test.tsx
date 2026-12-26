@@ -17,7 +17,7 @@ const requireAuth = jest.fn();
 jest.mock('next-intl', () => ({ useTranslations: () => (_k: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _k }));
 jest.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => ({ push }) }));
 jest.mock('@/lib/hooks/useIsMobile', () => ({ useIsMobile: () => narrow }));
-jest.mock('@/components/screensaver/calmMode', () => ({ useCalmIdle: () => false }));
+jest.mock('@/components/screensaver/calmMode', () => ({ useCalmIdle: () => false, isScreenResting: () => false }));
 jest.mock('@/lib/hooks/useHiddenPages', () => ({ useHiddenPages: () => ({ filterNavItems: <T,>(i: T) => i, dockPages: null }) }));
 jest.mock('@/lib/hooks/useReturnSlug', () => ({ useReturnSlug: () => null }));
 jest.mock('@/components/providers/AuthProvider', () => ({ useAuth: () => ({ activeUser, requireAuth }) }));
@@ -115,6 +115,18 @@ describe('the More panel (#1257)', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('on a wall at rest, a tap on a card with buttons of its own reaches it; elsewhere it only brings the Menu tab (#1003)', () => {
+    const pressed = jest.fn();
+    render(<><Dock mode="wall" user={null} /><div data-takes-taps><button onClick={pressed}>Card</button></div><button onClick={pressed}>Plain</button></>);
+    const tap = (name: string) => { const b = screen.getByRole('button', { name }); fireEvent.pointerDown(b); fireEvent.click(b); };
+    tap('Card');
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-dock-menu][data-shown]')).toBeNull();
+    tap('Plain');
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-dock-menu][data-shown]')).not.toBeNull();
+  });
+
   it('a page that brings its own jobs keeps them', () => {
     render(<Dock mode="wall" user={null} screenJobs={<button data-screen-job="own">Own</button>} />);
     fireEvent.click(document.querySelector('[data-dock-menu]')!);
@@ -206,6 +218,13 @@ describe('a phone edits a screen from More (#1353)', () => {
     activeUser = { role: 'parent' };
     serve([{ id: 'hall' }, { id: 'kitchen' }]);
     await press();
+    expect(push).toHaveBeenCalledWith('/settings?section=displays');
+  });
+
+  it('signed out with two or more, it leaves the PIN to the screens list, so it is asked once (#1528)', async () => {
+    serve([{ id: 'hall' }, { id: 'kitchen' }]);
+    await press();
+    expect(requireAuth).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith('/settings?section=displays');
   });
 

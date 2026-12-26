@@ -1,4 +1,4 @@
-import { test, expect, type FrameLocator, type Page } from '@playwright/test';
+import { test, expect, request, type APIRequestContext, type FrameLocator, type Page } from './helpers/test';
 import { canvasShows, onCanvas } from './helpers/canvasEditor';
 import { getFirstParent, getSeededParentId, verifySettingsPinViaAPI } from './helpers/auth';
 import {
@@ -129,18 +129,32 @@ async function screenIdles(page: Page, bg: IdleBackground, nightLevel: 0 | 25 | 
     : bg;
   const day = JSON.stringify({ ...pair, nightLevel });
   seededDays.set(page, day);
-  await page.addInitScript((value) => {
-    if (sessionStorage.getItem('e2e-day-seeded')) return;
-    localStorage.setItem('prism-screen-day', value);
-    sessionStorage.setItem('e2e-day-seeded', '1');
-  }, day);
+  // A browser with no name goes by the household's day, and its editor edits
+  // that day (#1527): seeded there, and put back after each test.
+  await household((api) => api.patch('/api/settings', { data: { key: 'screenStartingDay', value: JSON.parse(day) } }));
 }
 const seededDays = new WeakMap<Page, string>();
 
-/** The day this browser's screen keeps, as stored. */
-async function storedDay(page: Page): Promise<unknown> {
-  return page.evaluate(() => JSON.parse(localStorage.getItem('prism-screen-day') ?? 'null'));
+/** Runs `fn` signed in as a parent in a context of its own, so the page's own sign-in is left alone. */
+async function household<T>(fn: (api: APIRequestContext) => Promise<T>): Promise<T> {
+  const api = await request.newContext({ baseURL: test.info().project.use.baseURL });
+  try {
+    expect((await api.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } })).ok()).toBe(true);
+    return await fn(api);
+  } finally { await api.dispose(); }
 }
+
+/** The day an unnamed browser goes by: the household's (#1527). */
+async function storedDay(_page: Page): Promise<unknown> {
+  return household(async (api) => (await (await api.get('/api/settings')).json()).settings?.screenStartingDay ?? null);
+}
+
+// Each test starts on the household day as seeded and leaves it so.
+let householdDay: unknown;
+test.beforeEach(async () => { householdDay = await storedDay(null as unknown as Page); });
+test.afterEach(async () => {
+  if (householdDay != null) await household((api) => api.patch('/api/settings', { data: { key: 'screenStartingDay', value: householdDay } }));
+});
 
 /** Inside both default frames (48x27 landscape, 36x64 portrait) and short of
  *  their right and bottom edges, which is what the old fit got wrong. */
@@ -800,6 +814,69 @@ test.describe('calm mode idle screen', () => {
     }
   });
 
+  // The pinned day of a calendar list painted the light theme's card colour on
+  // the clear idle card: a white block behind white text.
+  test('the pinned day of a calendar list has no block behind it on the idle screen', async ({ page }) => {
+    const T = new Date('2028-03-15T18:00:00Z');
+    const event = (id: string, title: string, start: string, end: string, allDay: boolean) => ({
+      id, title, startTime: start, endTime: end, allDay, color: '#2563eb', recurring: false, calendarId: 'c-family', calendarName: 'Family',
+    });
+    const at = (min: number) => new Date(T.getTime() + min * 60_000).toISOString();
+    await page.route('**/api/events?**', (route) => route.fulfill({ json: { events: [
+      event('day', 'Winter fair', '2028-03-15T00:00:00.000Z', '2028-03-16T00:00:00.000Z', true),
+      ...[-240, -180, -120, -10, 60, 120, 180].map((m, i) => event(`t${i}`, `Errand ${i}`, at(m), at(m + 30), false)),
+    ] } }));
+    await page.addInitScript(() => {
+      localStorage.setItem('prism-theme', 'light');
+      localStorage.setItem('prism-calendar-view', 'agenda');
+      localStorage.setItem('prism-calendar-display-mode', 'inline');
+    });
+    await page.clock.setFixedTime(T);
+    const login = await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } });
+    expect(login.ok(), 'precondition: login must succeed').toBe(true);
+    const created = await page.request.post('/api/layouts', {
+      data: { name: `Pinned day e2e ${Date.now()}`, widgets: [
+        // Small, so the day is longer than the list; the clock holds the rest of the screen.
+        { i: 'calendar', x: 0, y: 0, w: 16, h: 14, backgroundColor: 'glass', showWhenIdle: true },
+        { i: 'clock', x: 16, y: 0, w: 32, h: 32 },
+      ] },
+    });
+    expect(created.status()).toBe(201);
+    const layout = await created.json();
+    try {
+      await page.goto(`/d/${layout.slug}`);
+      const list = page.locator('.widget-cell[data-widget="calendar"] [data-agenda-list]');
+      await expect(list.getByText('Errand 6')).toBeAttached({ timeout: 60_000 });
+      await page.evaluate(() => window.dispatchEvent(new Event('prism:screensaver')));
+      await expect.poll(() => list.evaluate((el) => el.closest('.widget-cell')!.classList.contains('idle-clear')), { message: 'the calendar goes clear' }).toBe(true);
+      // Two rows' worth under the pinned day.
+      await list.evaluate((el) => {
+        const row = el.querySelector('[data-agenda-rail] > *')!;
+        el.scrollTop = row.getBoundingClientRect().height * 2;
+      });
+      const pin = list.locator('[data-agenda-day-pin][data-stuck]');
+      await expect(pin).toContainText('Winter fair');
+      await expect.poll(() => pin.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const rows = [...el.nextElementSibling!.children].filter((r) => {
+          const b = r.getBoundingClientRect();
+          return b.bottom > box.top + 2 && b.top < box.bottom - 2;
+        });
+        // A row cut off there is not hit there either.
+        const shows = rows.filter((r) => {
+          const b = r.getBoundingClientRect();
+          const y = (Math.max(b.top, box.top) + Math.min(b.bottom, box.bottom)) / 2;
+          return document.elementsFromPoint(b.left + 20, y).some((e) => r.contains(e));
+        });
+        const cs = getComputedStyle(el);
+        return { under: rows.length > 0, shows: shows.length, background: cs.backgroundColor, blur: cs.backdropFilter };
+      }), 'rows are under the pinned day, none shows through it, and nothing is painted behind it')
+        .toEqual({ under: true, shows: 0, background: 'rgba(0, 0, 0, 0)', blur: 'none' });
+    } finally {
+      await page.request.delete(`/api/layouts/${layout.id}`);
+    }
+  });
+
   test('going idle fades the unticked widgets in place, and waking brings them back', async ({ page }) => {
     const login = await page.request.post('/api/auth/login', {
       data: { userId: getSeededParentId(), pin: PIN },
@@ -1203,10 +1280,9 @@ test.describe('idle background picker', () => {
       await expect.poll(drawn).toMatchObject({ dark: null, backdrop: null, clock: 1, tasks: 1 });
       await expect(caption).toHaveText(new RegExp(`^Behind it e2e \\d+, in use, by day: the dashboard as someone using it sees it\\. ${size}\\.$`));
 
-      // In use at night: still all there, and no darker (the wall dims only while idle).
-      await canvasShows(page, 'night');
-      await expect.poll(drawn).toMatchObject({ dark: null, backdrop: null, clock: 1, tasks: 1 });
-      await expect(caption).toHaveText(/, in use, at night: the dashboard as someone using it sees it\./);
+      // In use there is no Day | Night: the wall dims only while idle, so
+      // night would draw the same (#1528).
+      await expect(page.locator('[data-canvas-above] [data-canvas-toggle="time"]')).toHaveCount(0);
 
       // Idle by day: the dashboard, quieter: the clock stays, tasks fade.
       await canvasShows(page, 'idle', 'day');
@@ -1370,7 +1446,7 @@ test.describe('screensaver widget outlines', () => {
   }
 
   test('a widget about to burst sets its outline down first, with outlines shown', async ({ page }) => {
-    // Outlines on is the default, and it was the case that broke: the outline
+    // Outlines on is the case that broke: the outline
     // colour is a Tailwind utility in a cascade layer, and an unlayered
     // !important rule loses to it, so the outline stayed through the wind-up
     // and vanished all at once at the burst.
@@ -1397,7 +1473,7 @@ test.describe('screensaver widget outlines', () => {
   });
 
   test('a widget with Outline set to None has no outline, with outlines shown', async ({ page }) => {
-    // Outlines on is the default and the hard case: their colour is a Tailwind
+    // Outlines on is the hard case: their colour is a Tailwind
     // !important utility in a cascade layer, which beats any unlayered rule.
     await page.addInitScript(() => {
       localStorage.setItem('prism-screensaver-outlines', 'on');
@@ -1431,6 +1507,106 @@ test.describe('screensaver widget outlines', () => {
     });
     expect(alpha.weather, 'precondition: a default widget shows its outline').toBeGreaterThan(0);
     expect(alpha.clock, 'Outline: None hides the card outline').toBe(0);
+  });
+
+  // The photo frame clears every background, and the pinned day was the one it
+  // left: in light mode a white bar across the calendar list.
+  for (const mode of ['inline', 'cards'] as const) {
+    test(`the pinned day of a calendar list has no bar behind it on the photo frame (${mode})`, async ({ page }) => {
+      const T = new Date('2028-03-15T18:00:00Z');
+      const at = (min: number) => new Date(T.getTime() + min * 60_000).toISOString();
+      const event = (id: string, title: string, startTime: string, endTime: string, allDay: boolean) => ({
+        id, title, startTime, endTime, allDay, color: '#2563eb', recurring: false, calendarId: 'c-family', calendarName: 'Family',
+      });
+      await page.route('**/api/events?**', (route) => route.fulfill({ json: { events: [
+        event('day', 'Winter fair', '2028-03-15T00:00:00.000Z', '2028-03-16T00:00:00.000Z', true),
+        ...[-240, -180, -120, -10, 60, 120, 180].map((m, i) => event(`t${i}`, `Errand ${i}`, at(m), at(m + 30), false)),
+      ] } }));
+      await page.addInitScript((display) => {
+        localStorage.setItem('prism-theme', 'light');
+        localStorage.setItem('prism-screensaver-motion', 'off');
+        localStorage.setItem('prism-screensaver-motion-v2', '1');
+        localStorage.setItem('prism-screensaver-drift', 'off');
+        localStorage.setItem('prism-calendar-view:screensaver', 'agenda');
+        localStorage.setItem('prism-calendar-display-mode:screensaver', display);
+      }, mode);
+      await page.clock.setFixedTime(T);
+      await arrangedAs(page, [
+        { i: 'calendar', x: 2, y: 2, w: 16, h: 10, visible: true },
+        { i: 'clock', x: 20, y: 2, w: 16, h: 10, visible: true },
+      ]);
+      await page.goto('/');
+      await waitForQuiet(page);
+      await page.evaluate(() => window.dispatchEvent(new Event('prism:screensaver')));
+      const list = page.locator('.fixed.inset-0.z-9999 .prism-screensaver-flat [data-agenda-list]');
+      await expect(list.getByText('Errand 6')).toBeAttached({ timeout: 30_000 });
+      await list.evaluate((el) => {
+        const row = el.querySelector('[data-agenda-rail] > *')!;
+        el.scrollTop = row.getBoundingClientRect().height * 2;
+      });
+      const pin = list.locator('[data-agenda-day-pin][data-stuck]');
+      await expect(pin).toContainText('Winter fair');
+      await expect.poll(() => pin.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const rows = [...el.nextElementSibling!.children].filter((r) => {
+          const b = r.getBoundingClientRect();
+          return b.bottom > box.top + 2 && b.top < box.bottom - 2;
+        });
+        // How much of the rail is cut off, against how much of it is under the pin.
+        const rail = el.nextElementSibling!;
+        const cut = parseFloat(getComputedStyle(rail).clipPath.match(/inset\(([\d.]+)px/)?.[1] ?? '0');
+        const covered = box.bottom - rail.getBoundingClientRect().top;
+        const cs = getComputedStyle(el);
+        return {
+          under: rows.length > 0, cutOff: cut >= covered - 1,
+          background: cs.backgroundColor, blur: cs.backdropFilter,
+        };
+      }), 'nothing is painted behind the pinned day, and the rows under it are cut off')
+        .toEqual({ under: true, cutOff: true, background: 'rgba(0, 0, 0, 0)', blur: 'none' });
+    });
+  }
+
+  // A mark that is nothing but its colour disappears with the backgrounds.
+  test('dots and bars keep their colour on the photo frame', async ({ page }) => {
+    const EMMA = '#10b981';
+    await page.route('**/api/goals*', (route) => route.fulfill({ json: {
+      goals: [{ id: 'g1', name: 'Movie night', emoji: null, pointCost: 20, priority: 1, recurring: false, childIds: null, fullyAchieved: false }],
+      progress: { 'u-emma': { g1: { allocated: 10, achieved: false } } },
+      children: [{ userId: 'u-emma', name: 'Emma', color: EMMA, counters: { weekly: 10, monthly: 10, yearly: 10 } }],
+    } }));
+    await page.route('**/api/tasks*', (route) => route.fulfill({ json: { tasks: [
+      { id: 't1', title: 'Return library books', completed: false, priority: 'medium', assignedTo: { id: 'u-emma', name: 'Emma', color: EMMA } },
+    ] } }));
+    await page.addInitScript(() => {
+      localStorage.setItem('prism-screensaver-motion', 'off');
+      localStorage.setItem('prism-screensaver-motion-v2', '1');
+      localStorage.setItem('prism-screensaver-drift', 'off');
+    });
+    await arrangedAs(page, [
+      { i: 'points', x: 2, y: 2, w: 16, h: 14, visible: true },
+      { i: 'tasks', x: 20, y: 2, w: 16, h: 14, visible: true },
+    ]);
+    await page.goto('/');
+    await waitForQuiet(page);
+    await page.evaluate(() => window.dispatchEvent(new Event('prism:screensaver')));
+    const frame = page.locator('.fixed.inset-0.z-9999');
+    await expect(frame.getByText('Movie night')).toBeVisible({ timeout: 30_000 });
+    await expect(frame.getByText('Return library books')).toBeVisible({ timeout: 30_000 });
+    // Every element painted in Emma's colour, and the bar's unfilled part.
+    const marks = await frame.evaluate((root) => {
+      const painted = [...root.querySelectorAll<HTMLElement>('[style*="background-color: rgb(16, 185, 129)"]')];
+      const bar = painted.find((el) => el.style.width === '50%');
+      const widget = (el: HTMLElement) => el.closest('.widget-cell')?.getAttribute('data-widget');
+      return {
+        points: painted.filter((el) => widget(el) === 'points').map((el) => getComputedStyle(el).backgroundColor),
+        tasks: painted.filter((el) => widget(el) === 'tasks').map((el) => getComputedStyle(el).backgroundColor),
+        track: bar ? getComputedStyle(bar.parentElement!).backgroundColor : 'no bar',
+      };
+    });
+    expect(marks.points, "the child's dot and the filled part of the bar").toEqual(['rgb(16, 185, 129)', 'rgb(16, 185, 129)']);
+    expect(marks.tasks.length, "the task's dot").toBeGreaterThan(0);
+    expect(new Set(marks.tasks)).toEqual(new Set(['rgb(16, 185, 129)']));
+    expect(marks.track, 'the rest of the bar, faint').toBe('rgba(255, 255, 255, 0.2)');
   });
 
   test('an empty widget is hidden by default and keeps its place, unless set to show', async ({ page }) => {

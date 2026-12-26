@@ -15,7 +15,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as bcrypt from 'bcryptjs';
 import * as schema from './schema';
-import { DB_SESSION_PARAMS } from './client';
+import { DB_INFER_TYPES, DB_SESSION_PARAMS } from './client';
 import { afternoonTripEvents } from './seedBusTrip';
 
 const connectionString = process.env.DATABASE_URL;
@@ -24,7 +24,7 @@ if (!connectionString) {
   throw new Error('DATABASE_URL environment variable is not set');
 }
 
-const client = postgres(connectionString, { connection: DB_SESSION_PARAMS });
+const client = postgres(connectionString, { connection: DB_SESSION_PARAMS, infer: DB_INFER_TYPES });
 const db = drizzle(client, { schema });
 
 // ─── Date helpers ──────────────────────────────────────────────────────────
@@ -54,6 +54,14 @@ function daysFromNow(n: number): Date {
   const d = new Date(NOW);
   d.setDate(d.getDate() + n);
   return d;
+}
+
+/**
+ * A weekday (0 is Sunday) four weeks back, where a weekly event starts: begun
+ * this week, it would leave the days already gone empty.
+ */
+function weeklySince(day: number): Date {
+  return daysFromNow(((day - NOW.getDay() + 7) % 7) - 28);
 }
 
 function daysAgo(n: number): Date {
@@ -176,13 +184,16 @@ async function seed() {
   // ─── FAMILY MESSAGES ──────────────────────────────────────────────────────
   console.log('Creating family messages...');
 
+  // Written over the last two days, counted from the seed's "now": the column's
+  // default is the real clock, and a fixed-moment picture said "in 6 months".
+  const hoursAgo = (n: number) => new Date(NOW.getTime() - n * 3_600_000);
   await db.insert(schema.familyMessages).values([
-    { message: 'Soccer practice moved to 4pm today!',                authorId: jordan.id, important: true,  pinned: true },
-    { message: 'Grandma is coming to visit this weekend',            authorId: jordan.id, pinned: true },
-    { message: 'Great job on your spelling test, Emma! 🌟',          authorId: alex.id },
-    { message: "Don't forget to feed the fish before bed",           authorId: sophie.id },
-    { message: 'New code for the side gate: 4297',                   authorId: alex.id, important: true },
-    { message: 'Spring break is in 3 weeks — start packing lists!',  authorId: jordan.id },
+    { message: 'Soccer practice moved to 4pm today!',                authorId: jordan.id, important: true,  pinned: true, createdAt: hoursAgo(2) },
+    { message: 'Grandma is coming to visit this weekend',            authorId: jordan.id, pinned: true, createdAt: hoursAgo(7) },
+    { message: 'Great job on your spelling test, Emma! 🌟',          authorId: alex.id, createdAt: hoursAgo(1) },
+    { message: "Don't forget to feed the fish before bed",           authorId: sophie.id, createdAt: hoursAgo(20) },
+    { message: 'New code for the side gate: 4297',                   authorId: alex.id, important: true, createdAt: hoursAgo(26) },
+    { message: 'Spring break is in 3 weeks — start packing lists!',  authorId: jordan.id, createdAt: hoursAgo(48) },
   ]);
 
   console.log(`  Created 6 family messages`);
@@ -238,8 +249,8 @@ async function seed() {
       calendarSourceId: calEmma.id,
       title: 'Soccer Practice',
       location: 'Community Park',
-      startTime: atTime(daysFromNow(((2 - NOW.getDay()) + 7) % 7), 16, 0),
-      endTime:   atTime(daysFromNow(((2 - NOW.getDay()) + 7) % 7), 17, 30),
+      startTime: atTime(weeklySince(2), 16, 0),
+      endTime:   atTime(weeklySince(2), 17, 30),
       recurring: true,
       recurrenceRule: 'FREQ=WEEKLY;BYDAY=TU,TH',
       color: '#10B981',
@@ -250,8 +261,8 @@ async function seed() {
       calendarSourceId: calSophie.id,
       title: 'Scouts Meeting',
       location: 'Community Center',
-      startTime: atTime(daysFromNow(((3 - NOW.getDay()) + 7) % 7), 18, 0),
-      endTime:   atTime(daysFromNow(((3 - NOW.getDay()) + 7) % 7), 19, 0),
+      startTime: atTime(weeklySince(3), 18, 0),
+      endTime:   atTime(weeklySince(3), 19, 0),
       recurring: true,
       recurrenceRule: 'FREQ=WEEKLY;BYDAY=WE',
       color: '#F59E0B',
@@ -261,8 +272,8 @@ async function seed() {
     {
       calendarSourceId: calFamily.id,
       title: 'Family Game Night',
-      startTime: atTime(daysFromNow(((6 - NOW.getDay()) + 7) % 7), 19, 0),
-      endTime:   atTime(daysFromNow(((6 - NOW.getDay()) + 7) % 7), 21, 0),
+      startTime: atTime(weeklySince(6), 19, 0),
+      endTime:   atTime(weeklySince(6), 21, 0),
       recurring: true,
       recurrenceRule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SA',
       color: '#EC4899',
@@ -272,8 +283,8 @@ async function seed() {
     {
       calendarSourceId: calFamily.id,
       title: 'School Drop-off',
-      startTime: atTime(daysFromNow(((1 - NOW.getDay()) + 7) % 7), 8, 0),
-      endTime:   atTime(daysFromNow(((1 - NOW.getDay()) + 7) % 7), 8, 30),
+      startTime: atTime(weeklySince(1), 8, 0),
+      endTime:   atTime(weeklySince(1), 8, 30),
       recurring: true,
       recurrenceRule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=' + localKey(daysFromNow(45)).replace(/-/g, '') + 'T000000Z',
       color: '#3B82F6',
@@ -302,6 +313,11 @@ async function seed() {
     { calendarSourceId: calAlex.id,   title: 'Dentist',                  location: "Dr. Smith's Office", startTime: atTime(daysAgo(6), 8, 0),  endTime: atTime(daysAgo(6), 8, 45),  color: '#3B82F6', createdBy: alex.id },
     { calendarSourceId: calFamily.id, title: "Dinner at Grandma Helen's", startTime: atTime(daysAgo(3), 17, 30), endTime: atTime(daysAgo(3), 20, 0), color: '#EC4899', createdBy: jordan.id },
     // ── This week and next ──────────────────────────────────────────────────
+    { calendarSourceId: calSophie.id, title: 'Swim Lesson', startTime: atTime(daysAgo(2), 16, 30), endTime: atTime(daysAgo(2), 17, 15), color: '#F59E0B', createdBy: jordan.id },
+    { calendarSourceId: calAlex.id, title: 'Lunch with the Team', startTime: atTime(daysAgo(1), 12, 0), endTime: atTime(daysAgo(1), 13, 0), color: '#3B82F6', createdBy: alex.id },
+    { calendarSourceId: calJordan.id, title: 'Yoga Class', startTime: atTime(daysFromNow(3), 18, 30), endTime: atTime(daysFromNow(3), 19, 30), color: '#EC4899', createdBy: jordan.id },
+    { calendarSourceId: calFamily.id, title: 'Grocery Pickup', startTime: atTime(daysFromNow(4), 17, 0), endTime: atTime(daysFromNow(4), 17, 30), color: '#EC4899', createdBy: alex.id },
+    { calendarSourceId: calJordan.id, title: 'Haircut', startTime: atTime(daysFromNow(5), 10, 0), endTime: atTime(daysFromNow(5), 11, 0), color: '#EC4899', createdBy: jordan.id },
     { calendarSourceId: calSophie.id, title: 'Piano Lesson',             startTime: atTime(daysFromNow(2), 16, 0),  endTime: atTime(daysFromNow(2), 16, 45), color: '#F59E0B', createdBy: jordan.id },
     { calendarSourceId: calEmma.id,   title: 'Art Class',                location: 'Community Center',  startTime: atTime(daysFromNow(3), 16, 0),  endTime: atTime(daysFromNow(3), 17, 0),  color: '#10B981', createdBy: jordan.id },
     { calendarSourceId: calFamily.id, title: 'No School: Teacher Workday', allDay: true, startTime: allDayAt(daysFromNow(4)), endTime: allDayAt(daysFromNow(5)), color: '#EC4899', createdBy: jordan.id },
@@ -317,7 +333,7 @@ async function seed() {
     { calendarSourceId: calFamily.id, title: 'Camping Weekend',          location: 'State Park',        allDay: true, startTime: allDayAt(daysFromNow(34)), endTime: allDayAt(daysFromNow(36)), color: '#EC4899', createdBy: alex.id },
   ]);
 
-  console.log(`  Created 25 events (20 one-off + 5 recurring)`);
+  console.log(`  Created 30 events (25 one-off + 5 recurring)`);
 
   // ─── CALENDAR NOTES ───────────────────────────────────────────────────────
   console.log('Creating calendar notes...');

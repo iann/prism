@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { DAYS_SHORT_ARRAY, DAYS_LONG_ARRAY } from '@/lib/constants/days';
-import { Trash2 } from 'lucide-react';
+import { Copy, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { getCategoryEmoji } from '@/app/chores/ChoreItem';
+import { useChoreCategories } from '@/lib/hooks/useChoreCategories';
 import type { Chore, FamilyMember } from '@/types';
 import { usePets } from '@/lib/hooks/usePets';
 
@@ -24,6 +24,7 @@ export function ChoreModal({
   onSave,
   onDelete,
   onToggleEnabled,
+  onSaveCopy,
   familyMembers,
   defaultAssignedTo,
   kind: newKind = 'chore',
@@ -33,6 +34,8 @@ export function ChoreModal({
   onSave: (chore: Omit<Chore, 'id' | 'createdAt'>) => void;
   onDelete?: () => void;
   onToggleEnabled?: () => void;
+  /** Saves a copy as a new chore (#1610); with it, editing shows Copy. */
+  onSaveCopy?: (chore: Omit<Chore, 'id' | 'createdAt'>) => void;
   familyMembers: FamilyMember[];
   /** Assignee to preselect for a brand-new chore (e.g. whoever is adding it),
    *  so it lands in their group instead of "Unassigned" by default. Ignored
@@ -42,12 +45,17 @@ export function ChoreModal({
   kind?: 'chore' | 'reminder';
 }) {
   const kind = chore?.kind ?? newKind;
+  // Copy (#1610): the form keeps every field and saves as a new chore.
+  const [copying, setCopying] = useState(false);
   const isReminder = kind === 'reminder';
   const [title, setTitle] = useState(chore?.title || '');
   const [description, setDescription] = useState(chore?.description || '');
   const [category, setCategory] = useState<Chore['category']>(chore?.category || 'cleaning');
+  const { categories } = useChoreCategories();
   const [frequency, setFrequency] = useState<Chore['frequency']>(chore?.frequency || (isReminder ? 'daily' : 'weekly'));
   const [startDay, setStartDay] = useState(chore?.startDay || '');
+  // Custom repeats every N days (#1494); the field holds text while typing.
+  const [customDays, setCustomDays] = useState<string>(String(chore?.customIntervalDays || 10));
   const [pointValue, setPointValue] = useState(chore?.pointValue || 5);
   const [requiresApproval, setRequiresApproval] = useState(chore?.requiresApproval ?? true);
   const [enabled, setEnabled] = useState(chore?.enabled ?? true);
@@ -60,17 +68,22 @@ export function ChoreModal({
   const { pets } = usePets();
   const [petId, setPetId] = useState<string>(chore?.pet?.id ?? '');
 
+  const parsedDays = Number(customDays);
+  const customDaysValue = Number.isInteger(parsedDays) && parsedDays >= 1 && parsedDays <= 365 ? parsedDays : null;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || (isReminder && !nextDueTime)) return;
+    if (frequency === 'custom' && !customDaysValue) return;
 
     const selectedMember = familyMembers.find((m) => m.id === assignedTo);
 
-    onSave({
+    (copying && onSaveCopy ? onSaveCopy : onSave)({
       title: title.trim(),
       description: description.trim() || undefined,
       category,
       frequency,
+      customIntervalDays: frequency === 'custom' ? (customDaysValue ?? undefined) : undefined,
       startDay: startDay || undefined,
       // A reminder has no points or approval (#1109); the server holds to it too.
       pointValue: isReminder ? 0 : pointValue,
@@ -79,7 +92,7 @@ export function ChoreModal({
       pet: petId ? { id: petId, name: '', color: '' } : null,
       assignedTo: selectedMember || undefined,
       enabled,
-      lastCompleted: chore?.lastCompleted,
+      lastCompleted: copying ? undefined : chore?.lastCompleted,
       // Allow explicit clearing: empty input → null/undefined, not fallback to old value.
       nextDue: nextDue || undefined,
       nextDueTime: nextDueTime || null,
@@ -91,7 +104,9 @@ export function ChoreModal({
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isReminder ? (chore ? 'Edit Reminder' : 'Add Reminder') : (chore ? 'Edit Chore' : 'Add Chore')}</DialogTitle>
+          <DialogTitle>{copying
+            ? (isReminder ? 'Copy Reminder' : 'Copy Chore')
+            : isReminder ? (chore ? 'Edit Reminder' : 'Add Reminder') : (chore ? 'Edit Chore' : 'Add Chore')}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -117,16 +132,15 @@ export function ChoreModal({
           <div>
             <label className="text-sm font-medium">Category</label>
             <div className="flex gap-2 mt-1 flex-wrap">
-              {(['cleaning', 'laundry', 'dishes', 'yard', 'pets', 'trash', 'other'] as const).map((cat) => (
+              {categories.map((cat) => (
                 <Button
-                  key={cat}
+                  key={cat.key}
                   type="button"
-                  variant={category === cat ? 'default' : 'outline'}
+                  variant={category === cat.key ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => setCategory(cat)}
-                  className="capitalize"
+                  onClick={() => setCategory(cat.key)}
                 >
-                  {getCategoryEmoji(cat)} {cat}
+                  {cat.emoji} {cat.label}
                 </Button>
               ))}
             </div>
@@ -135,7 +149,7 @@ export function ChoreModal({
           <div>
             <label className="text-sm font-medium">Frequency</label>
             <div className="flex gap-2 mt-1 flex-wrap">
-              {(['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'semi-annually', 'annually'] as const).map((freq) => (
+              {(['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'semi-annually', 'annually', 'custom'] as const).map((freq) => (
                 <Button
                   key={freq}
                   type="button"
@@ -144,11 +158,24 @@ export function ChoreModal({
                   onClick={() => setFrequency(freq)}
                   className="capitalize"
                 >
-                  {freq === 'semi-annually' ? 'Semi-Annual' : freq}
+                  {freq === 'semi-annually' ? 'Semi-Annual' : freq === 'custom' ? 'Custom' : freq}
                 </Button>
               ))}
             </div>
           </div>
+
+          {frequency === 'custom' && (
+            <div>
+              <label className="text-sm font-medium" htmlFor="chore-custom-days">Repeat every</label>
+              <div className="mt-1 flex items-center gap-2">
+                <Input id="chore-custom-days" type="number" inputMode="numeric" min={1} max={365}
+                  value={customDays} onChange={(e) => setCustomDays(e.target.value)}
+                  className="w-24" aria-invalid={!customDaysValue} data-chore-custom-days />
+                <span className="text-sm">days</span>
+              </div>
+              {!customDaysValue && <p className="text-xs text-destructive mt-1">Enter a number of days from 1 to 365.</p>}
+            </div>
+          )}
 
           {/* More than once a day (#1107): feeding a pet morning and evening. */}
           {frequency === 'daily' && (
@@ -326,7 +353,13 @@ export function ChoreModal({
           )}
 
           <div className="flex items-center gap-2 pt-4">
-            {chore && onDelete && (
+            {chore && onSaveCopy && !copying && (
+              <Button type="button" variant="ghost" className="gap-1" onClick={() => setCopying(true)}>
+                <Copy className="h-4 w-4" />
+                Copy
+              </Button>
+            )}
+            {chore && onDelete && !copying && (
               <Button
                 type="button"
                 variant="ghost"
@@ -342,7 +375,7 @@ export function ChoreModal({
               Cancel
             </Button>
             <Button type="submit" disabled={!title.trim() || (isReminder && !nextDueTime)}>
-              {chore ? 'Save Changes' : isReminder ? 'Add Reminder' : 'Add Chore'}
+              {chore && !copying ? 'Save Changes' : isReminder ? 'Add Reminder' : 'Add Chore'}
             </Button>
           </div>
         </form>

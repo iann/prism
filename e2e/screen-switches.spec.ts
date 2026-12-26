@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from './helpers/test';
 import { getFirstParent, getSeededParentId, verifySettingsPinViaAPI } from './helpers/auth';
 
 /**
@@ -21,8 +21,8 @@ type Screen = { id: string; name: string; dashboardId: string | null; switches: 
 async function signIn(page: Page) {
   expect((await page.request.post('/api/auth/login', { data: { userId: getSeededParentId(), pin: PIN } })).ok()).toBe(true);
 }
-async function addDashboard(page: Page, name: string): Promise<{ id: string; slug: string }> {
-  const res = await page.request.post('/api/layouts', { data: { name, widgets: [{ i: 'clock', x: 0, y: 0, w: 16, h: 12 }] } });
+async function addDashboard(page: Page, name: string, widget = 'clock'): Promise<{ id: string; slug: string }> {
+  const res = await page.request.post('/api/layouts', { data: { name, widgets: [{ i: widget, x: 0, y: 0, w: 16, h: 12 }] } });
   expect(res.ok()).toBe(true);
   return res.json();
 }
@@ -78,7 +78,9 @@ test.describe('a screen\'s dashboard and switches (#1282)', () => {
     const setup = await browser.newPage();
     await signIn(setup);
     const settings = await (await setup.request.get('/api/settings')).json();
-    const zone: string = settings?.settings?.timezone || 'America/Chicago';
+    // No stored zone: the server's own, which is this machine's (the test
+    // server runs here, as in CI).
+    const zone: string = settings?.settings?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
     // A route due at the stop in ten minutes, every day.
     const soon = wallTime(Date.now() + 10 * 60_000, zone);
     test.skip(soon < wallTime(Date.now(), zone), 'the window would run past midnight');
@@ -104,8 +106,10 @@ test.describe('a screen\'s dashboard and switches (#1282)', () => {
 
       // Within 30 minutes of the route: the bus dashboard.
       expect(await opensOn()).toBe(`/d/${school.slug}`);
-      // A switch that starts 5 minutes before the bus: not yet (#1291).
-      await switchTo({ before: 5 });
+      // A switch that starts 5 minutes before the bus: not yet (#1291). It
+      // follows only this route: the seeded routes have bus times of their
+      // own, and near one of them any switch on every route is due.
+      await switchTo({ routeIds: [routeId], before: 5 });
       expect(await opensOn()).toBe(`/d/${kitchen.slug}`);
       // One that follows only another route: not this one's time either.
       await switchTo({ routeIds: ['00000000-0000-4000-8000-000000000000'] });
@@ -119,6 +123,69 @@ test.describe('a screen\'s dashboard and switches (#1282)', () => {
       const outside = await screen.wall.request.get('/', { maxRedirects: 0 });
       expect(outside.status()).toBe(307);
       expect(outside.headers().location).toBe(`/d/${kitchen.slug}`);
+    } finally {
+      await screen.remove();
+      await setup.request.delete(`/api/bus-tracking/routes/${routeId}`);
+      await setup.request.delete(`/api/layouts/${school.id}`);
+      await setup.request.delete(`/api/layouts/${kitchen.id}`);
+      await setup.close();
+    }
+  });
+
+  // #1431: the page used to decide its first dashboard before the bus times
+  // had arrived, so it saw no bus, flipped to its own dashboard, and stayed
+  // there for as long as anyone kept touching it.
+  test('loaded at bus time while in use, it stays on the bus dashboard while the bus times are on their way (#1431)', async ({ browser }) => {
+    const tag = Date.now().toString(36);
+    const setup = await browser.newPage();
+    await signIn(setup);
+    const settings = await (await setup.request.get('/api/settings')).json();
+    const zone: string = settings?.settings?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const soon = wallTime(Date.now() + 10 * 60_000, zone);
+    test.skip(soon < wallTime(Date.now(), zone), 'the window would run past midnight');
+    // Each dashboard a widget of its own, to tell which is up.
+    const kitchen = await addDashboard(setup, `Kitchen ${tag}`, 'shopping');
+    const school = await addDashboard(setup, `School run ${tag}`, 'clock');
+    const created = await setup.request.post('/api/bus-tracking/routes', { data: {
+      studentName: 'Sam', tripId: `e2e-${tag}`, direction: 'AM', label: `Morning ${tag}`,
+      scheduledTime: soon, activeDays: [0, 1, 2, 3, 4, 5, 6],
+    } });
+    expect(created.ok(), await created.text()).toBe(true);
+    const route = await created.json();
+    const routeId: string = route.route?.id ?? route.id;
+    const screen = await namedScreen(browser, `Kitchen ${tag}`, { dashboardId: kitchen.id, switches: [{ when: 'bus', dashboardId: school.id }] });
+    const { wall } = screen;
+    try {
+      // The screen learns its plan on its first load (and may reload to apply it).
+      await wall.goto('/');
+      await expect.poll(() => wall.evaluate(() => JSON.parse(localStorage.getItem('prism:display-sync-base') ?? '{}').switches?.length ?? 0)
+        .catch(() => 0), { timeout: 60_000 }).toBe(1);
+      await wall.waitForTimeout(2_000);
+      await wall.waitForLoadState();
+
+      // From now on the bus times take 8 seconds to come, and any sign of the
+      // screen's own dashboard is recorded the moment it appears.
+      await wall.route('**/api/bus-tracking/status', async (r) => {
+        await new Promise((done) => setTimeout(done, 8_000));
+        await r.continue().catch(() => {});
+      });
+      await wall.addInitScript(() => {
+        const w = window as unknown as { ownSeen: boolean };
+        w.ownSeen = false;
+        new MutationObserver(() => {
+          if (document.querySelector('[data-widget="shopping"]')) w.ownSeen = true;
+        }).observe(document, { childList: true, subtree: true });
+      });
+      // Reloaded, and touched every two seconds, for 20 seconds.
+      await wall.reload();
+      const until = Date.now() + 20_000;
+      while (Date.now() < until) {
+        await wall.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown')));
+        await wall.waitForTimeout(2_000);
+      }
+      await expect(wall.locator('[data-widget="clock"]')).toBeVisible();
+      await expect(wall.locator('[data-widget="shopping"]')).toHaveCount(0);
+      expect(await wall.evaluate(() => (window as unknown as { ownSeen: boolean }).ownSeen), 'the screen\'s own dashboard never showed').toBe(false);
     } finally {
       await screen.remove();
       await setup.request.delete(`/api/bus-tracking/routes/${routeId}`);

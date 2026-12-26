@@ -42,7 +42,10 @@ import { Button, Badge, UserAvatar } from '@/components/ui';
 import type { Chore } from '@/types';
 import { isLate, formatReminderTime, petTickLine, householdClock } from '@/lib/utils/reminders';
 import { addDaysToKey } from '@/lib/utils/zonedDate';
+import { getDisplayDateKey } from '@/lib/utils/timeFormat';
 import { useDisplayToday } from '@/components/providers';
+import { useNow } from '@/lib/hooks/useNow';
+import { useChoreCategories } from '@/lib/hooks/useChoreCategories';
 export type { Chore };
 
 /**
@@ -102,10 +105,12 @@ export const ChoresWidget = React.memo(function ChoresWidget({
   titleHref,
   className,
 }: ChoresWidgetProps) {
-  // Re-render at midnight so "Today" and "Tomorrow" move on with the date;
-  // the item labels below are computed from the clock on each render, in the
-  // household's zone, not the device's (#1227).
+  // The household's zone, not the device's, decides Today and Late (#1227).
   const { timeZone } = useDisplayToday();
+  // A clock that ticks each minute: the widget is memoized and only redraws
+  // when its data changes, so a chore due at 5 pm would not read Late at 5:30
+  // on a wall that nobody touched (#1248).
+  const now = useNow();
   // Use provided chores (no demo data fallback in production)
   const allChores = externalChores || [];
 
@@ -121,6 +126,17 @@ export const ChoresWidget = React.memo(function ChoresWidget({
     });
     return { filteredChores: filtered, displayChores: filtered.slice(0, maxChores) };
   }, [allChores, userId, showDisabled, maxChores]);
+
+  // What is finished takes less room (#1004): a chore ticked today goes to
+  // the end of the list as one slim line, and a list with nothing left
+  // says so in one line.
+  const today = householdClock(timeZone, now).today;
+  const { openChores, finishedChores } = useMemo(() => {
+    const open: Chore[] = [];
+    const finished: Chore[] = [];
+    for (const c of displayChores) (isFinishedToday(c, today, timeZone) ? finished : open).push(c);
+    return { openChores: open, finishedChores: finished };
+  }, [displayChores, today, timeZone]);
 
   // Local state for optimistic updates
   const [completingChores, setCompletingChores] = useState<Set<string>>(new Set());
@@ -183,7 +199,7 @@ export const ChoresWidget = React.memo(function ChoresWidget({
       ) : (
         <div className="overflow-auto h-full -mr-2 pr-2">
           <div className="space-y-2">
-            {displayChores.map((chore) => (
+            {openChores.map((chore) => (
               <ChoreItem
                 key={chore.id}
                 chore={chore}
@@ -191,9 +207,28 @@ export const ChoresWidget = React.memo(function ChoresWidget({
                 onComplete={() => handleComplete(chore.id)}
                 onEdit={onChoreClick ? () => onChoreClick(chore) : undefined}
                 timeZone={timeZone}
+                now={now}
               />
             ))}
           </div>
+          {openChores.length === 0 ? (
+            <div data-chores-all-done className="px-2 py-1 text-sm text-muted-foreground">
+              All done today
+            </div>
+          ) : finishedChores.length > 0 && (
+            <ul className="mt-1 space-y-0.5" aria-label="Done today">
+              {finishedChores.map((chore) => (
+                <li
+                  key={chore.id}
+                  data-chore-finished={chore.id}
+                  className="flex items-center gap-2 px-2 text-xs leading-5 text-muted-foreground/70 truncate"
+                >
+                  <span aria-hidden>{'\u2713'}</span>
+                  <span className="truncate">{chore.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
 
           {/* Show count of remaining chores */}
           {filteredChores.length > maxChores && (
@@ -208,6 +243,19 @@ export const ChoresWidget = React.memo(function ChoresWidget({
 });
 
 /**
+ * Ticked today and nothing left to do today: its next round is after today,
+ * its last tick fell on today in the household's zone, and no tick waits for
+ * approval.
+ */
+export function isFinishedToday(chore: Chore, today: string, timeZone?: string): boolean {
+  if (chore.pendingApproval || !chore.lastCompleted) return false;
+  if (!chore.nextDue || chore.nextDue.slice(0, 10) <= today) return false;
+  const at = new Date(chore.lastCompleted);
+  if (Number.isNaN(at.getTime())) return false;
+  return getDisplayDateKey(at, timeZone) === today;
+}
+
+/**
  * CHORE ITEM
  * A single chore row: tap anywhere on it to complete it (or approve it, when
  * it is waiting), pencil to edit.
@@ -218,6 +266,7 @@ function ChoreItem({
   onComplete,
   onEdit,
   timeZone,
+  now,
 }: {
   chore: Chore;
   completing: boolean;
@@ -225,8 +274,10 @@ function ChoreItem({
   onEdit?: () => void;
   /** The household's zone: its date and clock decide Due today and Late. */
   timeZone?: string;
+  /** Now, from the widget's ticking clock. */
+  now: Date;
 }) {
-  const clock = householdClock(timeZone);
+  const clock = householdClock(timeZone, now);
 
   // Format next due date
   const dueDateDisplay = chore.nextDue ? formatDueDate(chore.nextDue, clock.today) : null;
@@ -238,7 +289,8 @@ function ChoreItem({
   const isPendingApproval = !!chore.pendingApproval;
 
   // Get category emoji
-  const categoryEmoji = getCategoryEmoji(chore.category);
+  const { emojiFor } = useChoreCategories();
+  const categoryEmoji = emojiFor(chore.category);
 
   // The whole row is the tap target, as the Tasks page and recipe
   // ingredients are: a tap completes the chore (approves it when it is
@@ -332,7 +384,7 @@ function ChoreItem({
           {/* Who it is for, in the pet's colour (#996). */}
           {chore.pet && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-chore-pet={chore.pet.name}>
-              <span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: chore.pet.color }} />
+              <span aria-hidden data-keep-bg className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: chore.pet.color }} />
               {chore.pet.name}
             </span>
           )}
@@ -417,26 +469,4 @@ function formatFrequency(frequency: string, customIntervalDays?: number): string
   }
 }
 
-/**
- * GET CATEGORY EMOJI
- * Returns an emoji for the chore category.
- */
-function getCategoryEmoji(category: string): string {
-  switch (category) {
-    case 'cleaning':
-      return '🧹';
-    case 'laundry':
-      return '🧺';
-    case 'dishes':
-      return '🍽️';
-    case 'yard':
-      return '🌿';
-    case 'pets':
-      return '🐾';
-    case 'trash':
-      return '🗑️';
-    default:
-      return '✨';
-  }
-}
 

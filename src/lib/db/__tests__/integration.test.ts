@@ -6,14 +6,17 @@
  *
  * Gated on `E2E_HAS_TEST_DB=1` — without it the suite is skipped (not failed)
  * so `npx jest` runs cleanly on a dev machine that doesn't expose Postgres.
- * CI's e2e-modality job sets the flag and provides a real `prism_test` DB.
+ * CI's e2e-modality job runs it last, against its own `prism_test` database
+ * (TEST_DATABASE_URL): it deletes every user, so it never shares the e2e one.
  *
  * Prerequisites (when running with E2E_HAS_TEST_DB=1):
  *   - Postgres reachable at localhost:5433 with the `prism_test` database
  *   - DB_PASSWORD in .env (or as env var)
  */
 
-import { eq } from 'drizzle-orm';
+import fs from 'node:fs';
+import path from 'node:path';
+import { eq, sql } from 'drizzle-orm';
 import { getTestDb, closeTestDb } from './testDb';
 import * as schema from '../schema';
 import { memberOrder } from '../memberOrder';
@@ -39,6 +42,8 @@ async function truncateTables(): Promise<void> {
   await db.delete(schema.choreCompletions);
   await db.delete(schema.chores);
   await db.delete(schema.events);
+  await db.delete(schema.calendarSources);
+  await db.delete(schema.calendarGroups);
   await db.delete(schema.users);
 }
 
@@ -228,11 +233,14 @@ describeIf('Chore completion flow', () => {
 // ─── Auth: login + session lifecycle ─────────────────────────────────────────
 
 describeIf('Auth: session lifecycle', () => {
-  /**
-   * Check if Redis is reachable from the test runner (outside Docker).
-   * Redis is typically only exposed inside the Docker network, so if
-   * it's unreachable here we skip the session tests gracefully.
-   */
+  // The session code's shared client stays open and would keep jest running.
+  afterAll(async () => {
+    const { getRedisClient } = await import('@/lib/cache/getRedisClient');
+    const client = await getRedisClient();
+    await client?.quit();
+  });
+
+  /** Whether Redis answers at REDIS_URL. */
   async function isRedisAvailable(): Promise<boolean> {
     const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
     try {
@@ -271,18 +279,11 @@ describeIf('Auth: session lifecycle', () => {
   });
 
   it('creates session, validates it, invalidates it, then rejects it', async () => {
-    const redisAvailable = await isRedisAvailable();
+    // The suite runs where Redis is reachable at REDIS_URL (CI's e2e modality
+    // job); a run without it fails here rather than passing having checked nothing.
+    expect(await isRedisAvailable()).toBe(true);
 
-    if (!redisAvailable) {
-      console.warn('Redis not reachable from test runner (inside Docker only) — skipping session lifecycle test');
-      return; // graceful skip without failing
-    }
-
-    // Set REDIS_URL to localhost equivalent for test runner
-    const originalRedisUrl = process.env.REDIS_URL;
-    process.env.REDIS_URL = 'redis://localhost:6379';
-
-    try {
+    {
       const { createSession, validateSession, invalidateSession } = await import('@/lib/auth/session');
 
       const [user] = await db.insert(schema.users).values({
@@ -318,8 +319,6 @@ describeIf('Auth: session lifecycle', () => {
       if (!invalid.ok) {
         expect(invalid.reason).toBe('invalid');
       }
-    } finally {
-      process.env.REDIS_URL = originalRedisUrl;
     }
   });
 
@@ -377,6 +376,71 @@ describeIf('Family member ordering', () => {
     // routes resolve that number against it.
     for (let attempt = 0; attempt < 5; attempt += 1) {
       expect(await readIds()).toEqual(ids);
+    }
+  });
+});
+
+// ─── Parameter types ─────────────────────────────────────────────────────────
+
+describeIf('Parameter types', () => {
+  it('a boolean in a raw query comes back as a boolean, not the text "true"', async () => {
+    const rows = await db.execute(sql`select ${true} as flag`);
+    expect(rows[0]?.flag).toBe(true);
+  });
+});
+
+// ─── One calendar group per person ───────────────────────────────────────────
+
+describeIf('calendar groups', () => {
+  const person = async (name: string) =>
+    (await db.insert(schema.users).values({ name, role: 'parent', color: '#3B82F6' }).returning())[0]!;
+
+  it('two first requests at once create one set of groups', async () => {
+    const alex = await person('Alex');
+    const create = () => db.insert(schema.calendarGroups).values([
+      { name: 'Alex', type: 'user', userId: alex.id },
+      { name: 'Family', type: 'family' },
+    ]).onConflictDoNothing();
+    await Promise.all([create(), create(), create()]);
+
+    const names = (await db.select().from(schema.calendarGroups)).map((g) => g.name).sort();
+    expect(names).toEqual(['Alex', 'Family']);
+  });
+
+  it('the migration merges copies, keeps every calendar, and leaves made groups alone', async () => {
+    const alex = await person('Alex');
+    const emma = await person('Emma');
+    await db.execute(sql`DROP INDEX calendar_groups_user_unique, calendar_groups_family_unique`);
+    try {
+      const group = async (values: typeof schema.calendarGroups.$inferInsert) =>
+        (await db.insert(schema.calendarGroups).values(values).returning())[0]!;
+      await group({ name: 'Alex', type: 'user', userId: alex.id });
+      const used = await group({ name: 'Alex', type: 'user', userId: alex.id, color: '#112233' });
+      const emmaGroup = await group({ name: 'Emma', type: 'user', userId: emma.id });
+      const family = await group({ name: 'Family', type: 'family', createdAt: new Date('2026-01-01') });
+      const familyCopy = await group({ name: 'Family', type: 'family' });
+      await group({ name: 'Work', type: 'custom' });
+      await group({ name: 'Work', type: 'custom' });
+      const source = (name: string, groupId: string) =>
+        ({ provider: 'local', sourceCalendarId: name, dashboardCalendarName: name, groupId });
+      await db.insert(schema.calendarSources).values([
+        source('alex', used.id), source('school', family.id), source('trips', familyCopy.id),
+      ]);
+
+      const migration = fs.readFileSync(path.resolve(process.cwd(), 'drizzle/0066_calendar_groups_unique.sql'), 'utf8');
+      await db.execute(sql.raw(migration));
+
+      const groups = await db.select().from(schema.calendarGroups);
+      expect(groups.map((g) => g.name).sort()).toEqual(['Alex', 'Emma', 'Family', 'Work', 'Work']);
+      expect(groups.map((g) => g.id)).toEqual(expect.arrayContaining([used.id, emmaGroup.id, family.id]));
+      const sources = await db.select().from(schema.calendarSources);
+      expect(Object.fromEntries(sources.map((s) => [s.sourceCalendarId, s.groupId])))
+        .toEqual({ alex: used.id, school: family.id, trips: family.id });
+    } finally {
+      await db.delete(schema.calendarSources);
+      await db.delete(schema.calendarGroups);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS calendar_groups_user_unique ON calendar_groups (user_id) WHERE type = 'user'`);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS calendar_groups_family_unique ON calendar_groups (type) WHERE type = 'family'`);
     }
   });
 });

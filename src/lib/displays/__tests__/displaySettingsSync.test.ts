@@ -129,6 +129,23 @@ describe('syncScreenSettings', () => {
     expect(loadBase()?.switches).toEqual(row.switches);
   });
 
+  it('a change made on the screen while a sync is out is kept and sent next round', async () => {
+    await syncScreenSettings();
+    const respond = global.fetch as jest.Mock;
+    const real = respond.getMockImplementation()!;
+    respond.mockImplementationOnce(async (url: string, init?: RequestInit) => {
+      const res = await real(url, init);
+      localStorage.setItem('prism-screensaver-drift', 'off'); // changed while the request was out
+      return res;
+    });
+    const result = await syncScreenSettings();
+    expect(result.applied).not.toContain('prism-screensaver-drift');
+    expect(localStorage.getItem('prism-screensaver-drift')).toBe('off');
+    expect(hasLocalChanges()).toBe(true);
+    await syncScreenSettings();
+    expect(row.settings['prism-screensaver-drift']).toBe('off');
+  });
+
   it('forgets its base when the screen no longer exists', async () => {
     await syncScreenSettings();
     expect(loadBase()).not.toBeNull();
@@ -163,6 +180,26 @@ describe('light or dark on a named screen', () => {
     expect(concreteThemeMode(null, true, false)).toBe('light');
     expect(concreteThemeMode('light', true, true)).toBeNull();
     expect(concreteThemeMode('dark', false, false)).toBeNull();
+  });
+
+  // #1415: light by day, dark at night is kept as it is, never settled into
+  // what the screen happens to show at the moment it syncs.
+  it('concreteThemeMode: light by day, dark at night is kept, and copied from the household as it is', () => {
+    expect(concreteThemeMode('dark-at-night', true, true)).toBeNull();
+    expect(concreteThemeMode('dark-at-night', false, false)).toBeNull();
+    expect(concreteThemeMode(null, false, true, 'dark-at-night')).toBe('dark-at-night');
+    expect(concreteThemeMode(null, false, true, 'dark')).toBe('dark');
+  });
+
+  it('a screen on light by day, dark at night sends that, not what it shows now', async () => {
+    prefersDark(true);
+    document.documentElement.classList.add('dark');
+    localStorage.setItem('prism-theme', 'dark-at-night');
+    await syncScreenSettings();
+    document.documentElement.classList.remove('dark');
+    expect(requests[0]!.changes['prism-theme']).toBe('dark-at-night');
+    expect(localStorage.getItem('prism-theme')).toBe('dark-at-night');
+    expect(hasLocalChanges()).toBe(false);
   });
 
   it('a screen following the system sends what it resolves to, and keeps it', async () => {

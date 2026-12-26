@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { formatDistance } from 'date-fns';
+import { EnterPairingCode } from '@/components/displays/EnterPairingCode';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -47,6 +48,8 @@ type DisplayEntry = {
   online: boolean;
   /** The dashboard it shows, null is the default, and its switches (#1282). */
   dashboardId: string | null;
+  /** Shown instead while turned upright (#1569); null is the same as dashboardId. */
+  portraitDashboardId?: string | null;
   switches: ScreenSwitch[];
   settings: ScreenSettings;
   /** Its reported width, null before it reports one. */
@@ -61,6 +64,10 @@ const LOOKS: { value: IdleSource; label: string }[] = [
   { value: 'dashboard', label: 'The dashboard, quieter' },
   { value: 'photos', label: 'A photo frame' },
   { value: 'sky', label: 'The night sky' },
+  { value: 'weather', label: 'The weather sky' },
+  { value: 'gradient', label: 'Slow colours' },
+  { value: 'seasons', label: 'The season' },
+  { value: 'shuffle', label: 'Shuffle' },
 ];
 const SAME = 'same';
 const SELECT = 'min-h-9 rounded-md border border-input bg-background px-2 py-1.5 text-sm';
@@ -187,12 +194,12 @@ export function DisplaysSection() {
         <h2 className="text-2xl font-bold">Screens</h2>
         <p className="text-muted-foreground">
           Every named screen in the house, whether it is on, and what it does through the day.
-          Edit opens a screen&apos;s editor over a live picture of it. To name a device, open
-          the editor on it and go to Screen.
+          Edit opens a screen&apos;s editor over a live picture of it.
         </p>
         {loaded && !current && (
           <p className="mt-2 text-sm text-muted-foreground" data-unnamed-here>
-            The device you are using has no name.
+            The device you are using has no name.{' '}
+            <Link href="/pair" className="underline" data-show-pairing-code>Set it up from a phone</Link>
           </p>
         )}
       </div>
@@ -279,6 +286,14 @@ export function DisplaysSection() {
               </li>
             ))}
           </ul>
+          <div className="mt-3 space-y-2 text-sm text-muted-foreground" data-add-screen>
+            <p>
+              To add a screen, open Prism on that device and scan the code it shows with your phone, or
+              enter the code here. You can also name it on the device itself:
+              More &gt; Edit layout &gt; Screen &gt; Name this screen.
+            </p>
+            <EnterPairingCode />
+          </div>
         </CardContent>
       </Card>
 

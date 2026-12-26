@@ -6,9 +6,10 @@
  * the cookies are really separate: only the wall carries the display cookie.
  * Runs against a fresh-seeded database only (it adds and removes a row).
  */
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from './helpers/test';
 import { getFirstParent, getSeededParentId, verifySettingsPinViaAPI } from './helpers/auth';
 import { deleteLayout } from './helpers/cleanup';
+import { openDock } from './helpers/dock';
 import { nameThisScreen } from './helpers/nameScreen';
 
 const HAS_TEST_DB = process.env.E2E_HAS_TEST_DB === '1';
@@ -83,6 +84,91 @@ test.describe('Display registry', () => {
     } finally {
       await wallContext.close();
       await phoneContext.close();
+    }
+  });
+});
+
+test.describe('Setting up a screen from a phone', () => {
+  test.use({ setUpCard: true });
+
+  test('a new screen shows its code, and a phone gives it its name and dashboard', async ({ browser, baseURL }) => {
+    test.skip(!HAS_TEST_DB, 'Set E2E_HAS_TEST_DB=1 against a fresh-seeded DB');
+    test.setTimeout(180_000);
+    const tag = Date.now().toString(36);
+    const NAME = `Porch ${tag}`;
+    const wallContext = await browser.newContext();
+    const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const laptopContext = await browser.newContext();
+    let layoutId: string | null = null;
+    const phone = await phoneContext.newPage();
+    try {
+      const parent = await getFirstParent(phone);
+      await verifySettingsPinViaAPI(phone, parent.name);
+      const made = await phone.request.post('/api/layouts', {
+        data: { name: `Porch board ${tag}`, widgets: [{ i: 'clock', x: 0, y: 0, w: 16, h: 12 }] },
+      });
+      expect(made.ok()).toBe(true);
+      const layout: { id: string; slug: string } = await made.json();
+      layoutId = layout.id;
+
+      // Not at plain localhost, where a QR code would send the phone to itself.
+      const wall = await wallContext.newPage();
+      await wall.goto(baseURL!.replace('localhost', 'wall.localhost'));
+      const card = wall.locator('[data-pair-screen-card]');
+      await expect(card.locator('[data-pairing-qr] svg')).toBeVisible({ timeout: 60_000 });
+      const code = await card.locator('[data-pairing-code]').getAttribute('data-pairing-code');
+      await expect(card).toContainText(`${code!.slice(0, 3)} ${code!.slice(3)}`);
+      // The whole card is on the screen, clear of its edges.
+      const box = (await card.boundingBox())!;
+      const size = wall.viewportSize()!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+
+      await phone.goto(`/pair/${code}`);
+      await phone.getByLabel('Name').fill(NAME);
+      await phone.getByLabel('Dashboard').selectOption(layout.id);
+      await phone.getByRole('button', { name: 'Set up this screen' }).click();
+      await expect(phone.locator('[data-screen-claimed]')).toContainText(NAME);
+
+      // Nobody touches the wall: it goes to its dashboard by itself.
+      await wall.waitForURL((u) => u.pathname === `/d/${layout.slug}`, { timeout: 60_000 });
+      await expect(card).toHaveCount(0);
+      // What is left is on the device: a list with a link to the notes, put away with Done.
+      const list = wall.locator('[data-device-checklist]');
+      await expect(list.getByRole('listitem')).toHaveCount(4);
+      await list.getByRole('link').click();
+      await expect(wall.getByRole('heading', { name: 'Getting the device ready' })).toBeVisible({ timeout: 30_000 });
+      await wall.goBack();
+      await list.getByRole('button', { name: 'Done' }).click();
+      await expect(list).toHaveCount(0);
+      await wall.reload();
+      await openDock(wall);
+      await expect(list, 'Done holds after a reload').toHaveCount(0);
+
+      const { displays } = await (await phone.request.get('/api/displays')).json();
+      expect(displays.find((d: { name: string }) => d.name === NAME)).toMatchObject({ dashboardId: layout.id });
+
+      // Used once: the same code sets up nothing else.
+      const again = await phone.request.post('/api/displays/pair/claim', { data: { code, name: 'Second' } });
+      expect(again.status()).toBe(410);
+
+      // A laptop: the first tap on Not a wall screen puts the card away, though
+      // a first tap elsewhere on a dashboard only brings up the Menu tab.
+      const laptop = await laptopContext.newPage();
+      await laptop.goto('/');
+      const offered = laptop.locator('[data-pair-screen-card]');
+      await offered.getByRole('button', { name: 'Not a wall screen' }).click({ timeout: 60_000 });
+      await expect(offered).toHaveCount(0);
+    } finally {
+      const { displays } = await (await phone.request.get('/api/displays')).json();
+      const row = displays.find((d: { name: string }) => d.name === NAME);
+      if (row) await phone.request.delete(`/api/displays/${row.id}`);
+      if (layoutId) await deleteLayout(phone, layoutId);
+      await wallContext.close();
+      await phoneContext.close();
+      await laptopContext.close();
     }
   });
 });
@@ -374,7 +460,9 @@ test.describe('Time-of-day layouts', () => {
       });
       await wall.clock.install({ time: start - 90_000 });
       await wall.goto('/');
-      const cell = (id: string) => wall.locator(`[data-widget="${id}"]`);
+      // The dashboard's own cells: an idle screen at night also shows its
+      // clock in a corner (data-corner), which is not the one that moves.
+      const cell = (id: string) => wall.locator(`[data-widget="${id}"]:not([data-corner])`);
       await expect(cell('shopping')).toBeVisible({ timeout: 60_000 });
       const before = await cell('clock').boundingBox();
       const weatherBefore = await cell('weather').boundingBox();

@@ -26,6 +26,7 @@
  * wall settles it before each round, as what it shows now.
  */
 import { readStored, writeStored } from '@/lib/hooks/useStoredValue';
+import { DARK_AT_NIGHT, householdDefaultMode } from '@/lib/themes/themeMode';
 import { diffSettings, SCREEN_SETTING_KEYS, type ScreenSettings } from './screenSettings';
 import { samePlan, type ScreenPlan, type ScreenSwitch } from '@/lib/screenSwitches';
 
@@ -39,6 +40,8 @@ export type SyncBase = {
   displayId: string;
   /** The dashboard it shows (#1282); null or missing is the household default. */
   dashboardId?: string | null;
+  /** The dashboard it shows while turned upright (#1569); missing is the same as dashboardId. */
+  portraitDashboardId?: string | null;
   /** Dashboards it switches to for a while; missing is none. */
   switches?: ScreenSwitch[];
   settings: ScreenSettings;
@@ -61,27 +64,34 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
  * The Light or Dark a named screen stores in place of what it has (#1340), or
  * null when it already has one. `system` becomes what the system says now; no
  * value (or one nobody wrote) becomes what the screen shows now, which is the
- * household's "New screens start as", copied once.
+ * household's "New screens start as", copied once. Light by day, dark at night
+ * (#1415) is kept as it is, and copied as it is when the household starts new
+ * screens on it: it depends only on the screen's own night, which a laptop
+ * can know.
  */
-export function concreteThemeMode(stored: string | null, systemDark: boolean, showsDark: boolean): 'light' | 'dark' | null {
-  if (stored === 'light' || stored === 'dark') return null;
+export function concreteThemeMode(
+  stored: string | null, systemDark: boolean, showsDark: boolean, householdDefault: string = 'system',
+): 'light' | 'dark' | typeof DARK_AT_NIGHT | null {
+  if (stored === 'light' || stored === 'dark' || stored === DARK_AT_NIGHT) return null;
   if (stored === 'system') return systemDark ? 'dark' : 'light';
+  if (householdDefault === DARK_AT_NIGHT) return DARK_AT_NIGHT;
   return showsDark ? 'dark' : 'light';
 }
 
-function themeToSettle(): 'light' | 'dark' | null {
+function themeToSettle(): ReturnType<typeof concreteThemeMode> {
   try {
     return concreteThemeMode(
       readStored(THEME_KEY),
       window.matchMedia(DARK_QUERY).matches,
       document.documentElement.classList.contains('dark'),
+      householdDefaultMode(),
     );
   } catch {
     return null;
   }
 }
 
-/** Write this screen's light or dark as Light or Dark, if it is not one yet. */
+/** Write this screen's light or dark as one a named screen keeps, if it is not one yet. */
 export function settleThemeMode(): void {
   const next = themeToSettle();
   if (next) writeStored(THEME_KEY, next);
@@ -108,8 +118,8 @@ function saveBase(base: SyncBase | null): void {
 }
 
 /** The dashboard and switches in a base, as a plan; missing parts are the defaults. */
-export function planOf(base: Pick<SyncBase, 'dashboardId' | 'switches'> | null): ScreenPlan {
-  return { dashboardId: base?.dashboardId ?? null, switches: base?.switches ?? [] };
+export function planOf(base: Pick<SyncBase, 'dashboardId' | 'portraitDashboardId' | 'switches'> | null): ScreenPlan {
+  return { dashboardId: base?.dashboardId ?? null, portraitDashboardId: base?.portraitDashboardId ?? null, switches: base?.switches ?? [] };
 }
 
 /** Forget the base, e.g. when this browser is named, renamed into another screen, or forgotten. */
@@ -127,6 +137,7 @@ export function hasLocalChanges(): boolean {
 type SyncResponse = {
   displayId: string;
   dashboardId?: string | null;
+  portraitDashboardId?: string | null;
   switches?: ScreenSwitch[];
   settings: ScreenSettings;
   settingsUpdatedAt: string | null;
@@ -171,8 +182,14 @@ export async function syncScreenSettings(): Promise<SyncResult> {
   const result = await post(base ? diffSettings(base.settings, local) : local, base?.displayId ?? null);
   if (!result) return { applied: [], planChanged: false };
 
+  // A setting changed here while the request was out keeps its new value: it
+  // differs from the base saved below, so the next round sends it. Writing
+  // the server's older value over it lost the change for good.
+  const now = readLocalSettings();
   const applied: string[] = [];
-  for (const [key, value] of Object.entries(diffSettings(readLocalSettings(), result.settings))) {
+  for (const [key, value] of Object.entries(diffSettings(now, result.settings))) {
+    const k = key as keyof ScreenSettings;
+    if (now[k] !== local[k]) continue;
     writeStored(key, value ?? null);
     applied.push(key);
   }
