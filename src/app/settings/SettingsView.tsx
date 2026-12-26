@@ -52,6 +52,7 @@ import { InputSection } from './sections/InputSection';
 import { FeaturesSection } from './sections/FeaturesSection';
 import { TelemetryCard } from './sections/TelemetryCard';
 import { DashboardHealthCard } from './sections/DashboardHealthCard';
+import { UpdateCard } from './sections/UpdateCard';
 import { ActivityLogSection } from './sections/ActivityLogSection';
 
 import { DisplaysSection } from './sections/DisplaysSection';
@@ -385,6 +386,7 @@ export function SettingsView() {
                       </Button>
                     </CardContent>
                   </Card>
+                  <UpdateCard />
                   <TelemetryCard />
                   <DashboardHealthCard />
                 </div>

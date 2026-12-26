@@ -33,6 +33,7 @@ import { editLink } from '@/components/dashboard/useDashboardLayout';
 import { FeedbackCard } from '@/components/feedback/FeedbackCard';
 import { isReferendumOpen } from '@/lib/feedback/referendum';
 import { phoneEditPlace, SCREENS_LIST } from '@/lib/displays/editPlace';
+import { reloadFresh } from '@/lib/utils/reloadFresh';
 
 /** How long the wall's dock stays after the last touch. */
 export const DOCK_WALL_MS = 10_000;
@@ -205,7 +206,7 @@ function PhoneJobs({ cardTools, after }: { cardTools: boolean; after: (event: st
           </button>
         </>
       )}
-      <button type="button" onClick={() => window.location.reload()} className={MORE_TILE} aria-label="Refresh page" data-phone-job="reload">
+      <button type="button" onClick={() => void reloadFresh()} className={MORE_TILE} aria-label="Refresh page" data-phone-job="reload">
         <RefreshCw className="h-5 w-5" />
         <span>{t('nav.reload', { defaultValue: 'Reload' })}</span>
       </button>
@@ -270,6 +271,8 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
     const onDown = (e: PointerEvent) => {
       // A tap that wakes a resting screen (idle, Away, Babysitter) only wakes it.
       if (isScreenResting()) return;
+      // A card over the dashboard with buttons of its own (#1003) takes its taps.
+      if (e.target instanceof Element && e.target.closest('[data-takes-taps]')) return;
       if (stage.current === 'dock') { openDock(); return; }
       if (stage.current === 'tab') { showTab(); return; }
       // At rest, let controls act on the first tap. The Menu tab is for taps

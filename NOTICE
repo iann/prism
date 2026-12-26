@@ -13,7 +13,7 @@ distributed artifact rather than to the source repository.
 --------------------------------------------------------------------------
 Twemoji  —  graphics: CC-BY 4.0  |  code: MIT
 --------------------------------------------------------------------------
-Package:   @discordapp/twemoji 16.0.1
+Package:   @discordapp/twemoji 17.0.3
 Source:    https://github.com/discord/twemoji
 Licence:   third-party/twemoji/LICENSE (MIT, covering the code)
            Graphics: Creative Commons Attribution 4.0 International
@@ -44,14 +44,29 @@ third-party font host. Inter carries no Reserved Font Name.
 --------------------------------------------------------------------------
 Noto Color Emoji  —  SIL Open Font License 1.1
 --------------------------------------------------------------------------
-Package:   @fontsource/noto-color-emoji 5.2.12
-Source:    https://github.com/fontsource/font-files
+Source:    https://github.com/googlefonts/noto-emoji (Noto-COLRv1.ttf,
+           release v2026-09-24-unicode18_0)
 Licence:   third-party/noto-color-emoji/OFL.txt
-Copyright 2021 Google Inc. All Rights Reserved.
+Copyright 2022 Google Inc.
 
-Webfont fallback so emoji still render on a client with no colour emoji font of
-its own — typically a minimal kiosk build. Self-hosted, split by unicode-range
-so a display fetches only the ranges it draws.
+Colour emoji for a client with no emoji font of its own, typically a minimal
+kiosk build. Subset into pieces by scripts/build-emoji-font.py and self-hosted,
+split by unicode-range so a display fetches only the pieces it draws; a device
+with its own emoji font fetches none.
+
+--------------------------------------------------------------------------
+Familjen Grotesk and Figtree  —  SIL Open Font License 1.1
+--------------------------------------------------------------------------
+Packages:  @fontsource-variable/familjen-grotesk 5.3.1
+           @fontsource-variable/figtree 5.3.1
+Sources:   https://github.com/Familjen-Sthlm/Familjen-Grotesk
+           https://github.com/erikdkennedy/figtree
+Licence:   third-party/familjen-grotesk/OFL.txt, third-party/figtree/OFL.txt
+Copyright 2021 The Familjen Grotesk Project Authors
+Copyright 2022 The Figtree Project Authors
+
+The typefaces of the docs site's front page, Latin subsets served from
+docs/assets/fonts. The app does not use them.
 
 --------------------------------------------------------------------------
 d3-celestial star data  -  BSD 3-Clause

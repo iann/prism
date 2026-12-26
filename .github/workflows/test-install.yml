@@ -1,35 +1,60 @@
 name: Test Fresh Install
 
+# Runs when a change touches the install, and every week: a published image can
+# go missing, or something the install downloads can change, with no commit here.
+
 on:
   push:
-    # Mirror branches are force-pushed by the upstream sync; container
-    # install is only relevant to the fork's integration branch here.
+    # Mirror branches are force-pushed by the upstream sync; container install
+    # is only relevant to the fork's integration branch here.
     branches: [personal]
     paths:
       - 'Dockerfile'
       - 'docker-compose.yml'
+      - 'docker-compose.prebuilt.yml'
       - 'next.config.js'
+      - 'src/lib/db/init/**'
       - 'package*.json'
       - 'scripts/install.sh'
+      - 'scripts/make-certificate.sh'
+      - 'scripts/share-backups-folder.sh'
+      - 'docker/**'
+      - 'scripts/test-all-in-one.sh'
+      - 'scripts/test-browser.sh'
       - 'scripts/migrate.js'
       - 'drizzle/**'
       - '.github/workflows/test-install.yml'
+      - 'ha-app/**'
+      - 'scripts/test-ha-pg-upgrade.sh'
+      - 'scripts/check-ha-pg-majors.sh'
   pull_request:
     branches: [master, main, personal]
     paths:
       - 'Dockerfile'
       - 'docker-compose.yml'
+      - 'docker-compose.prebuilt.yml'
       - 'next.config.js'
+      - 'src/lib/db/init/**'
       - 'package*.json'
       - 'scripts/install.sh'
+      - 'scripts/make-certificate.sh'
+      - 'scripts/share-backups-folder.sh'
+      - 'docker/**'
+      - 'scripts/test-all-in-one.sh'
+      - 'scripts/test-browser.sh'
       - 'scripts/migrate.js'
       - 'drizzle/**'
       - '.github/workflows/test-install.yml'
+      - 'ha-app/**'
+      - 'scripts/test-ha-pg-upgrade.sh'
+      - 'scripts/check-ha-pg-majors.sh'
+  schedule:
+    - cron: '20 13 * * 1'  # Mondays, 13:20 UTC
   workflow_dispatch:  # Allow manual trigger
 
 # Superseded runs on the same ref are cancelled: the install smoke test is
-# informational (continue-on-error), so a newer commit's result is the one
-# worth keeping.
+# informational (pull requests), so a newer commit's result is the one worth
+# keeping.
 concurrency:
   group: test-install-${{ github.ref }}
   cancel-in-progress: true
@@ -39,15 +64,61 @@ concurrency:
 permissions:
   contents: read
 
+# About a quarter of GitHub's machines run a proxy of their own on 443.
+env:
+  HTTP_PORT: '8080'
+  HTTPS_PORT: '8443'
+
 jobs:
+  ha-pg-upgrade:
+    # The Home Assistant add-on's bundled database opens after a Postgres
+    # major change (#1570): pg-upgrade.sh in the add-on's base image.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0  # the release tags, for check-ha-pg-majors.sh
+      - name: The image keeps the last release's Postgres major
+        run: bash scripts/check-ha-pg-majors.sh
+      - name: Upgrade an older-major bundled database
+        run: bash scripts/test-ha-pg-upgrade.sh
+
+  all-in-one:
+    # The one-container install, used the way a family would, on both kinds of
+    # machine it is published for.
+    name: One container (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: Build both images
+        run: |
+          docker build -q -t prism:app .
+          docker build -q --target all-in-one -t prism:one .
+          docker images prism
+      - name: The browser for recipe pages works
+        run: bash scripts/test-browser.sh prism:app
+      - name: Install, use, update, restore and move it
+        run: bash scripts/test-all-in-one.sh prism:one prism:app
+
   test-install:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Docker-in-Docker can be flaky in GitHub Actions. This job is
-    # informational; the required CI workflow already builds, type-checks and
-    # lints the app, so this workflow only needs to exercise the container
-    # install path when packaging or schema inputs change.
-    continue-on-error: true
+    # Docker-in-Docker can be flaky in GitHub Actions
+    # On a pull request this job is informational - build-only is the real gate.
+    # The weekly run has to fail out loud.
+    continue-on-error: ${{ github.event_name != 'schedule' }}
 
     steps:
       - name: Checkout repository
@@ -94,6 +165,26 @@ jobs:
           curl -sf http://localhost:3000/api/health || exit 1
           echo "Health endpoint OK"
 
+      - name: Nginx is up on https, and its certificate is kept
+        run: |
+          curl -skf --retry 10 --retry-delay 2 --retry-all-errors https://localhost:8443/api/health
+          [ "$(docker inspect prism-nginx --format '{{.RestartCount}}')" = "0" ]
+          before=$(sha256sum config/certs/*)
+          bash scripts/make-certificate.sh
+          [ "$before" = "$(sha256sum config/certs/*)" ]
+
+      # Settings > Backups needs the folder the installer made, and it still
+      # has to belong to the person who installed Prism. This runner's account
+      # happens to have the app's own uid (1001), which most people's does not,
+      # so the folder is handed to another uid before asking the app.
+      - name: The app can write to the backups folder
+        run: |
+          stat -c 'owner %u group %g %A' backups
+          [ "$(stat -c %u backups)" = "$(id -u)" ]
+          sudo chown 4321 backups
+          docker exec prism-app test -w /app/backups
+          sudo chown "$(id -u)" backups
+
       - name: Test page loads
         run: |
           RESPONSE=$(curl -sf http://localhost:3000)
@@ -118,3 +209,66 @@ jobs:
           echo ""
           echo "=== Redis Logs ==="
           docker logs prism-redis --tail 50
+
+  prebuilt-install:
+    # The README's pre-built steps, with the newest published image. The demo
+    # family is loaded too: it must open, not the setup wizard.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - demo: 'false'
+            complete: 'false'
+          - demo: 'true'
+            complete: 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - name: Install
+        env:
+          PRISM_DEMO_SEED: ${{ matrix.demo }}
+        run: bash scripts/install.sh --prebuilt
+
+      - name: It runs the published image and opens the wizard or the family
+        env:
+          COMPLETE: ${{ matrix.complete }}
+        run: |
+          image=$(docker inspect prism-app --format '{{.Config.Image}}')
+          echo "image: $image"
+          [ "$image" = "ghcr.io/sandydargoport/prism:latest" ]
+          # The page asks this to choose between the two.
+          status=$(curl -sf http://localhost:3000/api/setup/status)
+          echo "setup status: $status"
+          [ "$(jq -r .complete <<<"$status")" = "$COMPLETE" ]
+
+      - name: Nginx is up on https, and its certificate is kept
+        run: |
+          curl -skf --retry 10 --retry-delay 2 --retry-all-errors https://localhost:8443/api/health
+          [ "$(docker inspect prism-nginx --format '{{.RestartCount}}')" = "0" ]
+          before=$(sha256sum config/certs/*)
+          bash scripts/make-certificate.sh
+          [ "$before" = "$(sha256sum config/certs/*)" ]
+
+      # 1.34.0 to 1.36.0 had no image, and installs quietly got an older one.
+      # Not on a pull request: a release's image is published after it merges.
+      - name: The image is the newest release
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          released=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          running=$(curl -sf http://localhost:3000/api/health | jq -r .version)
+          echo "released: $released, installed: v$running"
+          [ "$released" = "v$running" ]
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          sudo ss -ltnp
+          docker logs prism-app --tail 100
+          docker logs prism-db --tail 50
+          docker logs prism-nginx --tail 20

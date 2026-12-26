@@ -68,6 +68,8 @@ interface UsePhotosOptions {
   belowHd?: boolean; // only photos under 1920×1080 (sub-green resolution)
   sort?: 'random' | 'chronological';
   limit?: number;
+  /** Which page of `limit` photos to show, from 0 (#1613). */
+  page?: number;
   refreshInterval?: number;
   enabled?: boolean;
 }
@@ -92,6 +94,7 @@ export function usePhotos(options: UsePhotosOptions = {}): UsePhotosResult {
     belowHd,
     sort = 'chronological',
     limit = 50,
+    page = 0,
     refreshInterval = 0,
     enabled = true,
   } = options;
@@ -106,9 +109,9 @@ export function usePhotos(options: UsePhotosOptions = {}): UsePhotosResult {
     if (belowHd) params.set('belowHd', 'true');
     params.set('sort', sort);
     params.set('limit', String(limit));
-    params.set('offset', '0');
+    params.set('offset', String(page * limit));
     return `/api/photos?${params}`;
-  }, [sourceId, favorite, usage, orientation, belowHd, sort, limit]);
+  }, [sourceId, favorite, usage, orientation, belowHd, sort, limit, page]);
 
   const cached = navCacheGet<{ photos: Photo[]; total: number }>(cacheKey);
   const [photos, setPhotos] = useState<Photo[]>(() => cached?.photos ?? []);
@@ -155,6 +158,7 @@ export function usePhotos(options: UsePhotosOptions = {}): UsePhotosResult {
     }
   }, [sourceId, favorite, usage, orientation, belowHd, sort, limit, cacheKey]);
 
+  const pageOffset = page * limit;
   const loadMore = useCallback(() => {
     const newOffset = offsetRef.current + limit;
     offsetRef.current = newOffset;
@@ -162,9 +166,9 @@ export function usePhotos(options: UsePhotosOptions = {}): UsePhotosResult {
   }, [limit, fetchPhotos]);
 
   const refresh = useCallback(async () => {
-    offsetRef.current = 0;
-    await fetchPhotos(0, false);
-  }, [fetchPhotos]);
+    offsetRef.current = pageOffset;
+    await fetchPhotos(pageOffset, false);
+  }, [fetchPhotos, pageOffset]);
 
   const toggleFavorite = useCallback(async (photoId: string, fav: boolean) => {
     try {
@@ -210,7 +214,7 @@ export function usePhotos(options: UsePhotosOptions = {}): UsePhotosResult {
   useFetchOnMount(loadInitialPhotos);
 
   // Stable wrapper so useVisibilityPolling gets a memoized callback
-  const pollPhotos = useCallback(() => { fetchPhotos(0, false); }, [fetchPhotos]);
+  const pollPhotos = useCallback(() => { fetchPhotos(pageOffset, false); }, [fetchPhotos, pageOffset]);
 
   // Periodic refresh — pauses when tab is hidden
   useVisibilityPolling(pollPhotos, enabled ? refreshInterval : 0);

@@ -7,7 +7,7 @@
  * persist across the separate settings/screensaver trees.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from './helpers/test';
 import { loginViaAPI } from './helpers/auth';
 import { resetAll } from './helpers/reset';
 import {

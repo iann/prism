@@ -81,6 +81,7 @@ jest.mock('../sections/InputSection', () => ({ InputSection: mockSection('Input 
 jest.mock('../sections/FeaturesSection', () => ({ FeaturesSection: mockSection('Features section') }));
 jest.mock('../sections/TelemetryCard', () => ({ TelemetryCard: () => null }));
 jest.mock('../sections/DashboardHealthCard', () => ({ DashboardHealthCard: () => null }));
+jest.mock('../sections/UpdateCard', () => ({ UpdateCard: () => null }));
 jest.mock('../sections/ActivityLogSection', () => ({ ActivityLogSection: mockSection('Activity section') }));
 jest.mock('../sections/DisplaysSection', () => ({ DisplaysSection: mockSection('Screens section') }));
 jest.mock('../sections/integrations/IntegrationsSection', () => {

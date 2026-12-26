@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './helpers/test';
 import { getSeededParentId, getFirstParent, verifySettingsPinViaAPI } from './helpers/auth';
 
 /**
@@ -91,6 +91,46 @@ test.describe('the Chores page', () => {
       await page.request.patch('/api/settings', { data: { key: 'security', value: original } });
     }
   });
+  // The plane played only under Manage, grouped by person.
+  test('the plane flies when someone ticks their own last chore, whoever else has chores left', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const parentId = getSeededParentId();
+    expect((await page.request.post('/api/auth/login', { data: { userId: parentId, pin: PIN } })).ok()).toBe(true);
+    // The security setting needs the Settings PIN (#1529).
+    expect((await page.request.post('/api/auth/verify-pin', { data: { userId: parentId, pin: PIN } })).ok()).toBe(true);
+    const settings = (await (await page.request.get('/api/settings')).json()).settings ?? {};
+    const original = settings.security ?? {};
+    const today = await householdToday(page);
+    const chore = (id: string, title: string, person: { id: string; name: string; color: string }) => ({
+      id, title, category: 'cleaning', frequency: 'daily', enabled: true, requiresApproval: false, pointValue: 1,
+      createdAt: '2026-01-01T00:00:00.000Z', nextDue: today, assignedTo: person,
+    });
+    const alex = { id: parentId, name: 'Alex', color: '#2563eb' };
+    const emma = { id: '00000000-0000-4000-8000-00000000e33a', name: 'Emma', color: '#10b981' };
+    let open = [chore('c1', 'Sweep the porch', alex), chore('c2', 'Fold the towels', alex), chore('c3', 'Feed the fish', emma)];
+    await page.route(/\/api\/chores(\?.*)?$/, (route) => route.fulfill({ json: { chores: open } }));
+    await page.route(/\/api\/chores\/c\d\/complete$/, (route) => {
+      const id = route.request().url().match(/(c\d)\/complete$/)![1];
+      open = open.filter((c) => c.id !== id);
+      return route.fulfill({ json: { approvedBy: parentId } });
+    });
+    try {
+      await page.request.patch('/api/settings', { data: { key: 'security', value: { ...original, requirePinForEveryChange: false } } });
+      await page.goto('/chores');
+      const row = (title: string) => page.locator('[data-chores-section="today"] [data-list-row]').filter({ hasText: title });
+      const plane = page.locator('.animate-plane-fly');
+      await row('Sweep the porch').locator('button').first().click({ timeout: 60_000 });
+      await expect(row('Sweep the porch'), 'the first is done').toHaveCount(0, { timeout: 15_000 });
+      await expect(plane, 'one chore is still left').toHaveCount(0);
+      await row('Fold the towels').locator('button').first().click();
+      await expect(plane, 'the last of their own').toBeVisible({ timeout: 4_000 });
+      await expect(plane).toContainText('Way to go, Alex!');
+      await expect(row('Feed the fish'), "someone else's chore is still open").toBeVisible();
+    } finally {
+      await page.request.patch('/api/settings', { data: { key: 'security', value: original } });
+    }
+  });
+
   // #1107: a daily chore done twice a day stays on the do list after the
   // first tick, showing how many are done, and leaves after the second.
   test('a chore done twice a day stays until its second tick', async ({ page }) => {
@@ -122,6 +162,29 @@ test.describe('the Chores page', () => {
     } finally {
       await page.request.delete(`/api/chores/${chore.id}`);
     }
+  });
+
+  // A small tablet cut the title to "Chor…" and broke "8 active" over two lines.
+  test('the title and counts fit on a small tablet, with History and Add reminder in the menu', async ({ page }) => {
+    for (const width of [768, 800, 960, 1024]) {
+      await page.setViewportSize({ width, height: 720 });
+      if (width === 768) await page.goto('/chores');
+      const header = page.locator('[data-subpage-header]');
+      await expect(header.getByText(/^\d+ active$/)).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('[data-chores-add-reminder]')).toHaveCount(width < 1024 ? 0 : 1);
+      const m = await header.evaluate((el) => {
+        const title = el.querySelector('h1')!;
+        const active = [...el.querySelectorAll('h1 ~ span > *')].map((b) => b.getClientRects().length && b.getBoundingClientRect().height);
+        return { cut: title.scrollWidth - title.clientWidth, over: el.scrollWidth - el.clientWidth, tallest: Math.max(...active) };
+      });
+      expect(m.cut, `title cut at ${width}`).toBeLessThanOrEqual(0);
+      expect(m.over, `header overflows at ${width}`).toBeLessThanOrEqual(0);
+      expect(m.tallest, `counts on one line at ${width}`).toBeLessThan(32);
+    }
+    await page.setViewportSize({ width: 800, height: 720 });
+    await page.getByRole('button', { name: 'More options' }).click();
+    await expect(page.getByRole('menuitem', { name: 'History' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Add reminder' })).toBeVisible();
   });
 
   // #1109: a reminder is added with the chore form in its reminder mode, is

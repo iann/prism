@@ -20,6 +20,7 @@ import { canHideWhenEmpty, hidesWhenEmpty } from './grid/hideWhenEmpty';
 import { isTypingTarget } from './grid/editorKeys';
 import { applyLookToAll, countDiffering, type LookPart } from './widgetLook';
 import { shownWhenIdle } from '@/components/screensaver/calmMode';
+import { CountdownSettingsSection } from './CountdownSettings';
 
 /** A change to a widget's look. `null` puts a colour back to the default; a field left out is kept. */
 export type WidgetStyleUpdate = {
@@ -332,6 +333,10 @@ export function WidgetStylePanel({ widget, onChange, onClose, hideEmptyByDefault
           </button>
         )}
       </div>
+
+      {widget.i === 'countdown' && (
+        <CountdownSettingsSection settings={widget.settings} onChange={(settings) => set({ settings })} />
+      )}
 
       <section>
         <h3 className={section}>Colours</h3>

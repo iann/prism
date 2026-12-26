@@ -34,6 +34,10 @@ import '@/styles/globals.css';
 import '@/styles/lcars.css';
 import '@/styles/fonts.css';
 
+// The colour emoji face behind every font stack: the device's own emoji font
+// first, the bundled Noto Color Emoji only on a device with none (#145).
+import '@/styles/emoji-font.css';
+
 // Next.js types for metadata
 import type { Metadata, Viewport } from 'next';
 
