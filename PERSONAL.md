@@ -1422,15 +1422,17 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 6240ca29
 
-167. **Sunrise and sunset horizon window on the solar map**
+167. **Sunrise and sunset ruler on the solar map**
 
-    Labels sunrise and sunset directly at the local arc's horizon crossings,
-    with leader lines linking each time to its crossing. The equator doubles as
-    a daylight ruler between the two crossings: a gold rail fills up to the
-    live Sun position while the Sun is up, and the day's length sits centered
-    below. Polar day and polar night are named instead of showing false gates.
+    Keeps the map itself minimal: a fine gold equator rail spans sunrise to
+    sunset and fills with daylight progress, with matching ticks at the
+    crossings. A slim ruler below the map puts each time directly beneath its
+    crossing, a small sun dot at now, and day length in the middle. Polar day
+    and polar night are named, and the centered duration drops out when a very
+    short winter span would crowd it. The 29px ruler fits the Kitchen
+    dashboard's existing map slot without shrinking the map.
 
-    Commit: 4f5fb064
+    Commit: 8f57fe06
 
 ## Superseded personal iterations
 

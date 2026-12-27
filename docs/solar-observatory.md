@@ -25,10 +25,11 @@ and dips below the horizon at night. Its dots share the map's spacing and size
 and use matching twilight colors. A single Sun marker travels along this
 local-sky arc; the map itself has no point markers. The arc is a local sky path,
 not a geographic route. Its noon-centered 24-hour scale puts sunrise and sunset
-near the corresponding shadow edges. Sunrise and sunset are labelled at their
-horizon crossings, and the equator between them becomes a gold daylight rail
-that fills up to the live Sun position while the Sun is up, with the day's
-length (or polar day/night state) shown beneath it.
+near the corresponding shadow edges. A fine gold equator rail spans sunrise to
+sunset and fills up to the live Sun position while the Sun is up, with matching
+ticks at the crossings. A slim ruler beneath the map pins each time below its
+crossing, shows a small sun dot at now, and keeps day length (or the polar
+day/night state) in the middle.
 
 SunCalc v2 provides apparent local elevations and refraction-adjusted rise/set
 times. The map uses the geometric terminator while local sunrise and sunset
