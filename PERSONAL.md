@@ -1422,6 +1422,16 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 6240ca29
 
+167. **Sunrise and sunset horizon window on the solar map**
+
+    Labels sunrise and sunset directly at the local arc's horizon crossings,
+    with leader lines linking each time to its crossing. The equator doubles as
+    a daylight ruler between the two crossings: a gold rail fills up to the
+    live Sun position while the Sun is up, and the day's length sits centered
+    below. Polar day and polar night are named instead of showing false gates.
+
+    Commit: 4f5fb064
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
