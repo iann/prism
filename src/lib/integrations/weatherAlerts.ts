@@ -46,6 +46,31 @@ const SEVERITY_ORDER: Record<WeatherAlertSeverity, number> = {
   unknown: 4,
 };
 
+// Warnings describe active hazards and take precedence over watches, which
+// only indicate potential hazards. Advisories and statements follow.
+const ALERT_KIND_ORDER = {
+  warning: 0,
+  watch: 1,
+  advisory: 2,
+  other: 3,
+} as const;
+
+function getAlertKind(title: string): keyof typeof ALERT_KIND_ORDER {
+  const lower = title.toLowerCase();
+  if (lower.includes('warning')) return 'warning';
+  if (lower.includes('watch')) return 'watch';
+  if (lower.includes('advisory')) return 'advisory';
+  return 'other';
+}
+
+function compareAlerts(a: WeatherAlert, b: WeatherAlert): number {
+  const kindDiff =
+    ALERT_KIND_ORDER[getAlertKind(a.title)] - ALERT_KIND_ORDER[getAlertKind(b.title)];
+  if (kindDiff !== 0) return kindDiff;
+
+  return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
+}
+
 function normalizeSeverity(value?: string): WeatherAlertSeverity {
   switch (value?.trim().toLowerCase()) {
     case 'extreme':
@@ -150,5 +175,5 @@ export async function fetchActiveWeatherAlerts(location?: {
   return (data.features ?? [])
     .map((feature) => normalizeAlert(feature, nowMs))
     .filter((alert): alert is WeatherAlert => alert !== null)
-    .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+    .sort(compareAlerts);
 }
