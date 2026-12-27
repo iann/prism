@@ -716,6 +716,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
 }: WeatherWidgetProps) {
   const weatherData = externalData || getDemoWeatherData(location);
   const units = weatherData.units;
+  const { timeFormat } = useTimeFormat();
 
   const isVertical = gridH > gridW;
 
@@ -950,6 +951,8 @@ export const WeatherWidget = React.memo(function WeatherWidget({
                       lat={weatherData.lat}
                       lon={weatherData.lon}
                       locationName={weatherData.location}
+                      timeFormat={timeFormat}
+                      timeZone={weatherData.timezone}
                     />
                   </div>
                 )}

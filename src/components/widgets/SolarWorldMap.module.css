@@ -91,6 +91,83 @@
   opacity: 0.7;
   pointer-events: none;
 }
+/* A gold daylight ruler along the equator between the horizon crossings. */
+.daylightRail {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.2;
+  pointer-events: none;
+}
+.daylightProgress {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 5;
+  stroke-linecap: round;
+  opacity: 0.88;
+  pointer-events: none;
+}
+.daylightProgressComplete {
+  opacity: 0.48;
+}
+.daylightPlumb {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+  opacity: 0.38;
+  pointer-events: none;
+}
+.daylightNowDot {
+  fill: var(--solar-sun);
+  stroke: var(--solar-ocean);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.horizonGate {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.horizonLeader {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 1.2;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.horizonCaption {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  fill: var(--solar-sun);
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.horizonTime {
+  font-family: var(--font-numeral);
+  font-weight: 700;
+  fill: var(--solar-text);
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.daylightDuration {
+  font-family: var(--font-numeral);
+  font-weight: 600;
+  fill: var(--solar-text);
+  opacity: 0.84;
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 .solarArcDot {
   pointer-events: none;
 }
