@@ -124,7 +124,7 @@
   flex: 0 0 auto;
   box-sizing: border-box;
   width: 100%;
-  height: 29px;
+  height: var(--solar-ruler-height, 29px);
   background: var(--solar-surface);
   border-top: 1px solid color-mix(in srgb, var(--solar-text) 9%, transparent);
   color: var(--solar-text);
@@ -190,7 +190,7 @@
   color: var(--solar-text);
 }
 .mapFrame .horizonRuler {
-  height: 31px;
+  height: calc(var(--solar-ruler-height, 29px) + 2px);
 }
 .mapFrame .rulerTime {
   top: 15px;
@@ -199,6 +199,34 @@
 .mapFrame .rulerDuration {
   top: 15px;
   font-size: 13px;
+}
+/* Fallback when a footer would cost a forecast row: the same times sit
+   directly on the map as small chart-axis labels. */
+.axisTime {
+  font-family: var(--font-numeral);
+  font-size: 24px;
+  font-weight: 600;
+  fill: var(--solar-text);
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.axisDuration {
+  font-family: var(--font-numeral);
+  font-size: 20px;
+  font-weight: 500;
+  fill: color-mix(in srgb, var(--solar-text) 64%, transparent);
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.axisDurationValue {
+  font-weight: 700;
+  fill: var(--solar-text);
 }
 .solarArcDot {
   pointer-events: none;

@@ -342,6 +342,27 @@ describe('SolarWorldMap display', () => {
     expect(display.lastElementChild).toBe(screen.getByTestId('solar-horizon-ruler'));
   });
 
+  it('falls back to on-map axis labels without rendering the footer ruler', () => {
+    const location = { lat: 42.36, lon: -71.06 };
+    const instant = Date.parse('2026-06-21T16:00:00Z');
+    const day = getSolarDay(solarDayKey(instant, location.lon), location);
+    render(<SolarWorldMap compact fill {...location} time={instant} sunTimes="on-map" />);
+
+    const display = screen.getByTestId('solar-display');
+    expect(display.getAttribute('data-sun-times')).toBe('on-map');
+    expect(display.lastElementChild).toBe(screen.getByTestId('solar-map-compact-visual'));
+    expect(screen.queryByTestId('solar-horizon-ruler')).toBeNull();
+    expect(screen.getByTestId('solar-axis-annotations')).toBeTruthy();
+    expect(screen.getByTestId('solar-axis-sunrise-time').textContent).toBe(
+      formatDisplayTime(day.times.sunrise!, '12h')
+    );
+    expect(screen.getByTestId('solar-axis-sunset-time').textContent).toBe(
+      formatDisplayTime(day.times.sunset!, '12h')
+    );
+    expect(screen.getByTestId('solar-axis-duration').textContent).toContain('daylight');
+    expect(screen.getByTestId('solar-daylight-rail')).toBeTruthy();
+  });
+
   it('drops the centered day length when a short winter span crowds the ruler', () => {
     render(
       <SolarWorldMap lat={64.1466} lon={-21.9426} time={Date.parse('2026-12-21T12:00:00Z')} />
