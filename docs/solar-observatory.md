@@ -29,7 +29,9 @@ near the corresponding shadow edges. A fine gold equator rail spans sunrise to
 sunset and fills up to the live Sun position while the Sun is up, with matching
 ticks at the crossings. A slim ruler beneath the map pins each time below its
 crossing, shows a small sun dot at now, and keeps day length (or the polar
-day/night state) in the middle.
+day/night state) in the middle. In a tight weather widget the footer gives way
+first: the map switches to compact axis labels on the map so forecast rows are
+kept, and only after that fallback can forecast days drop.
 
 SunCalc v2 provides apparent local elevations and refraction-adjusted rise/set
 times. The map uses the geometric terminator while local sunrise and sunset
