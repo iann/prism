@@ -116,6 +116,64 @@ describe('fetchActiveWeatherAlerts', () => {
     expect(alerts.map((alert) => alert.id)).toEqual(['severe', 'moderate']);
   });
 
+  it('ranks warnings above watches, then sorts each group by severity', async () => {
+    mockFetch({
+      features: [
+        {
+          id: 'flood-watch',
+          properties: {
+            event: 'Flash Flood Watch',
+            severity: 'Severe',
+            expires: '2026-08-07T22:00:00Z',
+          },
+        },
+        {
+          id: 'flood-warning',
+          properties: {
+            event: 'Flood Warning',
+            severity: 'Moderate',
+            expires: '2026-08-07T22:00:00Z',
+          },
+        },
+        {
+          id: 'tornado-watch',
+          properties: {
+            event: 'Tornado Watch',
+            severity: 'Moderate',
+            expires: '2026-08-07T22:00:00Z',
+          },
+        },
+        {
+          id: 'tornado-warning',
+          properties: {
+            event: 'Tornado Warning',
+            severity: 'Extreme',
+            expires: '2026-08-07T22:00:00Z',
+          },
+        },
+        {
+          id: 'heat-advisory',
+          properties: {
+            event: 'Heat Advisory',
+            severity: 'Minor',
+            expires: '2026-08-07T22:00:00Z',
+          },
+        },
+      ],
+    });
+
+    const { fetchActiveWeatherAlerts } = await import('../weatherAlerts');
+    const alerts = await fetchActiveWeatherAlerts({ lat: 40, lon: -75 });
+
+    expect(alerts.map((alert) => alert.id)).toEqual([
+      'tornado-warning',
+      'flood-warning',
+      'flood-watch',
+      'tornado-watch',
+      'heat-advisory',
+    ]);
+  });
+
   it('returns an empty list when NWS is unavailable or the location is unsupported', async () => {
     const fetchSpy = mockFetch({}, false);
     const { fetchActiveWeatherAlerts } = await import('../weatherAlerts');
