@@ -307,18 +307,22 @@ function SolarHorizonRuler({
     isSunAboveHorizon,
     daylightDurationLabel,
   } = horizon;
+  const sunriseDate = day.times.sunrise instanceof Date ? day.times.sunrise : null;
+  const sunsetDate = day.times.sunset instanceof Date ? day.times.sunset : null;
   const hasTimes =
     hasDaylightWindow &&
     sunriseX !== null &&
     sunsetX !== null &&
-    day.times.sunrise instanceof Date &&
-    day.times.sunset instanceof Date;
-  const riseText = hasTimes
-    ? formatDisplayTime(day.times.sunrise.getTime(), timeFormat, {}, timeZone)
-    : null;
-  const setText = hasTimes
-    ? formatDisplayTime(day.times.sunset.getTime(), timeFormat, {}, timeZone)
-    : null;
+    sunriseDate !== null &&
+    sunsetDate !== null;
+  const riseText =
+    hasTimes && sunriseDate
+      ? formatDisplayTime(sunriseDate.getTime(), timeFormat, {}, timeZone)
+      : null;
+  const setText =
+    hasTimes && sunsetDate
+      ? formatDisplayTime(sunsetDate.getTime(), timeFormat, {}, timeZone)
+      : null;
   // On very short winter days the two times crowd the centered duration.
   const showDuration =
     !hasTimes || (sunsetX !== null && sunriseX !== null && sunsetX - sunriseX >= 300);
