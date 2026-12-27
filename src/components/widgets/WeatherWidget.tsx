@@ -48,7 +48,12 @@ import { getTemperatureTrend } from '@/lib/weather/temperatureTrend';
 import { formatWeatherSummary } from '@/lib/weather/weatherSummary';
 import { getUvIndexTrend, type UvIndexTrend } from '@/lib/weather/uvIndexTrend';
 import { WidgetContainer } from './WidgetContainer';
-import { COMPACT_SOLAR_MAP_ASPECT_RATIO, SolarWorldMap } from './SolarWorldMap';
+import {
+  COMPACT_SOLAR_MAP_ASPECT_RATIO,
+  COMPACT_SOLAR_RULER_HEIGHT,
+  SolarWorldMap,
+  type SolarSunTimesLayout,
+} from './SolarWorldMap';
 import { DayHeader } from './WeatherForecastBar';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -716,6 +721,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
 }: WeatherWidgetProps) {
   const weatherData = externalData || getDemoWeatherData(location);
   const units = weatherData.units;
+  const { timeFormat } = useTimeFormat();
 
   const isVertical = gridH > gridW;
 
@@ -764,6 +770,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
   const dayListRef = React.useRef<HTMLDivElement>(null);
   const dayRowHeightRef = React.useRef(44);
   const [maxDayRows, setMaxDayRows] = React.useState(7);
+  const [sunTimesLayout, setSunTimesLayout] = React.useState<SolarSunTimesLayout>('ruler');
   React.useEffect(() => {
     const el = dayListRef.current;
     if (!el) return;
@@ -782,7 +789,11 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       const box = el.getBoundingClientRect();
       if (box.width <= 0) return;
       const h = box.height;
-      if (h <= 0) { setMaxDayRows(0); return; }
+      if (h <= 0) {
+        setMaxDayRows(0);
+        setSunTimesLayout('on-map');
+        return;
+      }
       // The solar map now shares this flexible area with the forecast rows.
       // Reserve its natural 5:2 height plus the row/map gap when deciding how
       // many complete days fit; any extra height belongs to the map below.
@@ -799,6 +810,16 @@ export const WeatherWidget = React.memo(function WeatherWidget({
       // Zero when not even one whole row fits: the section then shows nothing
       // rather than half a day.
       const rowsThatFit = Math.max(0, Math.floor((h - mapSpace - 6) / rowH));
+      // The map footer is the first thing to give up space: use the compact
+      // on-map axis labels whenever the ruler would cost a visible forecast
+      // row. Only after that fallback do forecast days drop to what fits.
+      const rowsWithRuler = mapSlot
+        ? Math.floor((h - mapSpace - COMPACT_SOLAR_RULER_HEIGHT - 6) / rowH)
+        : rowsThatFit;
+      const visibleRowsWithoutRuler = mapSlot ? Math.min(rowsThatFit, visibleForecast.length) : rowsThatFit;
+      setSunTimesLayout(
+        mapSlot && rowsWithRuler >= visibleRowsWithoutRuler ? 'ruler' : 'on-map'
+      );
       setMaxDayRows(rowsThatFit);
 
       const hourlyHeight = hourlySectionRef.current?.getBoundingClientRect().height;
@@ -842,6 +863,7 @@ export const WeatherWidget = React.memo(function WeatherWidget({
     resolvedDays,
     gridH,
     hasDays,
+    visibleForecast.length,
     requiredDayRows,
     canShowHourly,
     hideHourlyForSpace,
@@ -950,6 +972,9 @@ export const WeatherWidget = React.memo(function WeatherWidget({
                       lat={weatherData.lat}
                       lon={weatherData.lon}
                       locationName={weatherData.location}
+                      sunTimes={sunTimesLayout}
+                      timeFormat={timeFormat}
+                      timeZone={weatherData.timezone}
                     />
                   </div>
                 )}

@@ -1552,7 +1552,70 @@ describe('solar map integration', () => {
       />
     );
     expect(screen.getByRole('img', { name: 'Solar world map for Chicago, IL' })).toBeTruthy();
+    expect(screen.getByTestId('solar-horizon-ruler')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Explore solar world map' })).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();
   });
+
+  it.each([
+    { listHeight: 580, label: '7-Day Forecast', layout: 'ruler', rows: 7 },
+    { listHeight: 555, label: '7-Day Forecast', layout: 'on-map', rows: 7 },
+    { listHeight: 526, label: '6-Day Forecast', layout: 'on-map', rows: 6 },
+  ])(
+    'collapses the map footer before losing a forecast row ($listHeight, $layout)',
+    ({ listHeight, label, layout, rows }) => {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'getBoundingClientRect'
+      );
+      const original = HTMLElement.prototype.getBoundingClientRect;
+      Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+        configurable: true,
+        value: function (this: HTMLElement) {
+          const isList = this.dataset.testid === 'weather-day-list';
+          const height = isList ? listHeight : 44;
+          return {
+            height,
+            width: 540,
+            top: 0,
+            left: 0,
+            right: 540,
+            bottom: height,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          } as DOMRect;
+        },
+      });
+
+      try {
+        const forecast = ['Today', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayName, i) =>
+          makeForecastDay({ dayName, date: forecastDate(i) })
+        );
+        const { container } = render(
+          <WeatherWidget data={makeWeatherData({ forecast })} forecastDays={7} gridH={20} />
+        );
+
+        expect(screen.getByText(label)).not.toBeNull();
+        expect(container.querySelectorAll('[data-day-row]')).toHaveLength(rows);
+        expect(screen.getByTestId('solar-display').getAttribute('data-sun-times')).toBe(layout);
+        if (layout === 'ruler') {
+          expect(screen.getByTestId('solar-horizon-ruler')).toBeTruthy();
+          expect(screen.queryByTestId('solar-axis-annotations')).toBeNull();
+        } else {
+          expect(screen.queryByTestId('solar-horizon-ruler')).toBeNull();
+          expect(screen.getByTestId('solar-axis-annotations')).toBeTruthy();
+        }
+      } finally {
+        if (descriptor) {
+          Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', descriptor);
+        } else {
+          Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+            configurable: true,
+            value: original,
+          });
+        }
+      }
+    }
+  );
 });

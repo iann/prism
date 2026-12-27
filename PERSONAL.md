@@ -1422,6 +1422,21 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 6240ca29
 
+167. **Sunrise and sunset ruler on the solar map**
+
+    Keeps the map itself minimal: a fine gold equator rail spans sunrise to
+    sunset and fills with daylight progress, with matching ticks at the
+    crossings. A slim ruler below the map puts each time directly beneath its
+    crossing, a small sun dot at now, and day length in the middle. Polar day
+    and polar night are named, and the centered duration drops out when a very
+    short winter span would crowd it. The 29px ruler fits the Kitchen
+    dashboard's existing map slot without shrinking the map. When tighter space
+    would make the footer cost a forecast row, the weather widget first falls
+    back to compact axis labels on the map; forecast days only drop if that
+    fallback still cannot fit.
+
+    Commits: 8f57fe06, 7f7bbcd3
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the

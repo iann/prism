@@ -18,11 +18,15 @@ import {
   type SolarSample,
 } from '@/lib/solar/solar';
 import land from '@/lib/solar/world-land.json';
-import styles from './SolarWorldMap.module.css';
 import { useDisplayIdle } from '@/lib/hooks/useDisplayIdle';
+import { formatDisplayTime, type TimeFormat } from '@/lib/utils/timeFormat';
+import styles from './SolarWorldMap.module.css';
 
 const DEFAULT_LOCATION = { lat: 41.8781, lon: -87.6298 };
 export const COMPACT_SOLAR_MAP_ASPECT_RATIO = 2.5;
+/** Keep in sync with .horizonRuler in SolarWorldMap.module.css. */
+export const COMPACT_SOLAR_RULER_HEIGHT = 29;
+export type SolarSunTimesLayout = 'ruler' | 'on-map';
 // Keep the tile an exact divisor of the map width so the dot phase wraps
 // seamlessly when the map crosses the date line.
 const LAND_DOT_SPACING = MAP_WIDTH / Math.round(MAP_WIDTH / 14);
@@ -210,11 +214,199 @@ function solarArcHorizonCrossings(samples: SolarArcSample[]) {
   return crossings;
 }
 
+type HorizonGeometry = {
+  sunriseMs: number;
+  sunsetMs: number;
+  sunriseX: number | null;
+  sunsetX: number | null;
+  nowX: number;
+  hasDaylightWindow: boolean;
+  isPolarDay: boolean;
+  isPolarNight: boolean;
+  daylightPhase: 'before' | 'daylight' | 'after' | 'polar-day' | 'polar-night';
+  daylightProgressX: number | null;
+  isSunAboveHorizon: boolean;
+  daylightDurationLabel: string;
+};
+
+/** "8h 12m daylight" for normal days, or a clear polar-day label. */
+function formatDaylightDuration(dayLengthMs: number, polarDay: boolean, polarNight: boolean) {
+  if (polarDay) return '24h daylight';
+  if (polarNight) return 'Polar night';
+  const totalMinutes = Math.max(0, Math.round(dayLengthMs / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes}m daylight`;
+  if (minutes === 0) return `${hours}h daylight`;
+  return `${hours}h ${minutes}m daylight`;
+}
+
+function getHorizonGeometry(time: number, day: SolarDay): HorizonGeometry {
+  const sunriseMs = day.times.sunrise instanceof Date ? day.times.sunrise.getTime() : Number.NaN;
+  const sunsetMs = day.times.sunset instanceof Date ? day.times.sunset.getTime() : Number.NaN;
+  const hasSunrise = Number.isFinite(sunriseMs);
+  const hasSunset = Number.isFinite(sunsetMs);
+  const hasDaylightWindow = hasSunrise && hasSunset && sunsetMs > sunriseMs;
+  const xForArcTime = (arcTime: number) => mapSolarArcPoint({ time: arcTime, altitude: 0 }, day).x;
+  const sunriseX = hasSunrise ? xForArcTime(sunriseMs) : null;
+  const sunsetX = hasSunset ? xForArcTime(sunsetMs) : null;
+  const nowX = xForArcTime(time);
+  const isPolarDay =
+    !hasDaylightWindow && (Boolean(day.times.alwaysUp) || day.dayLength >= DAY_MS - 60_000);
+  const isPolarNight =
+    !hasDaylightWindow && (Boolean(day.times.alwaysDown) || day.dayLength <= 60_000);
+  const daylightPhase: HorizonGeometry['daylightPhase'] = !hasDaylightWindow
+    ? isPolarDay
+      ? 'polar-day'
+      : 'polar-night'
+    : time < sunriseMs
+      ? 'before'
+      : time <= sunsetMs
+        ? 'daylight'
+        : 'after';
+  const daylightProgressX = hasDaylightWindow
+    ? daylightPhase === 'before'
+      ? null
+      : daylightPhase === 'daylight'
+        ? nowX
+        : sunsetX
+    : null;
+  return {
+    sunriseMs,
+    sunsetMs,
+    sunriseX,
+    sunsetX,
+    nowX,
+    hasDaylightWindow,
+    isPolarDay,
+    isPolarNight,
+    daylightPhase,
+    daylightProgressX,
+    isSunAboveHorizon: hasDaylightWindow && daylightPhase === 'daylight',
+    daylightDurationLabel: formatDaylightDuration(day.dayLength, isPolarDay, isPolarNight),
+  };
+}
+
+function SolarHorizonRuler({
+  horizon,
+  day,
+  timeFormat,
+  timeZone,
+}: {
+  horizon: HorizonGeometry;
+  day: SolarDay;
+  timeFormat: TimeFormat;
+  timeZone?: string;
+}) {
+  const {
+    sunriseX,
+    sunsetX,
+    nowX,
+    hasDaylightWindow,
+    daylightPhase,
+    isSunAboveHorizon,
+    daylightDurationLabel,
+  } = horizon;
+  const sunriseDate = day.times.sunrise instanceof Date ? day.times.sunrise : null;
+  const sunsetDate = day.times.sunset instanceof Date ? day.times.sunset : null;
+  const hasTimes =
+    hasDaylightWindow &&
+    sunriseX !== null &&
+    sunsetX !== null &&
+    sunriseDate !== null &&
+    sunsetDate !== null;
+  const riseText =
+    hasTimes && sunriseDate
+      ? formatDisplayTime(sunriseDate.getTime(), timeFormat, {}, timeZone)
+      : null;
+  const setText =
+    hasTimes && sunsetDate
+      ? formatDisplayTime(sunsetDate.getTime(), timeFormat, {}, timeZone)
+      : null;
+  // On very short winter days the two times crowd the centered duration.
+  const showDuration =
+    !hasTimes || (sunsetX !== null && sunriseX !== null && sunsetX - sunriseX >= 300);
+  const durationMatch = daylightDurationLabel.match(/^(\d+h(?:\s\d+m)?)\s(.+)$/);
+  const style = {
+    '--solar-rise-x': `${(((sunriseX ?? 0) / MAP_WIDTH) * 100).toFixed(3)}%`,
+    '--solar-set-x': `${(((sunsetX ?? MAP_WIDTH) / MAP_WIDTH) * 100).toFixed(3)}%`,
+    '--solar-now-x': `${((nowX / MAP_WIDTH) * 100).toFixed(3)}%`,
+    '--solar-ruler-height': `${COMPACT_SOLAR_RULER_HEIGHT}px`,
+  } as React.CSSProperties;
+  const ariaLabel = [
+    hasTimes && riseText ? `Sunrise at ${riseText}` : null,
+    hasTimes && setText ? `Sunset at ${setText}` : null,
+    showDuration ? daylightDurationLabel : null,
+  ]
+    .filter(Boolean)
+    .join('; ');
+
+  return (
+    <div
+      className={styles.horizonRuler}
+      data-testid="solar-horizon-ruler"
+      data-solar-phase={daylightPhase}
+      style={style}
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {hasTimes && (
+        <>
+          <span
+            className={`${styles.rulerTick} ${styles.rulerRiseTick}`}
+            data-testid="solar-ruler-sunrise-tick"
+            aria-hidden="true"
+          />
+          <span
+            className={`${styles.rulerTick} ${styles.rulerSetTick}`}
+            data-testid="solar-ruler-sunset-tick"
+            aria-hidden="true"
+          />
+          {isSunAboveHorizon && (
+            <span
+              className={styles.rulerNowDot}
+              data-testid="solar-ruler-now-dot"
+              aria-hidden="true"
+            />
+          )}
+          <span
+            className={`${styles.rulerTime} ${styles.rulerRiseTime}`}
+            data-testid="solar-ruler-sunrise-time"
+          >
+            {riseText}
+          </span>
+          <span
+            className={`${styles.rulerTime} ${styles.rulerSetTime}`}
+            data-testid="solar-ruler-sunset-time"
+          >
+            {setText}
+          </span>
+        </>
+      )}
+      {showDuration && (
+        <span className={styles.rulerDuration} data-testid="solar-daylight-duration">
+          {durationMatch ? (
+            <>
+              <strong>{durationMatch[1]}</strong> {durationMatch[2]}
+            </>
+          ) : (
+            daylightDurationLabel
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function SolarMapDrawing({
   time,
   location,
   name,
   day,
+  horizon,
+  sunTimes,
+  timeFormat,
+  timeZone,
   motionMode,
   showArc,
   arcStyle = 'quiet',
@@ -224,11 +416,25 @@ function SolarMapDrawing({
   location: Coordinates;
   name: string;
   day: SolarDay;
+  horizon: HorizonGeometry;
+  sunTimes: SolarSunTimesLayout;
+  timeFormat: TimeFormat;
+  timeZone?: string;
   motionMode: SolarMotionMode;
   showArc: boolean;
   arcStyle: SolarArcStyle;
   mapStyle: SolarMapStyle;
 }) {
+  const {
+    sunriseMs,
+    sunsetMs,
+    hasDaylightWindow,
+    sunriseX,
+    sunsetX,
+    daylightPhase,
+    daylightProgressX,
+    daylightDurationLabel,
+  } = horizon;
   const id = React.useId().replace(/:/g, '');
   const subsolar = React.useMemo(() => getSubsolarPoint(new Date(time)), [time]);
   const mapOffset = motionMode === 'map' ? sunFixedMapOffset(subsolar.lon) : 0;
@@ -285,6 +491,27 @@ function SolarMapDrawing({
   }, [day, location.lat, location.lon]);
   const arcBandSegments = solarArcBandSegments(arcSamples);
   const arcCrossings = solarArcHorizonCrossings(arcSamples);
+  const showAxisLabels = sunTimes === 'on-map';
+  const axisSunriseText =
+    showAxisLabels && Number.isFinite(sunriseMs)
+      ? formatDisplayTime(sunriseMs, timeFormat, {}, timeZone)
+      : null;
+  const axisSunsetText =
+    showAxisLabels && Number.isFinite(sunsetMs)
+      ? formatDisplayTime(sunsetMs, timeFormat, {}, timeZone)
+      : null;
+  const axisDurationMatch = daylightDurationLabel.match(/^(\d+h(?:\s\d+m)?)\s(.+)$/);
+  const axisLabelX = (x: number) => Math.max(70, Math.min(MAP_WIDTH - 70, x));
+  const axisAriaLabel = showAxisLabels
+    ? [
+        hasDaylightWindow && axisSunriseText ? `Sunrise at ${axisSunriseText}` : null,
+        hasDaylightWindow && axisSunsetText ? `Sunset at ${axisSunsetText}` : null,
+        daylightDurationLabel,
+      ]
+        .filter(Boolean)
+        .join('; ')
+    : undefined;
+
   // The land is drawn three times so the projection can wrap at the date line.
   // Map mode scrolls the land beneath a fixed shadow; shadow mode leaves it
   // where it is and moves the shadow across it.
@@ -326,8 +553,10 @@ function SolarMapDrawing({
         Sun&apos;s local path through daylight, twilight, and night; it is not a geographic route.
         Sunrise and sunset on the arc use SunCalc&apos;s apparent-horizon calculation. Gold marks
         daylight, and cooler blues mark the twilight bands, so the arc stays readable against the
-        dotted continents. A restrained gold trail highlights elapsed daylight, small rings mark
-        sunrise and sunset, and a glowing gold marker shows the current Sun position along the arc.
+        dotted continents. A restrained gold trail highlights elapsed daylight, and a glowing gold
+        marker shows the current Sun position along the arc. A fine gold equator rail spans sunrise
+        to sunset and fills with daylight progress, with matching ticks at the crossings. A slim
+        ruler beneath the map puts each time below its crossing and day length in the middle.
       </desc>
       <defs>
         <clipPath id={`${id}-map`}>
@@ -494,6 +723,47 @@ function SolarMapDrawing({
           data-testid="solar-equator-line"
           aria-label="Equator, used as the solar arc's zero-altitude baseline"
         />
+        {showArc && hasDaylightWindow && sunriseX !== null && sunsetX !== null && (
+          <g data-testid="solar-daylight-span" data-solar-phase={daylightPhase} aria-hidden="true">
+            <line
+              x1={sunriseX.toFixed(2)}
+              y1={MAP_HEIGHT / 2}
+              x2={sunsetX.toFixed(2)}
+              y2={MAP_HEIGHT / 2}
+              className={styles.daylightRail}
+              data-testid="solar-daylight-rail"
+            />
+            {daylightProgressX !== null && (
+              <line
+                x1={sunriseX.toFixed(2)}
+                y1={MAP_HEIGHT / 2}
+                x2={daylightProgressX.toFixed(2)}
+                y2={MAP_HEIGHT / 2}
+                className={`${styles.daylightProgress} ${
+                  daylightPhase === 'after' ? styles.daylightProgressComplete : ''
+                }`}
+                data-testid="solar-daylight-progress"
+                data-solar-phase={daylightPhase}
+              />
+            )}
+            <line
+              x1={sunriseX.toFixed(2)}
+              y1={MAP_HEIGHT / 2 - 7}
+              x2={sunriseX.toFixed(2)}
+              y2={MAP_HEIGHT / 2 + 7}
+              className={styles.daylightTick}
+              data-testid="solar-daylight-rise-tick"
+            />
+            <line
+              x1={sunsetX.toFixed(2)}
+              y1={MAP_HEIGHT / 2 - 7}
+              x2={sunsetX.toFixed(2)}
+              y2={MAP_HEIGHT / 2 + 7}
+              className={styles.daylightTick}
+              data-testid="solar-daylight-set-tick"
+            />
+          </g>
+        )}
         {[-1000, 0, 1000].map((shift) => (
           <path
             key={shift}
@@ -611,6 +881,52 @@ function SolarMapDrawing({
                 aria-hidden="true"
               />
             ))}
+            {showAxisLabels && (
+              <g data-testid="solar-axis-annotations" role="group" aria-label={axisAriaLabel}>
+                {hasDaylightWindow &&
+                  sunriseX !== null &&
+                  sunsetX !== null &&
+                  axisSunriseText &&
+                  axisSunsetText && (
+                    <>
+                      <text
+                        x={axisLabelX(sunriseX).toFixed(2)}
+                        y={MAP_HEIGHT / 2 + 27}
+                        textAnchor="middle"
+                        className={styles.axisTime}
+                        data-testid="solar-axis-sunrise-time"
+                      >
+                        {axisSunriseText}
+                      </text>
+                      <text
+                        x={axisLabelX(sunsetX).toFixed(2)}
+                        y={MAP_HEIGHT / 2 + 27}
+                        textAnchor="middle"
+                        className={styles.axisTime}
+                        data-testid="solar-axis-sunset-time"
+                      >
+                        {axisSunsetText}
+                      </text>
+                    </>
+                  )}
+                <text
+                  x={MAP_WIDTH / 2}
+                  y={MAP_HEIGHT * 0.79}
+                  textAnchor="middle"
+                  className={styles.axisDuration}
+                  data-testid="solar-axis-duration"
+                >
+                  {axisDurationMatch ? (
+                    <>
+                      <tspan className={styles.axisDurationValue}>{axisDurationMatch[1]}</tspan>{' '}
+                      {axisDurationMatch[2]}
+                    </>
+                  ) : (
+                    daylightDurationLabel
+                  )}
+                </text>
+              </g>
+            )}
             <g
               data-testid="solar-arc-sun-marker"
               role="img"
@@ -679,6 +995,12 @@ export type SolarWorldMapProps = {
   arcStyle?: SolarArcStyle;
   /** Treatment used for the world map itself. */
   mapStyle?: SolarMapStyle;
+  /** Ruler below the map, or compact axis labels on the map as a fallback. */
+  sunTimes?: SolarSunTimesLayout;
+  /** Clock format for the sunrise and sunset labels. */
+  timeFormat?: TimeFormat;
+  /** IANA timezone used to read sunrise and sunset on the location's clock. */
+  timeZone?: string;
   /** Read optional lat/lon URL parameters on the dedicated wall display. */
   readUrl?: boolean;
 };
@@ -694,6 +1016,9 @@ export function SolarWorldMap({
   showArc = true,
   arcStyle = 'quiet',
   mapStyle = 'banded',
+  sunTimes = 'ruler',
+  timeFormat = '12h',
+  timeZone,
   readUrl = false,
 }: SolarWorldMapProps) {
   const [clock, setClock] = React.useState<number | null>(null);
@@ -714,6 +1039,10 @@ export function SolarWorldMap({
   const day = React.useMemo(
     () => (dayKey ? getSolarDay(dayKey, { lat: locationLat, lon: locationLon }) : null),
     [dayKey, locationLat, locationLon]
+  );
+  const horizon = React.useMemo(
+    () => (currentTime !== null && day ? getHorizonGeometry(currentTime, day) : null),
+    [currentTime, day]
   );
 
   React.useEffect(() => {
@@ -745,7 +1074,7 @@ export function SolarWorldMap({
     }
   }, [readUrl]);
 
-  if (currentTime === null || !day)
+  if (currentTime === null || !day || !horizon)
     return (
       <div className={styles.loading} role="status">
         Finding the sunlight…
@@ -756,24 +1085,39 @@ export function SolarWorldMap({
     <div
       className={`${styles.display} ${compact ? styles.compact : ''} ${compact && fill ? styles.fill : ''}`}
       data-testid="solar-display"
+      data-sun-times={sunTimes}
     >
       {compact ? (
-        <div
-          className={styles.compactVisual}
-          data-testid="solar-map-compact-visual"
-          style={fill ? undefined : { aspectRatio: COMPACT_SOLAR_MAP_ASPECT_RATIO }}
-        >
-          <SolarMapDrawing
-            time={currentTime}
-            location={location}
-            name={name}
-            day={day}
-            motionMode={motionMode}
-            showArc={showArc}
-            arcStyle={arcStyle}
-            mapStyle={mapStyle}
-          />
-        </div>
+        <>
+          <div
+            className={styles.compactVisual}
+            data-testid="solar-map-compact-visual"
+            style={fill ? undefined : { aspectRatio: COMPACT_SOLAR_MAP_ASPECT_RATIO }}
+          >
+            <SolarMapDrawing
+              time={currentTime}
+              location={location}
+              name={name}
+              day={day}
+              horizon={horizon}
+              sunTimes={sunTimes}
+              timeFormat={timeFormat}
+              timeZone={timeZone}
+              motionMode={motionMode}
+              showArc={showArc}
+              arcStyle={arcStyle}
+              mapStyle={mapStyle}
+            />
+          </div>
+          {showArc && sunTimes === 'ruler' && (
+            <SolarHorizonRuler
+              horizon={horizon}
+              day={day}
+              timeFormat={timeFormat}
+              timeZone={timeZone}
+            />
+          )}
+        </>
       ) : (
         <div className={styles.mapFrame}>
           <SolarMapDrawing
@@ -781,11 +1125,23 @@ export function SolarWorldMap({
             location={location}
             name={name}
             day={day}
+            horizon={horizon}
+            sunTimes={sunTimes}
+            timeFormat={timeFormat}
+            timeZone={timeZone}
             motionMode={motionMode}
             showArc={showArc}
             arcStyle={arcStyle}
             mapStyle={mapStyle}
           />
+          {showArc && sunTimes === 'ruler' && (
+            <SolarHorizonRuler
+              horizon={horizon}
+              day={day}
+              timeFormat={timeFormat}
+              timeZone={timeZone}
+            />
+          )}
         </div>
       )}
     </div>

@@ -91,6 +91,143 @@
   opacity: 0.7;
   pointer-events: none;
 }
+/* A fine gold daylight rail along the equator between the horizon crossings. */
+.daylightRail {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0.22;
+  pointer-events: none;
+}
+.daylightProgress {
+  fill: none;
+  stroke: var(--solar-sun);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0.58;
+  pointer-events: none;
+}
+.daylightProgressComplete {
+  opacity: 0.34;
+}
+.daylightTick {
+  stroke: var(--solar-sun);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.55;
+  pointer-events: none;
+}
+/* The slim ruler beneath the map pins each time to its crossing position. */
+.horizonRuler {
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--solar-ruler-height, 29px);
+  background: var(--solar-surface);
+  border-top: 1px solid color-mix(in srgb, var(--solar-text) 9%, transparent);
+  color: var(--solar-text);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.rulerTick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 8px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--solar-sun) 82%, transparent);
+}
+.rulerRiseTick {
+  left: var(--solar-rise-x);
+}
+.rulerSetTick {
+  left: var(--solar-set-x);
+}
+.rulerNowDot {
+  position: absolute;
+  top: 2.5px;
+  left: var(--solar-now-x);
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--solar-sun);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--solar-sun) 15%, transparent);
+}
+.rulerTime {
+  position: absolute;
+  top: 14px;
+  transform: translateX(-50%);
+  font-family: var(--font-numeral);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--solar-text);
+  white-space: nowrap;
+}
+.rulerRiseTime {
+  left: var(--solar-rise-x);
+}
+.rulerSetTime {
+  left: var(--solar-set-x);
+}
+.rulerDuration {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-numeral);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--solar-muted);
+  white-space: nowrap;
+}
+.rulerDuration strong {
+  font-weight: 600;
+  color: var(--solar-text);
+}
+.mapFrame .horizonRuler {
+  height: calc(var(--solar-ruler-height, 29px) + 2px);
+}
+.mapFrame .rulerTime {
+  top: 15px;
+  font-size: 14px;
+}
+.mapFrame .rulerDuration {
+  top: 15px;
+  font-size: 13px;
+}
+/* Fallback when a footer would cost a forecast row: the same times sit
+   directly on the map as small chart-axis labels. */
+.axisTime {
+  font-family: var(--font-numeral);
+  font-size: 24px;
+  font-weight: 600;
+  fill: var(--solar-text);
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.axisDuration {
+  font-family: var(--font-numeral);
+  font-size: 20px;
+  font-weight: 500;
+  fill: color-mix(in srgb, var(--solar-text) 64%, transparent);
+  paint-order: stroke fill;
+  stroke: var(--solar-surface);
+  stroke-width: 6px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.axisDurationValue {
+  font-weight: 700;
+  fill: var(--solar-text);
+}
 .solarArcDot {
   pointer-events: none;
 }
@@ -205,10 +342,15 @@
   background: var(--solar-ocean);
 }
 .fill .compactVisual {
-  flex: 1;
-  height: 100%;
+  flex: 1 1 0;
+  height: auto;
   min-height: 0;
   aspect-ratio: auto;
+  border-radius: var(--radius, 0.5rem) var(--radius, 0.5rem) 0 0;
+}
+.fill .horizonRuler {
+  border-radius: 0 0 var(--radius, 0.5rem) var(--radius, 0.5rem);
+  overflow: hidden;
 }
 .compact .drawing {
   /* The Lambert equal-area viewBox matches the compact frame's 5:2 ratio. */
