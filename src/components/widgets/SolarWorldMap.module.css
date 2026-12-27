@@ -125,8 +125,6 @@
   box-sizing: border-box;
   width: 100%;
   height: var(--solar-ruler-height, 29px);
-  background: var(--solar-surface);
-  border-top: 1px solid color-mix(in srgb, var(--solar-text) 9%, transparent);
   color: var(--solar-text);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -339,18 +337,15 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--solar-ocean);
+  background: transparent;
 }
 .fill .compactVisual {
   flex: 1 1 0;
   height: auto;
   min-height: 0;
   aspect-ratio: auto;
-  border-radius: var(--radius, 0.5rem) var(--radius, 0.5rem) 0 0;
-}
-.fill .horizonRuler {
-  border-radius: 0 0 var(--radius, 0.5rem) var(--radius, 0.5rem);
-  overflow: hidden;
+  border-radius: var(--radius, 0.5rem);
+  background: var(--solar-ocean);
 }
 .compact .drawing {
   /* The Lambert equal-area viewBox matches the compact frame's 5:2 ratio. */
