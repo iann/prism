@@ -1552,6 +1552,7 @@ describe('solar map integration', () => {
       />
     );
     expect(screen.getByRole('img', { name: 'Solar world map for Chicago, IL' })).toBeTruthy();
+    expect(screen.getByTestId('solar-horizon-ruler')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Explore solar world map' })).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();
   });
