@@ -942,9 +942,9 @@ test.describe('agenda widget starts at the next event', () => {
       data: { name: `Agenda next e2e ${Date.now()}`, widgets: [
         // See-through (#1550): the pinned day heading has no band of its own.
         // The taller personal tile keeps the event in progress in view.
-        { i: 'calendar', x: 0, y: 0, w: 12, h: 12, visible: true, backgroundColor: 'transparent' },
+        { i: 'calendar', x: 0, y: 0, w: 12, h: 14, visible: true, backgroundColor: 'transparent' },
         { i: 'clock', x: 12, y: 0, w: 36, h: 32, visible: true },
-        { i: 'messages', x: 0, y: 12, w: 12, h: 20, visible: true },
+        { i: 'messages', x: 0, y: 14, w: 12, h: 18, visible: true },
       ] },
     })).json();
     try {

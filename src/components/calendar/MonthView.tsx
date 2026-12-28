@@ -133,8 +133,7 @@ export function MonthView({
         className={cn(
           'wall-calendar-grid flex-1 min-h-0 grid grid-cols-7',
           // The lines are the 1px gaps showing the border colour, so with
-          // grid lines off there are no gaps at all (#1406). The wall display
-          // keeps its roomier gap from `.wall-display .wall-calendar-grid`.
+          // grid lines off there are no gaps at all (#1406).
           bordered ? 'gap-px bg-border/45' : 'gap-0',
         )}
         style={{ gridTemplateRows: `repeat(${numWeeks}, minmax(60px, 1fr))` }}

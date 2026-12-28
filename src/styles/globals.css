@@ -2734,10 +2734,6 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
     text-transform: uppercase;
   }
 
-  .wall-display .wall-calendar-grid {
-    gap: 0.55rem;
-  }
-
   .wall-display .wall-calendar-day-cell {
     min-height: 0;
     border-color: hsl(var(--wall-line) / 0.3);
