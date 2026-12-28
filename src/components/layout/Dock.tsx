@@ -483,7 +483,10 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
                 <p className="m-0 px-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
                 {/* Five a row on a wall (#1006); This screen's six jobs stay on one row. */}
                 <div
-                  className={cn('grid grid-cols-3 gap-2', group === 'screen' ? 'sm:grid-cols-6' : 'sm:grid-cols-5')}
+                  className={cn(
+                    'grid grid-cols-3 gap-2',
+                    group === 'screen' ? 'gap-1.5 sm:grid-cols-6 [&_span]:whitespace-nowrap' : 'sm:grid-cols-5'
+                  )}
                   data-dock-more-tiles
                   data-dock-jobs-grid={group === 'screen' || undefined}
                   data-dock-more-grid={group === 'pages' || undefined}

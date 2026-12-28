@@ -243,20 +243,20 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
   // Labelled, a job is a tile like every other in the More panel: the icon
   // above its name (#1006, #1257).
   const job = labelled
-    ? MORE_TILE
+    ? cn(MORE_TILE, 'px-0.5!')
     : 'p-2 rounded-md hover:bg-accent transition-colors';
   return (
     <>
       {onEditClick && (
         <button onClick={onEditClick} className={job} aria-label="Edit layout" title={labelled ? undefined : 'Edit layout'} data-screen-job="edit">
           <GridEditIcon />
-          {labelled && <span>Edit layout</span>}
+          {labelled && <span className="whitespace-nowrap">Edit layout</span>}
         </button>
       )}
 
       <button onClick={() => void reloadFresh()} className={job} aria-label="Refresh page" title={labelled ? undefined : 'Reload'} data-screen-job="reload">
         <RefreshCw className="h-5 w-5" />
-        {labelled && <span>Reload</span>}
+        {labelled && <span className="whitespace-nowrap">Reload</span>}
       </button>
 
       <PerformanceModeBadge labelled={labelled} className={labelled ? job : undefined} />
@@ -275,7 +275,7 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
         data-screen-job="clean"
       >
         <Eraser className="h-5 w-5" />
-        {labelled && <span>Clean screen</span>}
+        {labelled && <span className="whitespace-nowrap">Clean screen</span>}
       </button>
 
       {onScreensaverClick && (
@@ -288,7 +288,7 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
           data-screen-job="screensaver"
         >
           <ScreensaverIcon />
-          {labelled && <span>Idle now</span>}
+          {labelled && <span className="whitespace-nowrap">Idle now</span>}
         </button>
       )}
     </>

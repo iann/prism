@@ -2954,7 +2954,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
     border-radius: var(--wall-radius-sm, 0.75rem);
   }
 
-  body:has(.wall-display) [role='dialog'] button,
+  body:has(.wall-display) [role='dialog'] button:not([data-pin-key]),
   body:has(.wall-display) [role='dialog'] [role='button'],
   body:has(.wall-display) [role='dialog'] a[href] {
     min-width: 48px;
