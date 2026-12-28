@@ -100,7 +100,7 @@ function AlertCard({
 
   return (
     <Card
-      className="w-full overflow-hidden border-border/70 bg-card/95 shadow-xl backdrop-blur-sm"
+      className="w-full overflow-hidden shadow-xl"
       aria-label={`${selected.cameraName} camera alert`}
       data-testid="frigate-alert-card"
     >
@@ -143,7 +143,7 @@ function AlertCard({
 
         {alerts.length > 1 && (
           <div
-            className="flex gap-2 overflow-x-auto border-t border-border/60 pt-3"
+            className="flex gap-2 overflow-x-auto border-t border-border pt-3"
             aria-label="Other camera alerts"
             role="tablist"
           >
@@ -158,7 +158,7 @@ function AlertCard({
                   'min-h-11 shrink-0 rounded-lg border px-3 text-left text-xs transition-colors',
                   alert.id === selected.id
                     ? 'border-primary bg-primary/10 text-foreground'
-                    : 'border-border/70 text-muted-foreground hover:bg-accent'
+                    : 'border-border text-muted-foreground hover:bg-accent'
                 )}
               >
                 <span className="block max-w-40 truncate font-medium">{alert.cameraName}</span>

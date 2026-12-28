@@ -259,13 +259,13 @@ export function FrigateCameraProviderCard() {
         )}
 
         {status?.configured && token && (
-          <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+          <div className="space-y-2 rounded-lg border border-border bg-muted p-3 text-xs">
             <p className="font-medium text-sm">Doorbell webhook</p>
             <p className="text-muted-foreground">
               Send a POST here from the doorbell relay with the bearer token below and a JSON body
               identifying the Frigate camera.
             </p>
-            <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded bg-background/70 p-2 font-mono text-[11px]">
+            <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded bg-background p-2 font-mono text-xs">
 {`POST ${endpoint}
 Authorization: Bearer ${token}
 Content-Type: application/json
