@@ -11,7 +11,7 @@ import { logError } from '@/lib/utils/logError';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' } as const;
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 export async function GET(
   _request: NextRequest,
@@ -39,7 +39,7 @@ export async function GET(
       headers: {
         'Content-Type': frame.contentType,
         'Content-Length': String(frame.bytes.byteLength),
-        'Cache-Control': 'private, no-store, max-age=0',
+        'Cache-Control': 'no-store',
       },
     });
   } catch (error) {

@@ -20,7 +20,7 @@ import { logError } from '@/lib/utils/logError';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const NO_STORE = { 'Cache-Control': 'private, no-store' } as const;
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 async function requireSettingsWriter(): Promise<NextResponse | null> {
   const auth = await requireAuth();

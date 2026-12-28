@@ -7,7 +7,7 @@ import { logError } from '@/lib/utils/logError';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const NO_STORE = { 'Cache-Control': 'private, no-store' } as const;
+const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
 export async function GET() {
   // Only a signed-in person or one of this install's own screens (named or
