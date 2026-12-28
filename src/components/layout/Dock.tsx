@@ -484,7 +484,8 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
             // so the panel cannot remain above that overlay.
             if (
               event.target instanceof Element &&
-              event.target.closest('[data-screen-job="screensaver"], [data-screen-job="clean"]')
+              (event.target.closest('[data-screen-job="screensaver"]') ||
+                event.target.closest('[data-screen-job="clean"]'))
             ) {
               setMoreOpen(false);
             }
