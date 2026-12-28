@@ -253,11 +253,11 @@ export function SettingsPinPrompt({
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
           </div>
         ) : (
-          <div className="grid">
+          <div className="grid grid-cols-1">
 
             {/* PIN entry — always rendered (sets card height), fades out during parent selection */}
             <div className={cn(
-              '[grid-area:1/1] text-center transition-opacity duration-150',
+              '[grid-area:1/1] min-w-0 text-center transition-opacity duration-150',
               !selectedParent && 'opacity-0 pointer-events-none'
             )}>
               {/* Avatar section — invisible placeholder when no parent yet */}
@@ -319,7 +319,7 @@ export function SettingsPinPrompt({
 
             {/* Parent selection — overlays same grid cell, centered, fades out when PIN is active */}
             <div className={cn(
-              '[grid-area:1/1] flex flex-col justify-center text-center transition-opacity duration-150',
+              '[grid-area:1/1] flex min-w-0 flex-col justify-center text-center transition-opacity duration-150',
               selectedParent && 'opacity-0 pointer-events-none'
             )}>
               <div className="grid grid-cols-2 gap-1.5">
