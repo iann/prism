@@ -37,6 +37,7 @@ import { WIDGET_REGISTRY } from '@/components/widgets/widgetRegistry';
 import { MediaPlayerPlaybackCard } from '@/components/widgets/MediaPlayerPlaybackCard';
 import { FloatingCardStack } from './FloatingCardStack';
 import { WeatherRadarWidget } from '@/components/widgets/WeatherRadarWidget';
+import { FrigateAlertCard } from '@/components/frigate/FrigateAlertCard';
 import { renderScreensaverPreview } from '@/components/screensaver/ScreensaverWidgetPreview';
 import { SCREENSAVER_WIDGET_CLASS, screensaverOutlineClass } from '@/components/screensaver/Screensaver';
 import type { WidgetConfig } from '@/lib/hooks/useLayouts';
@@ -269,6 +270,7 @@ export function Dashboard({
           true
         }
       />
+      <FrigateAlertCard />
     </FloatingCardStack>
   ) : null;
 

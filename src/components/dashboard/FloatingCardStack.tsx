@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import { useEffect } from 'react';
+import { registerFloatingCardStack } from './floatingCardStackPresence';
 
 export type FloatingCardStackProps = {
   children?: React.ReactNode;
@@ -16,6 +18,7 @@ export type FloatingCardStackProps = {
  * stack's padding and gap are accounted for.
  */
 export function FloatingCardStack({ children, bottomOffset = 0 }: FloatingCardStackProps) {
+  useEffect(() => registerFloatingCardStack(), []);
   const cards = React.Children.toArray(children).filter(Boolean);
   if (cards.length === 0) return null;
 

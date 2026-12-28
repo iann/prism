@@ -51,6 +51,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 // heavy dependencies (Screensaver imports WIDGET_REGISTRY + useDashboardData).
 import { LazyOverlays } from '@/components/layout/LazyOverlays';
 import { DemoBanner } from '@/components/layout/DemoBanner';
+import { FrigateAlertProvider } from '@/components/frigate/FrigateAlertProvider';
 
 // Toast notifications
 import { Toaster } from '@/components/ui/toaster';
@@ -310,9 +311,11 @@ export default async function RootLayout({
         */}
         <ErrorBoundary>
           <Providers initialPalette={theme} initialPaletteIsExplicit={hasPersistedPalette}>
-            <DemoBanner />
-            {children}
-            <LazyOverlays />
+            <FrigateAlertProvider>
+              <DemoBanner />
+              {children}
+              <LazyOverlays />
+            </FrigateAlertProvider>
             <Toaster />
           </Providers>
         </ErrorBoundary>
