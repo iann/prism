@@ -13,7 +13,11 @@ jest.mock('@/lib/hooks/useFrigateAlerts', () => ({ useFrigateAlerts: jest.fn() }
 import { fireEvent, render, screen } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
 import { useFrigateAlerts } from '@/lib/hooks/useFrigateAlerts';
+import { FloatingCardStack } from '@/components/dashboard/FloatingCardStack';
+import { resetFloatingCardStackPresenceForTests } from '@/components/dashboard/floatingCardStackPresence';
+import { FrigateAlertCard } from '../FrigateAlertCard';
 import { FrigateAlertOverlay } from '../FrigateAlertOverlay';
+import { FrigateAlertProvider } from '../FrigateAlertProvider';
 import type { FrigateAlert } from '@/lib/frigate/types';
 
 const now = Date.now();
@@ -38,7 +42,12 @@ const doorbellAlert: FrigateAlert = {
   expiresAt: new Date(now + 59_000).toISOString(),
 };
 
+function renderWithProvider(children: React.ReactNode) {
+  return render(<FrigateAlertProvider>{children}</FrigateAlertProvider>);
+}
+
 beforeEach(() => {
+  resetFloatingCardStackPresenceForTests();
   jest.mocked(usePathname).mockReturnValue('/');
   jest.mocked(useFrigateAlerts).mockReturnValue({
     alerts: [doorbellAlert, objectAlert],
@@ -53,7 +62,7 @@ describe('FrigateAlertOverlay', () => {
       alerts: [doorbellAlert, objectAlert],
       dismiss,
     });
-    render(<FrigateAlertOverlay />);
+    renderWithProvider(<FrigateAlertOverlay />);
 
     expect(screen.getByTestId('frigate-alert-card')).toBeTruthy();
     expect(screen.getAllByText('Side Door').length).toBeGreaterThan(0);
@@ -66,7 +75,7 @@ describe('FrigateAlertOverlay', () => {
   });
 
   it('switches between active camera alerts', () => {
-    render(<FrigateAlertOverlay />);
+    renderWithProvider(<FrigateAlertOverlay />);
     fireEvent.click(screen.getByRole('tab', { name: /Front Door/ }));
     expect(screen.getByText('Person detected')).toBeTruthy();
     const img = screen.getByAltText('Front Door camera feed') as HTMLImageElement;
@@ -76,8 +85,25 @@ describe('FrigateAlertOverlay', () => {
   it('renders nothing while suppressed on settings', () => {
     jest.mocked(usePathname).mockReturnValue('/settings');
     jest.mocked(useFrigateAlerts).mockReturnValue({ alerts: [doorbellAlert], dismiss: jest.fn() });
-    const { container } = render(<FrigateAlertOverlay />);
+    const { container } = renderWithProvider(<FrigateAlertOverlay />);
     expect(container.firstChild).toBeNull();
     expect(useFrigateAlerts).toHaveBeenCalledWith(false);
+  });
+
+  it('moves the card into the floating card stack instead of overlapping it', () => {
+    renderWithProvider(
+      <>
+        <FloatingCardStack>
+          <div data-testid="radar-slot">radar</div>
+          <FrigateAlertCard />
+        </FloatingCardStack>
+        <FrigateAlertOverlay />
+      </>
+    );
+
+    const card = screen.getByTestId('frigate-alert-card');
+    expect(card.closest('[data-testid="floating-card-stack"]')).toBeTruthy();
+    expect(screen.queryByTestId('frigate-alert-overlay')).toBeNull();
+    expect(screen.getAllByTestId('frigate-alert-card')).toHaveLength(1);
   });
 });
