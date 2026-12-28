@@ -330,9 +330,11 @@ export async function openFrigateFrameStream(
   if (!FRIGATE_CAMERA_PATTERN.test(camera)) {
     throw new FrigateClientError('invalid', 'Invalid Frigate camera name.');
   }
+  // Frigate mounts the MJPEG feed at `/api/<camera_name>` (not a
+  // `/mjpeg_stream` suffix — that path 404s on 0.18).
   const response = await frigateFetch(
     config,
-    `/api/${encodeURIComponent(camera)}/mjpeg_stream?fps=${FRAME_STREAM_FPS}&height=${FRAME_HEIGHT}`,
+    `/api/${encodeURIComponent(camera)}?fps=${FRAME_STREAM_FPS}&height=${FRAME_HEIGHT}`,
     signal ? { signal } : {}
   );
   if (!response.ok) throw errorForResponse(response);
