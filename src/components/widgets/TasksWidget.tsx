@@ -237,7 +237,6 @@ function TaskItem({
   // Tasks page and recipe ingredients do. Editing is the pencil.
   return (
     <div
-      data-subtask={nested || undefined}
       className={cn(
         'flex items-start gap-1 rounded-lg select-none',
         nested && 'ml-5',
@@ -251,6 +250,7 @@ function TaskItem({
         role="button"
         tabIndex={0}
         aria-pressed={completed}
+        data-subtask={nested || undefined}
         onClick={onToggle}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
         className="flex min-w-0 flex-1 items-start gap-3 p-2 cursor-pointer rounded-lg touch-action-manipulation"
