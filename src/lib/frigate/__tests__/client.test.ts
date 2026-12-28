@@ -9,6 +9,7 @@ import {
   fetchFrigateFrame,
   FrigateClientError,
   listFrigateEvents,
+  openFrigateFrameStream,
   testFrigateConnection,
 } from '../client';
 
@@ -161,5 +162,52 @@ describe('Frigate client', () => {
       )
     ).rejects.toMatchObject({ code: 'invalid' });
     expect(mockedSafeFetch).not.toHaveBeenCalled();
+  });
+
+  it('opens the bounded MJPEG stream and forwards the abort signal', async () => {
+    const seenUrls: string[] = [];
+    const seenSignals: (AbortSignal | null | undefined)[] = [];
+    mockedSafeFetch.mockImplementation(async (input, init) => {
+      seenUrls.push(urlOf(input));
+      seenSignals.push(init?.signal);
+      return new Response(new Uint8Array([0xff, 0xd8]), {
+        status: 200,
+        headers: { 'content-type': 'multipart/x-mixed-replace;boundary=frame' },
+      });
+    });
+    const controller = new AbortController();
+    const stream = await openFrigateFrameStream(
+      { baseUrl: 'http://frigate:5000', username: '', password: '' },
+      'front_door',
+      controller.signal
+    );
+    expect(seenUrls[0]).toBe(
+      'http://frigate:5000/api/front_door/mjpeg_stream?fps=8&height=480'
+    );
+    expect(seenSignals[0]).toBe(controller.signal);
+    expect(stream.contentType).toBe('multipart/x-mixed-replace;boundary=frame');
+    expect(Array.from(new Uint8Array(await new Response(stream.body).arrayBuffer()))).toEqual([
+      0xff, 0xd8,
+    ]);
+  });
+
+  it('rejects a response that is not an MJPEG stream', async () => {
+    mockedSafeFetch.mockResolvedValueOnce(
+      new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    );
+    await expect(
+      openFrigateFrameStream(
+        { baseUrl: 'http://frigate:5000', username: '', password: '' },
+        'front_door'
+      )
+    ).rejects.toBeInstanceOf(FrigateClientError);
+
+    mockedSafeFetch.mockResolvedValueOnce(new Response('', { status: 404 }));
+    await expect(
+      openFrigateFrameStream(
+        { baseUrl: 'http://frigate:5000', username: '', password: '' },
+        '../admin'
+      )
+    ).rejects.toMatchObject({ code: 'invalid' });
   });
 });

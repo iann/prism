@@ -12,6 +12,7 @@ jest.mock('@/lib/frigate/client', () => {
   return {
     FrigateClientError,
     fetchFrigateFrame: jest.fn(),
+    openFrigateFrameStream: jest.fn(),
     testFrigateConnection: jest.fn(),
   };
 });
@@ -20,11 +21,12 @@ import { NextRequest } from 'next/server';
 import { screenOrPerson } from '@/lib/auth/everydayAuth';
 import { getFrigateConfig } from '@/lib/frigate/config';
 import { getActiveAlerts, triggerDoorbell } from '@/lib/frigate/alerts';
-import { fetchFrigateFrame } from '@/lib/frigate/client';
+import { fetchFrigateFrame, openFrigateFrameStream } from '@/lib/frigate/client';
 import type { FrigateConfig } from '@/lib/frigate/config';
 import { GET as getAlerts } from '../alerts/route';
 import { POST as postDoorbell } from '../doorbell/route';
 import { GET as getFrame } from '../cameras/[camera]/frame/route';
+import { GET as getStream } from '../cameras/[camera]/stream/route';
 
 const TOKEN = 'a'.repeat(48);
 const config: FrigateConfig = {
@@ -47,6 +49,7 @@ function resetMocks() {
   jest.mocked(getActiveAlerts).mockReset();
   jest.mocked(triggerDoorbell).mockReset();
   jest.mocked(fetchFrigateFrame).mockReset();
+  jest.mocked(openFrigateFrameStream).mockReset();
 }
 
 beforeEach(resetMocks);
@@ -176,5 +179,62 @@ describe('/api/frigate/cameras/[camera]/frame', () => {
     expect(response.headers.get('content-type')).toBe('image/jpeg');
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(Array.from(new Uint8Array(await response.arrayBuffer()))).toEqual([1, 2, 3]);
+  });
+});
+
+describe('/api/frigate/cameras/[camera]/stream', () => {
+  it('requires auth and a configured allowed camera', async () => {
+    jest.mocked(screenOrPerson).mockResolvedValue(null);
+    const unauth = await getStream(
+      new NextRequest('http://localhost/api/frigate/cameras/front_door/stream'),
+      { params: Promise.resolve({ camera: 'front_door' }) }
+    );
+    expect(unauth.status).toBe(401);
+
+    jest.mocked(screenOrPerson).mockResolvedValue(auth);
+    jest.mocked(getFrigateConfig).mockResolvedValue(config);
+    const denied = await getStream(
+      new NextRequest('http://localhost/api/frigate/cameras/side_door/stream'),
+      { params: Promise.resolve({ camera: 'side_door' }) }
+    );
+    expect(denied.status).toBe(404);
+  });
+
+  it('pipes the MJPEG stream without buffering or public caching', async () => {
+    jest.mocked(screenOrPerson).mockResolvedValue(auth);
+    jest.mocked(getFrigateConfig).mockResolvedValue(config);
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+        controller.close();
+      },
+    });
+    jest.mocked(openFrigateFrameStream).mockResolvedValue({
+      body,
+      contentType: 'multipart/x-mixed-replace; boundary=frame',
+    });
+    const request = new NextRequest('http://localhost/api/frigate/cameras/front_door/stream');
+    const response = await getStream(request, { params: Promise.resolve({ camera: 'front_door' }) });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe(
+      'multipart/x-mixed-replace; boundary=frame'
+    );
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('x-accel-buffering')).toBe('no');
+    expect(openFrigateFrameStream).toHaveBeenCalledWith(config, 'front_door', request.signal);
+    expect(Array.from(new Uint8Array(await response.arrayBuffer()))).toEqual([1, 2, 3]);
+  });
+
+  it('returns 502 when Frigate cannot open the stream', async () => {
+    jest.mocked(screenOrPerson).mockResolvedValue(auth);
+    jest.mocked(getFrigateConfig).mockResolvedValue(config);
+    const { FrigateClientError } = jest.requireMock('@/lib/frigate/client');
+    jest.mocked(openFrigateFrameStream).mockRejectedValue(new FrigateClientError('upstream', 'nope'));
+    const response = await getStream(
+      new NextRequest('http://localhost/api/frigate/cameras/front_door/stream'),
+      { params: Promise.resolve({ camera: 'front_door' }) }
+    );
+    expect(response.status).toBe(502);
+    expect(response.headers.get('cache-control')).toContain('no-store');
   });
 });

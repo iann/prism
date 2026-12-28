@@ -27,6 +27,12 @@ const DEFAULT_TOKEN_LIFETIME_MS = 10 * 60_000;
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const FRAME_HEIGHT = 480;
 const FRAME_QUALITY = 75;
+/**
+ * Frigate's MJPEG feed is meant for short-lived views like these alert cards,
+ * not a wall display's permanent stream. Cap it at 8 fps to keep its main
+ * process load bounded while still looking live.
+ */
+const FRAME_STREAM_FPS = 8;
 
 function tokenCache(): Map<string, CachedToken> {
   const g = globalThis as GlobalWithFrigateTokens;
@@ -306,6 +312,37 @@ export type FrigateFrame = {
   bytes: Uint8Array;
   contentType: string;
 };
+
+export type FrigateFrameStream = {
+  body: NonNullable<Response['body']>;
+  contentType: string;
+};
+
+/**
+ * Open Frigate's multipart MJPEG feed for a camera. The caller owns the body
+ * stream and should cancel it (or abort the signal) when the view closes.
+ */
+export async function openFrigateFrameStream(
+  config: { baseUrl: string; username: string; password: string },
+  camera: string,
+  signal?: AbortSignal
+): Promise<FrigateFrameStream> {
+  if (!FRIGATE_CAMERA_PATTERN.test(camera)) {
+    throw new FrigateClientError('invalid', 'Invalid Frigate camera name.');
+  }
+  const response = await frigateFetch(
+    config,
+    `/api/${encodeURIComponent(camera)}/mjpeg_stream?fps=${FRAME_STREAM_FPS}&height=${FRAME_HEIGHT}`,
+    signal ? { signal } : {}
+  );
+  if (!response.ok) throw errorForResponse(response);
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().startsWith('multipart/x-mixed-replace') || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new FrigateClientError('upstream', 'Frigate did not return an MJPEG stream.');
+  }
+  return { body: response.body, contentType };
+}
 
 export async function fetchFrigateFrame(
   config: { baseUrl: string; username: string; password: string },

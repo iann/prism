@@ -1443,7 +1443,7 @@ upstream-sync-only commits are omitted unless they changed behavior.
     optional credentials, camera selection, test/save, and a doorbell webhook
     token). A root-level alert card appears over the dashboard and screensaver
     when Frigate reports a recent object event or the doorbell relay posts a
-    ring, showing the camera's live latest frame refreshed through an
+    ring, showing the camera's live MJPEG feed (capped at 8 fps) through an
     authenticated same-origin proxy. Doorbell alerts stay up for 60 seconds;
     object alerts stay 30 seconds and extend while the object is still
     tracked, capped at two minutes. Alerts are limited to signed-in people and

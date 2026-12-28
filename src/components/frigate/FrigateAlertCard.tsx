@@ -13,23 +13,22 @@ import { cn } from '@/lib/utils';
 import { FLOATING_CARD_SIZE } from '@/components/dashboard/floatingCardSize';
 import { useFrigateAlertContext } from './FrigateAlertProvider';
 
-const FRAME_REFRESH_MS = 700;
-const FRAME_ERROR_RETRY_MS = 2_000;
+const FRAME_RETRY_MS = 2_000;
 
 function LiveCameraFrame({ camera, active }: { camera: string; active: boolean }) {
-  const [tick, setTick] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(
-      () => setTick((value) => value + 1),
-      failed ? FRAME_ERROR_RETRY_MS : FRAME_REFRESH_MS
-    );
+    if (!active || !failed) return;
+    const timer = setTimeout(() => {
+      setFailed(false);
+      setAttempt((value) => value + 1);
+    }, FRAME_RETRY_MS);
     return () => clearTimeout(timer);
-  }, [active, camera, failed, tick]);
+  }, [active, failed]);
 
-  const src = `/api/frigate/cameras/${encodeURIComponent(camera)}/frame?t=${tick}`;
+  const src = `/api/frigate/cameras/${encodeURIComponent(camera)}/stream?t=${attempt}`;
 
   return (
     <div
@@ -43,7 +42,9 @@ function LiveCameraFrame({ camera, active }: { camera: string; active: boolean }
           'h-full w-full object-contain transition-opacity duration-150',
           failed ? 'opacity-0' : 'opacity-100'
         )}
-        onLoad={() => setFailed(false)}
+        onLoad={() => {
+          if (failed) setFailed(false);
+        }}
         onError={() => setFailed(true)}
         draggable={false}
       />
