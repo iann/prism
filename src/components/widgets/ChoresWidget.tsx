@@ -299,7 +299,7 @@ function ChoreItem({
   return (
     <div
       className={cn(
-        'flex items-start gap-2 p-2 rounded-lg select-none',
+        'flex items-start gap-1 rounded-lg select-none',
         'hover:bg-accent/50 transition-colors',
         completing && 'opacity-60',
         isPendingApproval && 'bg-warning/10 border border-warning/30'
@@ -314,7 +314,7 @@ function ChoreItem({
         aria-disabled={completing || undefined}
         onClick={complete}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); complete(); } }}
-        className="flex min-w-0 flex-1 items-start gap-3 cursor-pointer rounded-lg touch-action-manipulation"
+        className="flex min-w-0 flex-1 items-start gap-3 p-2 cursor-pointer rounded-lg touch-action-manipulation"
       >
       {/* Status, not a button: busy while completing, waiting for approval. */}
       {(completing || isPendingApproval) && (
@@ -427,7 +427,7 @@ function ChoreItem({
         <Button
           size="icon"
           variant="ghost"
-          className="wall-touch-control relative z-10 h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
+          className="wall-touch-control relative z-10 mr-2 mt-2 h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
           // The row's toggle is a sibling; stop the widget/card tap too.
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
           onKeyDown={(e) => e.stopPropagation()}
