@@ -2282,7 +2282,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
      layout-editor fills remain authoritative. */
   .wall-display .wall-widget-container[data-theme-surface='preset'] {
     background-color: hsl(var(--wall-surface));
-    border: 1px solid hsl(var(--wall-line) / 0.42);
+    border: var(--border-width, 1px) solid hsl(var(--wall-line) / 0.42);
     border-radius: var(--wall-radius-lg);
     box-shadow: none;
   }
@@ -2940,24 +2940,31 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 
 /* Dialogs and popovers render through portals, outside AppShell. Keep those
    surfaces in the same Daybook family without requiring every modal to know
-   about the wall shell. */
-body:has(.wall-display) [role='dialog'],
-body:has(.wall-display) [data-radix-popper-content-wrapper] > * {
-  border-radius: var(--wall-radius-lg, 1.15rem);
+   about the wall shell. Phones keep their compact controls and corners. */
+@media (min-width: 768px) {
+  body:has(.wall-display) [role='dialog'],
+  body:has(.wall-display) [data-radix-popper-content-wrapper] > * {
+    border-radius: var(--wall-radius-lg, 1.15rem);
+  }
+
+  body:has(.wall-display) [role='dialog'] input:not([type='hidden']),
+  body:has(.wall-display) [role='dialog'] textarea,
+  body:has(.wall-display) [role='dialog'] select {
+    min-height: 48px;
+    border-radius: var(--wall-radius-sm, 0.75rem);
+  }
+
+  body:has(.wall-display) [role='dialog'] button,
+  body:has(.wall-display) [role='dialog'] [role='button'],
+  body:has(.wall-display) [role='dialog'] a[href] {
+    min-width: 48px;
+    min-height: 48px;
+  }
 }
 
-body:has(.wall-display) [role='dialog'] input:not([type='hidden']),
-body:has(.wall-display) [role='dialog'] textarea,
-body:has(.wall-display) [role='dialog'] select {
-  min-height: 48px;
-  border-radius: var(--wall-radius-sm, 0.75rem);
-}
-
-body:has(.wall-display) [role='dialog'] button,
-body:has(.wall-display) [role='dialog'] [role='button'],
-body:has(.wall-display) [role='dialog'] a[href] {
-  min-width: 48px;
-  min-height: 48px;
+/* The screen-cleaning shield must cover every corner of the viewport. */
+body:has(.wall-display) [data-screen-cleaning-portal] [role='dialog'] {
+  border-radius: 0;
 }
 
 /**
