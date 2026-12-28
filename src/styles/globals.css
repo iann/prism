@@ -2506,20 +2506,20 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
 
   .wall-display .wall-touch-control,
   body:has(.wall-display) .wall-touch-control {
-    min-width: var(--wall-control-sm);
-    width: var(--wall-control-sm);
-    min-height: var(--wall-control-sm);
-    height: var(--wall-control-sm);
-    border-radius: var(--wall-radius-sm);
+    min-width: var(--wall-control-sm, 48px);
+    width: var(--wall-control-sm, 48px);
+    min-height: var(--wall-control-sm, 48px);
+    height: var(--wall-control-sm, 48px);
+    border-radius: var(--wall-radius-sm, 0.75rem);
   }
 
   .wall-display .wall-touch-control-inline,
   body:has(.wall-display) .wall-touch-control-inline {
-    min-width: var(--wall-control-sm);
-    min-height: var(--wall-control-sm);
-    height: var(--wall-control-sm);
+    min-width: var(--wall-control-sm, 48px);
+    min-height: var(--wall-control-sm, 48px);
+    height: var(--wall-control-sm, 48px);
     padding-inline: 0.85rem;
-    border-radius: var(--wall-radius-sm);
+    border-radius: var(--wall-radius-sm, 0.75rem);
     font-size: 0.875rem;
     line-height: 1.25rem;
   }
@@ -2951,6 +2951,13 @@ body:has(.wall-display) [role='dialog'] textarea,
 body:has(.wall-display) [role='dialog'] select {
   min-height: 48px;
   border-radius: var(--wall-radius-sm, 0.75rem);
+}
+
+body:has(.wall-display) [role='dialog'] button,
+body:has(.wall-display) [role='dialog'] [role='button'],
+body:has(.wall-display) [role='dialog'] a[href] {
+  min-width: 48px;
+  min-height: 48px;
 }
 
 /**

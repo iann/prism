@@ -21,7 +21,7 @@ import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useCalmIdle, isScreenResting } from '@/components/screensaver/calmMode';
 import { swallowRestOfTap } from '@/lib/hooks/useIdleDetection';
 import { isScreenCleaningActive } from '@/lib/hooks/useScreenCleaning';
-import { isVirtualKeyboardTarget } from '@/lib/input/keyboardTarget';
+import { isWallInteractiveTarget } from '@/lib/input/wallTapTargets';
 import { useHiddenPages } from '@/lib/hooks/useHiddenPages';
 import { scopedHref, isNavActive, RETURN_PARAM } from '@/lib/utils/dashboardScope';
 import { useReturnSlug } from '@/lib/hooks/useReturnSlug';
@@ -43,44 +43,6 @@ export const DOCK_WALL_MS = 10_000;
 export const MENU_TAB_MS = 8_000;
 /** How far up the Menu tab is pulled to open the dock (#1446). */
 const PULL_PX = 24;
-const INTERACTIVE_DOCK_TARGET = [
-  '[data-auto-hide-keep]',
-  '[role="dialog"]',
-  '[role="alertdialog"]',
-  'label',
-  'summary',
-  'button',
-  'a[href]',
-  'audio[controls]',
-  'video[controls]',
-  'input:not([type="hidden"])',
-  'select',
-  'textarea',
-  'details',
-  '[role="button"]',
-  '[role="link"]',
-  '[role="checkbox"]',
-  '[role="switch"]',
-  '[role="radio"]',
-  '[role="slider"]',
-  '[role="menuitem"]',
-  '[role="menuitemcheckbox"]',
-  '[role="menuitemradio"]',
-  '[role="option"]',
-  '[role="tab"]',
-  '[role="combobox"]',
-  '[role="textbox"]',
-  '[role="searchbox"]',
-  '[role="spinbutton"]',
-  '[tabindex]:not([tabindex="-1"])',
-  '[contenteditable]:not([contenteditable="false"])',
-].join(', ');
-
-function isInteractiveDockTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  return target.closest(INTERACTIVE_DOCK_TARGET) !== null || isVirtualKeyboardTarget(target);
-}
-
 /** How close to the screen's edge a page swipe starts, how far and how fast it goes (#1087). */
 const EDGE_PX = 24;
 const SWIPE_PX = 60;
@@ -293,7 +255,7 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       if (stage.current === 'tab') { showTab(); return; }
       // At rest, let controls act on the first tap. The Menu tab is for taps
       // on the dashboard surface, not buttons, links, dialogs, or card controls.
-      if (isInteractiveDockTarget(e.target)) return;
+      if (isWallInteractiveTarget(e.target)) return;
       // A background tap opens the Menu tab without activating the page below.
       if (!document.querySelector('[role="dialog"]')) {
         e.stopPropagation();

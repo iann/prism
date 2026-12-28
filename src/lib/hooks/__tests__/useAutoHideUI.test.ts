@@ -81,7 +81,7 @@ describe('useAutoHideUI', () => {
     expect(result.current.uiHidden).toBe(true);
 
     act(() => {
-      window.dispatchEvent(new Event('mousedown'));
+      window.dispatchEvent(new Event('pointerdown'));
     });
 
     expect(result.current.uiHidden).toBe(false);
@@ -127,8 +127,7 @@ describe('useAutoHideUI', () => {
     expect(result.current.uiHidden).toBe(true);
 
     act(() => {
-      control.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      control.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      control.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
       control.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
       control.dispatchEvent(new Event('scroll', { bubbles: true }));
     });
@@ -151,11 +150,38 @@ describe('useAutoHideUI', () => {
     expect(result.current.uiHidden).toBe(true);
 
     act(() => {
-      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     });
 
     expect(result.current.uiHidden).toBe(false);
 
     document.body.removeChild(overlay);
+  });
+
+  it('shares one timer and one pointerdown listener across mounted callers', () => {
+    const addListener = jest.spyOn(window, 'addEventListener');
+    const shell = renderHook(() => useAutoHideUI());
+    const widget = renderHook(() => useAutoHideUI());
+
+    const calls = addListener.mock.calls as unknown as Array<[unknown, unknown, unknown]>;
+    const guardListeners = calls.filter(([type, , options]) =>
+      type === 'pointerdown'
+      && typeof options === 'object'
+      && options !== null
+      && (options as AddEventListenerOptions).capture === true
+    );
+    expect(guardListeners).toHaveLength(1);
+
+    act(() => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(shell.result.current.uiHidden).toBe(true);
+    expect(widget.result.current.uiHidden).toBe(true);
+
+    act(() => {
+      shell.result.current.setAutoHideEnabled(false);
+    });
+    expect(shell.result.current.uiHidden).toBe(false);
+    expect(widget.result.current.uiHidden).toBe(false);
   });
 });

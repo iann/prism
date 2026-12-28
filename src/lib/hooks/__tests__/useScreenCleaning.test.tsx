@@ -84,6 +84,35 @@ describe('screen cleaning controller and input guard', () => {
     button.remove();
   });
 
+  it('installs non-passive blockers only while cleaning needs them', () => {
+    const addListener = jest.spyOn(window, 'addEventListener');
+    const removeListener = jest.spyOn(window, 'removeEventListener');
+    renderHook(() => useCleaningGuard());
+    const isBlocking = (call: unknown[]) => {
+      const options = call[2];
+      return typeof options === 'object' && options !== null
+        && (options as AddEventListenerOptions).capture === true
+        && (options as AddEventListenerOptions).passive === false;
+    };
+    const watchEvents = new Set(['pointerdown', 'pointermove', 'touchmove', 'click', 'keydown']);
+    const guardTypes = (calls: unknown[][]) => calls
+      .filter(isBlocking)
+      .map((call) => String(call[0]))
+      .filter((type) => watchEvents.has(type));
+    expect(guardTypes(addListener.mock.calls)).toEqual([]);
+
+    act(() => startScreenCleaning());
+    expect(guardTypes(addListener.mock.calls)).toEqual(expect.arrayContaining(['pointerdown', 'touchmove', 'click']));
+
+    act(() => requestScreenCleaningExit());
+    act(() => jest.advanceTimersByTime(700));
+    expect(getScreenCleaningSnapshot().status).toBe('inactive');
+    const removed = removeListener.mock.calls.filter(([type, , capture]) =>
+      watchEvents.has(String(type)) && capture === true
+    );
+    expect(removed.map(([type]) => String(type))).toEqual(expect.arrayContaining(['pointerdown', 'touchmove', 'click']));
+  });
+
   it('reconciles the deadline when a suspended tab becomes visible again', () => {
     const { result } = renderHook(() => useScreenCleaning());
     act(() => startScreenCleaning());

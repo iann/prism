@@ -50,7 +50,7 @@ export const IN_USE_MS = 60 * 1000;
 
 const CHECK_MS = 15 * 1000;
 
-const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+const INPUT_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
 /** Bus routes change rarely; their times are read again this often. */
 const BUS_TIMES_MS = 15 * 60 * 1000;

@@ -184,25 +184,21 @@ export function useIdleDetection(initialTimeout?: number) {
       if (target && typeof target.closest === 'function' && target.closest('[data-screensaver-keep]')) {
         return;
       }
-      // A touch that wakes the screen ends on whatever is under the finger,
-      // because the overlay is gone before the touch is over. Without this
+      // A press that wakes the screen ends on whatever is under the finger,
+      // because the overlay is gone before the press is over. Without this
       // the same tap that woke the wall also checked off a task (#1112).
-      if (
-        isIdleRef.current &&
-        !forcedRef.current &&
-        (e.type === 'touchstart' || (e.type === 'mousedown' && !forcedOpenedRef.current))
-      ) {
+      if (isIdleRef.current && !forcedRef.current && e.type === 'pointerdown' && !forcedOpenedRef.current) {
         swallowRestOfTap();
       }
       dismissIdle();
     };
-    const dismissEvents = ['mousedown', 'keydown', 'touchstart'] as const;
-    // Passive: none of these call preventDefault, and a non-passive touchstart
-    // on window makes the browser wait on JS before it can scroll. Every other
-    // activity hook in the codebase already does this.
-    dismissEvents.forEach((e) => window.addEventListener(e, maybeDismiss, { passive: true }));
+    // One pointerdown covers mouse, touch and pen. Capture keeps the wake and
+    // tap-tail suppression ahead of controls that stop propagation.
+    window.addEventListener('pointerdown', maybeDismiss, { capture: true, passive: true });
+    window.addEventListener('keydown', maybeDismiss, { passive: true });
     return () => {
-      dismissEvents.forEach((e) => window.removeEventListener(e, maybeDismiss));
+      window.removeEventListener('pointerdown', maybeDismiss, true);
+      window.removeEventListener('keydown', maybeDismiss);
     };
   }, [dismissIdle]);
 

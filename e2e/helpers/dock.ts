@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { WALL_INTERACTIVE_SELECTOR } from '../../src/lib/input/wallTapTargets';
 
 /**
  * Tap or click a point on the dashboard surface that is not a control. On the
@@ -6,28 +7,8 @@ import { expect, type Page } from '@playwright/test';
  * tab, so the shared helper must avoid buttons, links and kept overlays.
  */
 export async function tapWallBackground(page: Page, opts: { touch?: boolean } = {}): Promise<void> {
-  const at = await page.evaluate(() => {
-    const interactive = [
-      'button',
-      'a[href]',
-      'input:not([type="hidden"])',
-      'select',
-      'textarea',
-      '[role="button"]',
-      '[role="link"]',
-      '[role="checkbox"]',
-      '[role="switch"]',
-      '[role="radio"]',
-      '[role="slider"]',
-      '[role="menuitem"]',
-      '[role="option"]',
-      '[role="tab"]',
-      '[role="combobox"]',
-      '[role="spinbutton"]',
-      '[contenteditable="true"]',
-      '[data-auto-hide-keep]',
-      '[data-takes-taps]',
-    ].join(', ');
+  const at = await page.evaluate((interactiveSelector) => {
+    const interactive = interactiveSelector;
     const dock = '[data-dock], [data-dock-menu]';
     const pick = (selector: string) => {
       for (let y = 4; y < window.innerHeight - 4; y += 8) {
@@ -42,7 +23,7 @@ export async function tapWallBackground(page: Page, opts: { touch?: boolean } = 
     // there cannot trigger a widget's double-tap-to-magnify.
     const outsideWidgets = `${interactive}, [data-widget], .widget-cell, .wall-widget-container`;
     return pick(outsideWidgets) ?? pick(interactive) ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  });
+  }, WALL_INTERACTIVE_SELECTOR);
   if (opts.touch) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.click(at.x, at.y);
 }
