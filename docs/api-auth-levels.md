@@ -18,7 +18,7 @@ The guard each API handler calls, read from the code.
 
 A handler that lists more than one level calls each guard on a different branch.
 
-229 routes, 346 handlers.
+234 routes, 353 handlers.
 
 | Route | Method | Level |
 |---|---|---|
@@ -169,6 +169,9 @@ A handler that lists more than one level calls each guard on a different branch.
 | `/api/family/reorder` | PUT | Parent (canManageUsers) |
 | `/api/feedback` | GET | Display |
 | `/api/feedback` | POST | Display |
+| `/api/frigate/alerts` | GET | Screen |
+| `/api/frigate/cameras/[camera]/frame` | GET | Screen |
+| `/api/frigate/doorbell` | POST | Public |
 | `/api/gift-ideas` | GET | Auth |
 | `/api/gift-ideas` | POST | Auth |
 | `/api/gift-ideas/[id]` | PATCH | Auth |
@@ -185,6 +188,10 @@ A handler that lists more than one level calls each guard on a different branch.
 | `/api/health/deep` | GET | Parent (canModifySettings) |
 | `/api/health/ready` | GET | Public |
 | `/api/household-time` | GET | Display |
+| `/api/integrations/frigate/config` | GET | Parent (canModifySettings) |
+| `/api/integrations/frigate/config` | POST | Parent (canModifySettings) |
+| `/api/integrations/frigate/config` | DELETE | Parent (canModifySettings) |
+| `/api/integrations/frigate/test` | POST | Parent (canModifySettings) |
 | `/api/integrations/google/disconnect` | POST | Parent (canModifySettings) |
 | `/api/integrations/google/manual-token` | POST | Parent (canModifySettings) |
 | `/api/integrations/home-assistant/apple-tv` | GET | Display |

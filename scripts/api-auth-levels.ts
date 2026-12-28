@@ -54,6 +54,7 @@ export const PUBLIC_ALLOWLIST: readonly string[] = [
   'GET /api/weather/windy/embed2.html', // proxied map embed, validates the target
   'GET /api/displays/pair', // answers only the browser holding the pairing cookie
   'POST /api/displays/pair', // a code that gives nothing until a parent claims it; rate limited
+  'POST /api/frigate/doorbell', // verifies the integration's doorbell bearer token
 ];
 
 export type HandlerLevel = {
