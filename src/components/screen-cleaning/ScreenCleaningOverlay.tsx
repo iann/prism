@@ -149,7 +149,7 @@ export function ScreenCleaningOverlay() {
           aria-describedby={`${DESCRIPTION_ID} ${ESCAPE_HINT_ID}`}
           aria-keyshortcuts="Escape"
           tabIndex={-1}
-          className="fixed inset-0 z-[10002] flex touch-none select-none items-center justify-center overflow-hidden overscroll-none bg-black px-6 text-white outline-none"
+          className="fixed inset-0 z-[10010] flex touch-none select-none items-center justify-center overflow-hidden overscroll-none bg-black px-6 text-white outline-none"
           style={{ touchAction: 'none', overscrollBehavior: 'none' }}
         >
           <div className="text-center">

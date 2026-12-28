@@ -244,7 +244,7 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
   // above its name (#1006, #1257).
   const job = labelled
     ? cn(MORE_TILE, 'px-0.5!')
-    : 'p-2 rounded-md hover:bg-accent transition-colors';
+    : 'wall-touch-control p-2 rounded-md hover:bg-accent transition-colors';
   return (
     <>
       {onEditClick && (

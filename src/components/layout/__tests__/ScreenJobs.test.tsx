@@ -22,6 +22,9 @@ describe('ScreenJobs (#1006)', () => {
       expect(j.getAttribute('title')).toBeTruthy();
       expect(j.textContent?.trim()).toBe('');
     }
+    for (const name of ['edit', 'reload', 'clean', 'screensaver']) {
+      expect(all.find((j) => j.dataset.screenJob === name)?.className).toContain('wall-touch-control');
+    }
   });
 
   it('labelled, every job shows its name', () => {
