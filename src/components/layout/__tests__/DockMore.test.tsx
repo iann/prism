@@ -134,6 +134,21 @@ describe('the More panel (#1257)', () => {
     window.removeEventListener('prism:screensaver', started);
   });
 
+  it('closes More when dashboard screen jobs start screen cleaning', () => {
+    render(
+      <Dock
+        mode="page"
+        user={null}
+        screenJobs={<button data-screen-job="clean" onClick={() => {}}>Clean screen</button>}
+      />,
+    );
+    fireEvent.click(document.querySelector('[data-dock-more]')!);
+    const panel = document.querySelector<HTMLElement>('[data-dock-more-panel]')!;
+    fireEvent.click(job(panel, 'clean')!);
+
+    expect(document.querySelector('[data-dock-more-panel]')).toBeNull();
+  });
+
   it('on a wall at rest, buttons act on the first tap; the dashboard surface only brings the Menu tab (#1003, #258)', () => {
     const pressed = jest.fn();
     render(<><Dock mode="wall" user={null} /><div data-takes-taps><button onClick={pressed}>Card</button></div><button onClick={pressed}>Plain</button><div data-surface onClick={pressed}>Surface</div></>);

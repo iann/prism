@@ -157,7 +157,7 @@ export const TasksWidget = React.memo(function TasksWidget({
               e.stopPropagation();
               onAddClick();
             }}
-            className="h-8 w-8"
+            className="wall-touch-control h-8 w-8"
             aria-label="Add task"
           >
             <Plus className="h-4 w-4" />
@@ -172,7 +172,7 @@ export const TasksWidget = React.memo(function TasksWidget({
           message="No tasks for today"
           action={
             onAddClick && (
-              <Button size="sm" variant="outline" onClick={onAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={onAddClick}>
                 Add Task
               </Button>
             )
@@ -314,7 +314,7 @@ function TaskItem({
         <Button
           size="icon"
           variant="ghost"
-          className="h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
+          className="wall-touch-control h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
           // The row crosses the task off, so the pencil must not also do that.
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
           onKeyDown={(e) => e.stopPropagation()}

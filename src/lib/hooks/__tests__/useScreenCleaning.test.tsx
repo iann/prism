@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { useEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 
 jest.mock('../useIsPWA', () => ({ useIsPWA: () => false }));
@@ -58,6 +59,29 @@ describe('screen cleaning controller and input guard', () => {
 
     act(() => jest.advanceTimersByTime(50_000));
     expect(result.current.status).toBe('finishing');
+  });
+
+  it('does not rerender the persistent host for touches outside a cleaning session', () => {
+    let renders = 0;
+    function useTrackedGuard() {
+      const value = useCleaningGuard();
+      useEffect(() => { renders += 1; });
+      return value;
+    }
+    renderHook(useTrackedGuard);
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    const before = renders;
+
+    act(() => {
+      button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    expect(renders).toBe(before);
+    expect(before).toBe(1);
+    button.remove();
   });
 
   it('reconciles the deadline when a suspended tab becomes visible again', () => {

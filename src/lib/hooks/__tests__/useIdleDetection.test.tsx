@@ -190,6 +190,34 @@ describe('useIdleDetection — the tap that wakes the screen stops there (#1112)
     expect(toggled).toHaveBeenCalledTimes(1);
   });
 
+  it('lets a fresh pointerdown through inside the wake window after a tap with no click', () => {
+    const { result } = renderHook(() => useIdleDetection(mockTimeout));
+    goIdle();
+    act(() => { row.dispatchEvent(new Event('touchstart', { bubbles: true })); });
+    expect(result.current.isIdle).toBe(false);
+
+    act(() => {
+      row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(toggled).toHaveBeenCalled();
+  });
+
+  it('a mouse press that wakes the screen only wakes it', () => {
+    const { result } = renderHook(() => useIdleDetection(mockTimeout));
+    goIdle();
+    act(() => {
+      row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(result.current.isIdle).toBe(false);
+    expect(toggled).not.toHaveBeenCalled();
+  });
+
   it('leaves taps alone while the screen is awake', () => {
     renderHook(() => useIdleDetection(mockTimeout));
     act(() => { fingerOn(row); });

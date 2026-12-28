@@ -161,7 +161,12 @@ export function AppShell({
 
   return (
     <div
-      className={cn('relative min-h-[var(--app-vh,var(--screen-h,100dvh))]', !showWallpaper && 'bg-background', isLCARS && 'lcars-shell bg-background')}
+      className={cn(
+        'relative min-h-[var(--app-vh,var(--screen-h,100dvh))]',
+        !isLCARS && 'wall-display',
+        !showWallpaper && 'bg-background',
+        isLCARS && 'lcars-shell bg-background'
+      )}
       data-layout-theme={isLCARS ? 'lcars' : 'standard'}
       data-chrome-hidden={showLCARSChrome && chromeHidden ? 'true' : undefined}
       // The dock's height (68px, its 1rem gap and the safe area), for the page
@@ -188,6 +193,7 @@ export function AppShell({
       <main
         className={cn(
           'min-h-[var(--app-vh,var(--screen-h,100dvh))]',
+          !isLCARS && 'wall-main',
           isLCARS && 'lcars-main',
           // Snap margin/padding when nav hides — animating layout properties causes
           // layout reflow on every frame, which is expensive on weak CPUs (Atom).

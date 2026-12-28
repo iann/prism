@@ -70,7 +70,11 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       const nextPhysicalCount = Array.from(contacts).filter(id =>
         id.startsWith('pointer:') || id.startsWith('mouse:') || id.startsWith('touch:')
       ).length;
-      setPhysicalContactCount(current => current === nextPhysicalCount ? current : nextPhysicalCount);
+      // Outside a cleaning session this guard only needs its contact bookkeeping;
+      // updating React state on every wall touch would re-render the host.
+      if (getScreenCleaningSnapshot().status !== 'inactive') {
+        setPhysicalContactCount(current => current === nextPhysicalCount ? current : nextPhysicalCount);
+      }
       if (previousCount > 0 && nextCount === 0) lastContactReleaseAtRef.current = Date.now();
       if (nextCount > 0) clearFinishTimer();
       else if (getScreenCleaningSnapshot().status === 'finishing') scheduleFinish();
@@ -370,6 +374,13 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
     // Listeners read the controller synchronously; status only matters for
     // scheduling the finish grace after a release or lifecycle event.
   }, []);
+
+  useLayoutEffect(() => {
+    const physicalCount = Array.from(contactsRef.current).filter(id =>
+      id.startsWith('pointer:') || id.startsWith('mouse:') || id.startsWith('touch:')
+    ).length;
+    setPhysicalContactCount(current => current === physicalCount ? current : physicalCount);
+  }, [status]);
 
   useLayoutEffect(() => {
     // Deadline expiry completes immediately when no contact is down. Early

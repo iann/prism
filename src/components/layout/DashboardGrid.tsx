@@ -35,7 +35,8 @@ import { AwayModeToggle } from '@/components/away-mode';
 import { BabysitterModeToggle } from '@/components/babysitter-mode';
 import { PerformanceModeBadge } from '@/components/layout/PerformanceModeBadge';
 import { useAutoHideUI } from '@/lib/hooks/useAutoHideUI';
-import { RefreshCw } from 'lucide-react';
+import { startScreenCleaning } from '@/lib/hooks/useScreenCleaning';
+import { Eraser, RefreshCw } from 'lucide-react';
 import { MORE_TILE } from '@/lib/constants/dock';
 import { reloadFresh } from '@/lib/utils/reloadFresh';
 
@@ -263,6 +264,19 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
           screen", apart from the Babysitter page under "Pages" (#1014). */}
       <BabysitterModeToggle {...(labelled ? { showLabel: true, size: 'default' as const, className: job } : {})} data-screen-job="babysitter" />
       <AwayModeToggle {...(labelled ? { showLabel: true, size: 'default' as const, className: job } : {})} data-screen-job="away" />
+
+      <button
+        type="button"
+        onMouseDown={(e) => { e.stopPropagation(); }}
+        onClick={(e) => { e.stopPropagation(); startScreenCleaning(); }}
+        className={job}
+        aria-label="Clean screen"
+        title={labelled ? undefined : 'Clean screen'}
+        data-screen-job="clean"
+      >
+        <Eraser className="h-5 w-5" />
+        {labelled && <span>Clean screen</span>}
+      </button>
 
       {onScreensaverClick && (
         <button

@@ -20,6 +20,8 @@ import { dockLayout, DOCK_SIZE_NARROW, MORE_TILE, PHONE_CARDS_EVENT, PHONE_REORD
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useCalmIdle, isScreenResting } from '@/components/screensaver/calmMode';
 import { swallowRestOfTap } from '@/lib/hooks/useIdleDetection';
+import { isScreenCleaningActive } from '@/lib/hooks/useScreenCleaning';
+import { isVirtualKeyboardTarget } from '@/lib/input/keyboardTarget';
 import { useHiddenPages } from '@/lib/hooks/useHiddenPages';
 import { scopedHref, isNavActive, RETURN_PARAM } from '@/lib/utils/dashboardScope';
 import { useReturnSlug } from '@/lib/hooks/useReturnSlug';
@@ -44,11 +46,17 @@ const PULL_PX = 24;
 const INTERACTIVE_DOCK_TARGET = [
   '[data-auto-hide-keep]',
   '[role="dialog"]',
+  '[role="alertdialog"]',
+  'label',
+  'summary',
   'button',
   'a[href]',
+  'audio[controls]',
+  'video[controls]',
   'input:not([type="hidden"])',
   'select',
   'textarea',
+  'details',
   '[role="button"]',
   '[role="link"]',
   '[role="checkbox"]',
@@ -56,15 +64,21 @@ const INTERACTIVE_DOCK_TARGET = [
   '[role="radio"]',
   '[role="slider"]',
   '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
+  '[role="menuitemradio"]',
   '[role="option"]',
   '[role="tab"]',
   '[role="combobox"]',
+  '[role="textbox"]',
+  '[role="searchbox"]',
   '[role="spinbutton"]',
-  '[contenteditable="true"]',
+  '[tabindex]:not([tabindex="-1"])',
+  '[contenteditable]:not([contenteditable="false"])',
 ].join(', ');
 
 function isInteractiveDockTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(INTERACTIVE_DOCK_TARGET) !== null;
+  if (!(target instanceof Element)) return false;
+  return target.closest(INTERACTIVE_DOCK_TARGET) !== null || isVirtualKeyboardTarget(target);
 }
 
 /** How close to the screen's edge a page swipe starts, how far and how fast it goes (#1087). */
@@ -269,6 +283,8 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
   React.useEffect(() => {
     if (mode !== 'wall') return;
     const onDown = (e: PointerEvent) => {
+      // The cleaning shield owns every input while it is up.
+      if (isScreenCleaningActive()) return;
       // A tap that wakes a resting screen (idle, Away, Babysitter) only wakes it.
       if (isScreenResting()) return;
       // A card over the dashboard with buttons of its own (#1003) takes its taps.
@@ -285,7 +301,10 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       }
       showTab();
     };
-    const onKey = () => { if (stage.current === 'rest' && !isScreenResting()) showTab(); };
+    const onKey = () => {
+      if (isScreenCleaningActive()) return;
+      if (stage.current === 'rest' && !isScreenResting()) showTab();
+    };
     window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     window.addEventListener('keydown', onKey);
     return () => {
@@ -460,10 +479,13 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
           className="max-w-2xl"
           data-dock-more-panel
           onClickCapture={(event) => {
-            // A dashboard supplies its own ScreenJobs node. When its
-            // screensaver action runs, clear More at the same time so the
-            // panel cannot remain above the screensaver overlay.
-            if (event.target instanceof Element && event.target.closest('[data-screen-job="screensaver"]')) {
+            // A dashboard supplies its own ScreenJobs node. Clear More when
+            // a screen-level action covers it (screensaver / screen cleaning)
+            // so the panel cannot remain above that overlay.
+            if (
+              event.target instanceof Element &&
+              event.target.closest('[data-screen-job="screensaver"], [data-screen-job="clean"]')
+            ) {
               setMoreOpen(false);
             }
           }}
