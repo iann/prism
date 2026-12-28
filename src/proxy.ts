@@ -25,6 +25,9 @@ const WALL_ALLOWLIST = [
   // A new screen shows its set-up code on the sign-in page (#1003). It learns
   // nothing until a parent claims the code, and claiming needs a session.
   '/api/displays/pair',
+  // The LAN doorbell relay authenticates itself with Frigate's webhook token;
+  // the route never reads household data and refuses requests without it.
+  '/api/frigate/doorbell',
   '/manifest.json',
   '/manifest.webmanifest',
   '/sw.js',
