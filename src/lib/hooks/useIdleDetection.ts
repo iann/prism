@@ -32,7 +32,7 @@ function getLastActivity(): number {
 /** How long after a waking touch its follow-on events are still that tap's. */
 export const WAKE_TAP_MS = 600;
 
-const TAP_TAIL = ['pointerup', 'mousedown', 'mouseup', 'click'] as const;
+const TAP_TAIL = ['pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu'] as const;
 
 let activeSwallow: (() => void) | null = null;
 

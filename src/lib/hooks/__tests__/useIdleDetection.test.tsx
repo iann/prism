@@ -169,6 +169,26 @@ describe('useIdleDetection — the tap that wakes the screen stops there (#1112)
     expect(toggled).not.toHaveBeenCalled();
   });
 
+  it('swallows the double-click and context menu tail of the waking tap', () => {
+    renderHook(() => useIdleDetection(mockTimeout));
+    goIdle();
+    const tail: string[] = [];
+    row.addEventListener('dblclick', () => tail.push('dblclick'));
+    row.addEventListener('contextmenu', () => tail.push('contextmenu'));
+    act(() => { row.dispatchEvent(new Event('touchstart', { bubbles: true })); });
+
+    const dblclick = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+    const contextmenu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    act(() => {
+      row.dispatchEvent(dblclick);
+      row.dispatchEvent(contextmenu);
+    });
+
+    expect(dblclick.defaultPrevented).toBe(true);
+    expect(contextmenu.defaultPrevented).toBe(true);
+    expect(tail).toEqual([]);
+  });
+
   it('lets the next tap through once the waking tap is over', () => {
     const { result } = renderHook(() => useIdleDetection(mockTimeout));
     goIdle();

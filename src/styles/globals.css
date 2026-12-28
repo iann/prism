@@ -2504,7 +2504,8 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
     border-radius: var(--wall-radius-pill);
   }
 
-  .wall-display .wall-touch-control {
+  .wall-display .wall-touch-control,
+  body:has(.wall-display) .wall-touch-control {
     min-width: var(--wall-control-sm);
     width: var(--wall-control-sm);
     min-height: var(--wall-control-sm);
@@ -2512,7 +2513,8 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
     border-radius: var(--wall-radius-sm);
   }
 
-  .wall-display .wall-touch-control-inline {
+  .wall-display .wall-touch-control-inline,
+  body:has(.wall-display) .wall-touch-control-inline {
     min-width: var(--wall-control-sm);
     min-height: var(--wall-control-sm);
     height: var(--wall-control-sm);

@@ -329,7 +329,7 @@ function WidgetAddMealModal({
             <div className="grid grid-cols-4 gap-1.5 mt-1">
               {DAYS_OF_WEEK_MON_FIRST.map((day) => (
                 <Button key={day} type="button" variant={dayOfWeek === day ? 'default' : 'outline'}
-                  size="sm" onClick={() => setDayOfWeek(day)} className="capitalize text-xs px-1">
+                  size="sm" onClick={() => setDayOfWeek(day)} className="min-h-11 capitalize text-xs px-1">
                   {day.slice(0, 3)}
                 </Button>
               ))}
@@ -340,7 +340,7 @@ function WidgetAddMealModal({
             <div className="flex gap-1.5 mt-1">
               {(['breakfast', 'lunch', 'dinner', 'snack'] as const).map((type) => (
                 <Button key={type} type="button" variant={mealType === type ? 'default' : 'outline'}
-                  size="sm" onClick={() => setMealType(type)} className="capitalize text-xs">
+                  size="sm" onClick={() => setMealType(type)} className="min-h-11 capitalize text-xs">
                   {getMealTypeEmoji(type)} {type}
                 </Button>
               ))}

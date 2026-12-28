@@ -222,7 +222,7 @@ export const ShoppingWidget = React.memo(function ShoppingWidget({
           message={items.length > 0 ? 'Everything is checked off' : 'No items on your list'}
           action={
             onAddClick && (
-              <Button size="sm" variant="outline" onClick={onAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={onAddClick}>
                 Add Item
               </Button>
             )

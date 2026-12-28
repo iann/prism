@@ -258,6 +258,7 @@ function MonthDayCell({
       ref={cards && enableDnd ? droppable.setNodeRef : undefined}
       data-droppable-day={cards && enableDnd ? droppable.droppableId : undefined}
       data-month-day={format(date, 'yyyy-MM-dd')}
+      data-takes-taps
       onClick={() => onDateClick(date)}
       className={cn(
         'relative wall-calendar-day-cell',

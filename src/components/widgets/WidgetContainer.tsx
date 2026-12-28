@@ -314,6 +314,7 @@ export function WidgetContainer({
         className
       )}
       onClick={onClick}
+      data-takes-taps={onClick ? '' : undefined}
       data-widget={widgetType ?? title}
       data-theme-surface={stripCardBg || !!overrideTextColor || !!backgroundColor ? 'custom' : 'preset'}
       style={{

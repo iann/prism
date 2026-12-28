@@ -237,6 +237,7 @@ export function SunArc({ events, now, sunrise, sunset, moonrise, moonset, moonPh
                 fill="transparent"
                 className="cursor-pointer"
                 onClick={() => onOpenEvent(e)}
+                data-takes-taps
                 data-arc-bead-hit
                 data-title={e.title}
               />
@@ -282,6 +283,7 @@ export function SunArc({ events, now, sunrise, sunset, moonrise, moonset, moonPh
             className={`absolute whitespace-nowrap text-body font-medium${onOpenEvent ? ' cursor-pointer' : ''}`}
             style={{ left: l.left, top: l.top, width: l.width }}
             onClick={onOpenEvent ? () => onOpenEvent(e) : undefined}
+            data-takes-taps={onOpenEvent ? '' : undefined}
             data-arc-label
           >
             {labelText(e)}

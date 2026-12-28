@@ -151,7 +151,7 @@ describe('the More panel (#1257)', () => {
 
   it('on a wall at rest, buttons act on the first tap; the dashboard surface only brings the Menu tab (#1003, #258)', () => {
     const pressed = jest.fn();
-    render(<><Dock mode="wall" user={null} /><div data-takes-taps><button onClick={pressed}>Card</button></div><button onClick={pressed}>Plain</button><div data-surface onClick={pressed}>Surface</div></>);
+    render(<><Dock mode="wall" user={null} /><div data-takes-taps><button onClick={pressed}>Card</button></div><div data-takes-taps onClick={pressed}>Card surface</div><button onClick={pressed}>Plain</button><div data-surface onClick={pressed}>Surface</div></>);
     const tapButton = (name: string) => { const b = screen.getByRole('button', { name }); fireEvent.pointerDown(b); fireEvent.click(b); };
     tapButton('Card');
     expect(pressed).toHaveBeenCalledTimes(1);
@@ -159,10 +159,15 @@ describe('the More panel (#1257)', () => {
     tapButton('Plain');
     expect(pressed).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[data-dock-menu][data-shown]')).toBeNull();
+    const cardSurface = screen.getByText('Card surface');
+    fireEvent.pointerDown(cardSurface);
+    fireEvent.click(cardSurface);
+    expect(pressed).toHaveBeenCalledTimes(3);
+    expect(document.querySelector('[data-dock-menu][data-shown]')).toBeNull();
     const surface = document.querySelector<HTMLElement>('[data-surface]')!;
     fireEvent.pointerDown(surface);
     fireEvent.click(surface);
-    expect(pressed).toHaveBeenCalledTimes(2);
+    expect(pressed).toHaveBeenCalledTimes(3);
     expect(document.querySelector('[data-dock-menu][data-shown]')).not.toBeNull();
   });
 
