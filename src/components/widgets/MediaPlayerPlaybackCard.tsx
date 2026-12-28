@@ -34,6 +34,7 @@ import { useTimeFormat } from '@/components/providers';
 import { formatDisplayTime } from '@/lib/utils/timeFormat';
 import { cn } from '@/lib/utils';
 import { MediaPlayerArtwork } from './MediaPlayerArtwork';
+import { FLOATING_CARD_SIZE } from '@/components/dashboard/floatingCardSize';
 
 const formatDuration = (seconds: number | null) =>
   seconds == null || !Number.isFinite(seconds)
@@ -153,7 +154,8 @@ export function MediaPlayerPlaybackCard({
     <>
       <Card
         className={cn(
-          'flex aspect-square w-[min(32rem,calc(100vw-2rem))] max-w-full flex-col gap-4 overflow-hidden p-4 px-8 pb-8',
+          'flex flex-col gap-4 overflow-hidden p-4 px-8 pb-8',
+          FLOATING_CARD_SIZE,
           className
         )}
         aria-label={`${deviceName} playback`}

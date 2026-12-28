@@ -102,6 +102,8 @@ describe('FrigateAlertOverlay', () => {
     );
 
     const card = screen.getByTestId('frigate-alert-card');
+    expect(card.className).toContain('aspect-square');
+    expect(card.className).toContain('w-[min(32rem,calc(100vw-2rem))]');
     expect(card.closest('[data-testid="floating-card-stack"]')).toBeTruthy();
     expect(screen.queryByTestId('frigate-alert-overlay')).toBeNull();
     expect(screen.getAllByTestId('frigate-alert-card')).toHaveLength(1);

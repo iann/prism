@@ -10,6 +10,7 @@ import { useTimeFormat } from '@/components/providers';
 import { describeFrigateAlert, formatCameraName, type FrigateAlert } from '@/lib/frigate/types';
 import { formatDisplayTime } from '@/lib/utils/timeFormat';
 import { cn } from '@/lib/utils';
+import { FLOATING_CARD_SIZE } from '@/components/dashboard/floatingCardSize';
 import { useFrigateAlertContext } from './FrigateAlertProvider';
 
 const FRAME_REFRESH_MS = 700;
@@ -32,7 +33,7 @@ function LiveCameraFrame({ camera, active }: { camera: string; active: boolean }
 
   return (
     <div
-      className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-black"
+      className="h-full w-full"
       data-testid="frigate-camera-frame"
     >
       <img
@@ -80,11 +81,11 @@ function AlertCard({
 
   return (
     <Card
-      className="w-full overflow-hidden shadow-xl"
+      className={cn('flex flex-col gap-3 overflow-hidden p-4', FLOATING_CARD_SIZE)}
       aria-label={`${selected.cameraName} camera alert`}
       data-testid="frigate-alert-card"
     >
-      <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 p-4 pb-3">
+      <CardHeader className="shrink-0 flex-row items-start justify-between gap-3 space-y-0 p-0">
         <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-base">
             {selected.kind === 'doorbell' ? (
@@ -108,10 +109,12 @@ function AlertCard({
         </Button>
       </CardHeader>
 
-      <CardContent className="space-y-3 p-4 pt-0">
-        <LiveCameraFrame key={selected.camera} camera={selected.camera} active />
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-3 p-0">
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black">
+          <LiveCameraFrame key={selected.camera} camera={selected.camera} active />
+        </div>
 
-        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-muted-foreground">
           <span className="inline-flex min-w-0 items-center gap-1 truncate">
             {selected.kind === 'doorbell' ? 'Rang' : 'Detected'}
             {occurredText ? ` · ${occurredText}` : ''}
@@ -123,7 +126,7 @@ function AlertCard({
 
         {alerts.length > 1 && (
           <div
-            className="flex gap-2 overflow-x-auto border-t border-border pt-3"
+            className="flex shrink-0 gap-2 overflow-x-auto border-t border-border pt-3"
             aria-label="Other camera alerts"
             role="tablist"
           >

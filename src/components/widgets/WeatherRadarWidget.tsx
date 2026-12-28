@@ -6,6 +6,7 @@ import type { WeatherData } from './WeatherWidget';
 import { hasPrecipitationInRadarWindow } from '@/lib/weather/precipitation';
 import { buildWindyEmbedUrl } from '@/lib/weather/windy';
 import { useDisplayIdle } from '@/lib/hooks/useDisplayIdle';
+import { FLOATING_CARD_SIZE } from '@/components/dashboard/floatingCardSize';
 
 export type WeatherRadarWidgetProps = {
   data?: WeatherData | null;
@@ -124,7 +125,7 @@ export const WeatherRadarWidget = React.memo(function WeatherRadarWidget({
 
   return (
     <div
-      className="relative z-[10000] aspect-square w-[min(32rem,calc(100vw-2rem))] min-w-0 max-w-full overflow-hidden rounded-xl"
+      className={`relative z-[10000] ${FLOATING_CARD_SIZE} min-w-0 overflow-hidden rounded-xl`}
       data-testid="weather-radar-widget"
     >
       <div className="h-full min-h-0 w-full overflow-clip" data-testid="weather-radar-map">
