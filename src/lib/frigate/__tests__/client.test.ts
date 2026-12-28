@@ -182,7 +182,7 @@ describe('Frigate client', () => {
       controller.signal
     );
     expect(seenUrls[0]).toBe(
-      'http://frigate:5000/api/front_door/mjpeg_stream?fps=8&height=480'
+      'http://frigate:5000/api/front_door?fps=8&height=480'
     );
     expect(seenSignals[0]).toBe(controller.signal);
     expect(stream.contentType).toBe('multipart/x-mixed-replace;boundary=frame');
