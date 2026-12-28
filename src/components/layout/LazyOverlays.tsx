@@ -21,6 +21,10 @@ const AttentionPanel = dynamic(
   () => import('@/components/attention/AttentionPanel').then(m => ({ default: m.AttentionPanel })),
   { ssr: false }
 );
+const FrigateAlertOverlay = dynamic(
+  () => import('@/components/frigate/FrigateAlertOverlay').then(m => ({ default: m.FrigateAlertOverlay })),
+  { ssr: false }
+);
 
 export function LazyOverlays() {
   // Mounted here because this component is already in the root layout, so the
@@ -37,6 +41,8 @@ export function LazyOverlays() {
       {!phone && <Screensaver />}
       {/* After the screensaver: same layer, so its notices show over it. */}
       <AttentionPanel />
+      {/* Camera alerts deliberately show over the screensaver as well. */}
+      <FrigateAlertOverlay />
     </>
   );
 }

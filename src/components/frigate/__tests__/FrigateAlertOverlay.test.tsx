@@ -1,0 +1,83 @@
+/** @jest-environment jsdom */
+
+jest.mock('next/navigation', () => ({ usePathname: jest.fn() }));
+jest.mock('@/lib/hooks/useAwayMode', () => ({
+  useAwayMode: jest.fn(() => ({ isAway: false })),
+}));
+jest.mock('@/components/providers', () => ({
+  useAuth: () => ({ isAuthenticating: false }),
+  useTimeFormat: () => ({ timeFormat: '12h', displayTimezone: 'UTC' }),
+}));
+jest.mock('@/lib/hooks/useFrigateAlerts', () => ({ useFrigateAlerts: jest.fn() }));
+
+import { fireEvent, render, screen } from '@testing-library/react';
+import { usePathname } from 'next/navigation';
+import { useFrigateAlerts } from '@/lib/hooks/useFrigateAlerts';
+import { FrigateAlertOverlay } from '../FrigateAlertOverlay';
+import type { FrigateAlert } from '@/lib/frigate/types';
+
+const now = Date.now();
+const objectAlert: FrigateAlert = {
+  id: 'object:1',
+  kind: 'object',
+  camera: 'front_door',
+  cameraName: 'Front Door',
+  label: 'person',
+  score: 0.82,
+  occurredAt: new Date(now - 2000).toISOString(),
+  expiresAt: new Date(now + 28_000).toISOString(),
+};
+const doorbellAlert: FrigateAlert = {
+  id: 'doorbell:side_door:1',
+  kind: 'doorbell',
+  camera: 'side_door',
+  cameraName: 'Side Door',
+  label: 'doorbell',
+  score: null,
+  occurredAt: new Date(now - 1000).toISOString(),
+  expiresAt: new Date(now + 59_000).toISOString(),
+};
+
+beforeEach(() => {
+  jest.mocked(usePathname).mockReturnValue('/');
+  jest.mocked(useFrigateAlerts).mockReturnValue({
+    alerts: [doorbellAlert, objectAlert],
+    dismiss: jest.fn(),
+  });
+});
+
+describe('FrigateAlertOverlay', () => {
+  it('shows the doorbell alert with a live frame and dismisses it', () => {
+    const dismiss = jest.fn();
+    jest.mocked(useFrigateAlerts).mockReturnValue({
+      alerts: [doorbellAlert, objectAlert],
+      dismiss,
+    });
+    render(<FrigateAlertOverlay />);
+
+    expect(screen.getByTestId('frigate-alert-card')).toBeTruthy();
+    expect(screen.getAllByText('Side Door').length).toBeGreaterThan(0);
+    expect(screen.getByText('Doorbell rang')).toBeTruthy();
+    const img = screen.getByAltText('Side Door camera feed') as HTMLImageElement;
+    expect(img.getAttribute('src')).toMatch(/^\/api\/frigate\/cameras\/side_door\/frame\?t=/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Side Door camera alert' }));
+    expect(dismiss).toHaveBeenCalledWith(doorbellAlert.id);
+  });
+
+  it('switches between active camera alerts', () => {
+    render(<FrigateAlertOverlay />);
+    fireEvent.click(screen.getByRole('tab', { name: /Front Door/ }));
+    expect(screen.getByText('Person detected')).toBeTruthy();
+    const img = screen.getByAltText('Front Door camera feed') as HTMLImageElement;
+    expect(img.getAttribute('src')).toMatch(/^\/api\/frigate\/cameras\/front_door\/frame\?t=/);
+  });
+
+  it('renders nothing while suppressed on settings', () => {
+    jest.mocked(usePathname).mockReturnValue('/settings');
+    jest.mocked(useFrigateAlerts).mockReturnValue({ alerts: [doorbellAlert], dismiss: jest.fn() });
+    const { container } = render(<FrigateAlertOverlay />);
+    expect(container.firstChild).toBeNull();
+    expect(useFrigateAlerts).toHaveBeenCalledWith(false);
+  });
+});

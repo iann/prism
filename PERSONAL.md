@@ -1437,6 +1437,22 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: 8f57fe06, 7f7bbcd3
 
+168. **Frigate camera alerts for object detections and doorbell rings**
+
+    Adds a Frigate integration card in Settings → Integrations (URL,
+    optional credentials, camera selection, test/save, and a doorbell webhook
+    token). A root-level alert card appears over the dashboard and screensaver
+    when Frigate reports a recent object event or the doorbell relay posts a
+    ring, showing the camera's live latest frame refreshed through an
+    authenticated same-origin proxy. Doorbell alerts stay up for 60 seconds;
+    object alerts stay 30 seconds and extend while the object is still
+    tracked, capped at two minutes. Alerts are limited to signed-in people and
+    one of the install's own screens, suppressed on settings/sign-in/PIN/Away
+    surfaces, and the webhook is exempt from the auth wall but requires its
+    bearer token.
+
+    Commits: 52482d22
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
