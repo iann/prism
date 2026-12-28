@@ -18,7 +18,7 @@ The guard each API handler calls, read from the code.
 
 A handler that lists more than one level calls each guard on a different branch.
 
-234 routes, 353 handlers.
+235 routes, 354 handlers.
 
 | Route | Method | Level |
 |---|---|---|
@@ -171,6 +171,7 @@ A handler that lists more than one level calls each guard on a different branch.
 | `/api/feedback` | POST | Display |
 | `/api/frigate/alerts` | GET | Screen |
 | `/api/frigate/cameras/[camera]/frame` | GET | Screen |
+| `/api/frigate/cameras/[camera]/stream` | GET | Screen |
 | `/api/frigate/doorbell` | POST | Public |
 | `/api/gift-ideas` | GET | Auth |
 | `/api/gift-ideas` | POST | Auth |

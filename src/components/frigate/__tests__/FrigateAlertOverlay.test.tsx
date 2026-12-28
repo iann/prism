@@ -10,7 +10,7 @@ jest.mock('@/components/providers', () => ({
 }));
 jest.mock('@/lib/hooks/useFrigateAlerts', () => ({ useFrigateAlerts: jest.fn() }));
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
 import { useFrigateAlerts } from '@/lib/hooks/useFrigateAlerts';
 import { FloatingCardStack } from '@/components/dashboard/FloatingCardStack';
@@ -68,7 +68,7 @@ describe('FrigateAlertOverlay', () => {
     expect(screen.getAllByText('Side Door').length).toBeGreaterThan(0);
     expect(screen.getByText('Doorbell rang')).toBeTruthy();
     const img = screen.getByAltText('Side Door camera feed') as HTMLImageElement;
-    expect(img.getAttribute('src')).toMatch(/^\/api\/frigate\/cameras\/side_door\/frame\?t=/);
+    expect(img.getAttribute('src')).toBe('/api/frigate/cameras/side_door/stream?t=0');
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Side Door camera alert' }));
     expect(dismiss).toHaveBeenCalledWith(doorbellAlert.id);
@@ -79,7 +79,26 @@ describe('FrigateAlertOverlay', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Front Door/ }));
     expect(screen.getByText('Person detected')).toBeTruthy();
     const img = screen.getByAltText('Front Door camera feed') as HTMLImageElement;
-    expect(img.getAttribute('src')).toMatch(/^\/api\/frigate\/cameras\/front_door\/frame\?t=/);
+    expect(img.getAttribute('src')).toBe('/api/frigate/cameras/front_door/stream?t=0');
+  });
+
+  it('shows an error and retries the stream once the connection fails', () => {
+    jest.useFakeTimers();
+    try {
+      renderWithProvider(<FrigateAlertOverlay />);
+      const img = screen.getByAltText('Side Door camera feed') as HTMLImageElement;
+      fireEvent.error(img);
+      expect(screen.getByText('Camera feed unavailable')).toBeTruthy();
+
+      act(() => {
+        jest.advanceTimersByTime(2_000);
+      });
+      expect(
+        (screen.getByAltText('Side Door camera feed') as HTMLImageElement).getAttribute('src')
+      ).toBe('/api/frigate/cameras/side_door/stream?t=1');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('renders nothing while suppressed on settings', () => {
