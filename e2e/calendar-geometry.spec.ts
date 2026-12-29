@@ -725,9 +725,10 @@ test.describe('busy days page on the wall', () => {
     // Six events exceed the measured capacity but keep the full page cycle short.
     const titles = Array.from({ length: 6 }, (_, i) => `Paged e2e ${tag} ${i + 1}`);
     const layout = await (await page.request.post('/api/layouts', {
-      // Month is unavailable below 24 grid rows; shorter cells silently fall
-      // back to Agenda and never render the day-page controls this checks.
-      data: { name: `Paging e2e ${Date.now()}`, widgets: [{ i: 'calendar', x: 0, y: 0, w: 32, h: 24 }] },
+      // Month is unavailable below 24 grid rows; 28 leaves room in each cell
+      // for one wall-height event card as well as the day number, so a page
+      // holds at least one event and the day-page controls this checks render.
+      data: { name: `Paging e2e ${Date.now()}`, widgets: [{ i: 'calendar', x: 0, y: 0, w: 32, h: 28 }] },
     })).json();
     try {
       const fixtureEvents = titles.map((title, i) => {
