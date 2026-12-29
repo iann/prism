@@ -2308,6 +2308,20 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
     padding: 0.75rem 1.25rem 1.25rem;
   }
 
+  /* The calendar widget already has its own chips row and toolbar; trimming
+     the outer content padding keeps a month day tall enough for one event
+     and its paging label on a wall display. */
+  .wall-display [data-widget='Calendar'] .wall-widget-content {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  /* A month cell's day number sits in a compact band so the event list keeps
+     room for a row and its paging label on a wall screen. */
+  .wall-display [data-widget='Calendar'] .wall-calendar-grid {
+    --daynum-row: 1.25rem;
+  }
+
   .wall-display .wall-widget-title {
     letter-spacing: normal;
     font-weight: 600;
