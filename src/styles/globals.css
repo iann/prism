@@ -2706,6 +2706,12 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
     ) !important;
   }
 
+  /* On the clear idle card the chips keep their own calendar colours. */
+  .wall-display .widget-cell.idle-clear .wall-family-chip-active,
+  .wall-display .widget-cell.idle-clear .wall-family-chip-active:hover {
+    background-color: var(--wall-family-color) !important;
+  }
+
   .dark .wall-display .wall-family-chip-active {
     background-color: color-mix(
       in srgb,
