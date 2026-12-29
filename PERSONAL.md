@@ -1453,6 +1453,17 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: 52482d22
 
+169. **Bottom-edge sunrise and sunset labels on the condensed solar map**
+
+    Moves the compact on-map sunrise and sunset times down to the map's bottom
+    edge, where the weather widget falls back before dropping forecast rows.
+    Fine dashed gold leaders project up from each time to its sunrise or
+    sunset crossing on the equator, and the daylight duration sits between
+    them along the bottom edge, dropping out only when a short winter span
+    would crowd it.
+
+    Commit: 8f3da05c
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
