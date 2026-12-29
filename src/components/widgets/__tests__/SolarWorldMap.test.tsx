@@ -237,13 +237,13 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-daylight-rise-tick').getAttribute('x1')).toBe(sunriseX);
     expect(screen.getByTestId('solar-daylight-set-tick').getAttribute('x1')).toBe(sunsetX);
 
-    const totalMinutes = Math.round(day.dayLength / 60_000);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
+    const remainingMinutes = Math.round((day.times.sunset!.getTime() - Date.now()) / 60_000);
+    const hours = Math.floor(remainingMinutes / 60);
+    const minutes = remainingMinutes % 60;
     const durationLabel = screen.getByTestId('solar-daylight-duration').textContent;
-    expect(durationLabel).toContain(`${hours}h`);
-    if (minutes > 0) expect(durationLabel).toContain(`${minutes}m`);
-    expect(durationLabel).toContain('daylight');
+    if (hours > 0) expect(durationLabel).toContain(`${hours}h`);
+    if (minutes > 0 || hours === 0) expect(durationLabel).toContain(`${minutes}m`);
+    expect(durationLabel).toContain('until sunset');
   });
 
   it('fills the daylight rail up to the live Sun marker while the Sun is up', () => {
@@ -281,8 +281,22 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-daylight-span').getAttribute('data-solar-phase')).toBe(
       'before'
     );
+    expect(screen.getByTestId('solar-daylight-duration').textContent).toBe('1h until sunrise');
 
-    view.rerender(<SolarWorldMap {...location} time={day.times.sunset!.getTime() + 60 * 60_000} />);
+    const afterSunset = day.times.sunset!.getTime() + 60 * 60_000;
+    const tomorrowKey = new Date(Date.parse(`${solarDayKey(afterSunset, location.lon)}T12:00:00Z`) + DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+    const nextSunrise = getSolarDay(tomorrowKey, location).times.sunrise!.getTime();
+    const expectedMinutes = Math.round((nextSunrise - afterSunset) / 60_000);
+    const expectedHours = Math.floor(expectedMinutes / 60);
+    const expectedRemainder = expectedMinutes % 60;
+    const expectedUntilSunrise =
+      expectedRemainder === 0
+        ? `${expectedHours}h until sunrise`
+        : `${expectedHours}h ${expectedRemainder}m until sunrise`;
+
+    view.rerender(<SolarWorldMap {...location} time={afterSunset} />);
 
     const progress = screen.getByTestId('solar-daylight-progress');
     expect(progress.getAttribute('data-solar-phase')).toBe('after');
@@ -290,6 +304,7 @@ describe('SolarWorldMap display', () => {
       screen.getByTestId('solar-daylight-rail').getAttribute('x2')
     );
     expect(screen.queryByTestId('solar-ruler-now-dot')).toBeNull();
+    expect(screen.getByTestId('solar-daylight-duration').textContent).toBe(expectedUntilSunrise);
   });
 
   it('reports polar day and polar night without false horizon gates', () => {
@@ -363,7 +378,7 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-axis-sunset-time').textContent).toBe(
       formatDisplayTime(day.times.sunset!, '12h')
     );
-    expect(screen.getByTestId('solar-axis-duration').textContent).toContain('daylight');
+    expect(screen.getByTestId('solar-axis-duration').textContent).toContain('until sunset');
     expect(screen.getByTestId('solar-daylight-rail')).toBeTruthy();
 
     expect(screen.getByTestId('solar-axis-sunrise-time').getAttribute('y')).toBe(
@@ -395,6 +410,65 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-ruler-sunrise-time')).toBeTruthy();
     expect(screen.getByTestId('solar-ruler-sunset-time')).toBeTruthy();
     expect(screen.queryByTestId('solar-daylight-duration')).toBeNull();
+  });
+
+  it('bolds minute-only countdown values under one hour', () => {
+    const location = { lat: 42.36, lon: -71.06 };
+    const day = getSolarDay(
+      solarDayKey(Date.parse('2026-06-21T16:00:00Z'), location.lon),
+      location
+    );
+    render(<SolarWorldMap {...location} time={day.times.sunset!.getTime() - 42 * 60_000} />);
+
+    const duration = screen.getByTestId('solar-daylight-duration');
+    expect(duration.textContent).toBe('42m until sunset');
+    expect(duration.querySelector('strong')?.textContent).toBe('42m');
+  });
+
+  it('shows the countdown to tomorrow sunrise on the condensed on-map layout after sunset', () => {
+    const location = { lat: 42.36, lon: -71.06 };
+    const instant = Date.parse('2026-06-21T16:00:00Z');
+    const day = getSolarDay(solarDayKey(instant, location.lon), location);
+    const afterSunset = day.times.sunset!.getTime() + 90 * 60_000;
+    render(<SolarWorldMap compact fill {...location} time={afterSunset} sunTimes="on-map" />);
+
+    expect(screen.getByTestId('solar-axis-duration').textContent).toMatch(
+      /^\d+h(?:\s\d+m)? until sunrise$/
+    );
+  });
+
+  it('hides the ruler countdown when measured rendered widths collide', () => {
+    const rectSpy = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const testId = this.getAttribute('data-testid');
+        if (testId === 'solar-horizon-ruler') {
+          return { left: 0, right: 320, width: 320, top: 0, bottom: 29, height: 29, x: 0, y: 0, toJSON: () => ({}) };
+        }
+        if (testId === 'solar-ruler-sunrise-time') {
+          return { left: 65, right: 118, width: 53, top: 14, bottom: 27, height: 13, x: 65, y: 14, toJSON: () => ({}) };
+        }
+        if (testId === 'solar-ruler-sunset-time') {
+          return { left: 202, right: 255, width: 53, top: 14, bottom: 27, height: 13, x: 202, y: 14, toJSON: () => ({}) };
+        }
+        if (testId === 'solar-daylight-duration') {
+          return { left: 105, right: 215, width: 110, top: 14, bottom: 26, height: 12, x: 105, y: 14, toJSON: () => ({}) };
+        }
+        return { left: 0, right: 0, width: 0, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+      });
+    try {
+      render(
+        <SolarWorldMap lat={42.36} lon={-71.06} time={Date.parse('2026-06-21T16:00:00Z')} />
+      );
+      const duration = screen.getByTestId('solar-daylight-duration');
+      expect(duration.style.visibility).toBe('hidden');
+      expect(duration.getAttribute('aria-hidden')).toBe('true');
+      expect(screen.getByTestId('solar-horizon-ruler').getAttribute('aria-label')).not.toContain(
+        'until sunset'
+      );
+    } finally {
+      rectSpy.mockRestore();
+    }
   });
 
   it('keeps geometric shadow edges centered and close to local sunrise and sunset', () => {
