@@ -28,12 +28,14 @@ not a geographic route. Its noon-centered 24-hour scale puts sunrise and sunset
 near the corresponding shadow edges. A fine gold equator rail spans sunrise to
 sunset and fills up to the live Sun position while the Sun is up, with matching
 ticks at the crossings. A slim ruler beneath the map pins each time below its
-crossing, shows a small sun dot at now, and keeps day length (or the polar
-day/night state) in the middle. In a tight weather widget the footer gives way
-first: the map switches to condensed labels along its bottom edge, with fine
-leaders projecting up to the sunrise and sunset horizon crossings and day length
-between them, so forecast rows are kept, and only after that fallback can
-forecast days drop.
+crossing, shows a small sun dot at now, and keeps the countdown to sunset (or
+to sunrise overnight, and the polar day/night state) in the middle. In a tight
+weather widget the footer gives way first: the map switches to condensed labels
+along its bottom edge, with fine leaders projecting up to the sunrise and sunset
+horizon crossings and the countdown between them, so forecast rows are kept,
+and only after that fallback can forecast days drop. The centered countdown
+hides whenever the horizontal space between the sunrise and sunset labels is
+too tight.
 
 SunCalc v2 provides apparent local elevations and refraction-adjusted rise/set
 times. The map uses the geometric terminator while local sunrise and sunset
