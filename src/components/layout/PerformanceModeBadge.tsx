@@ -12,7 +12,7 @@ export function PerformanceModeBadge({ labelled = false, className }: { labelled
   return (
     <button
       onClick={() => setMode('full')}
-      className={className ?? 'p-2 rounded-md hover:bg-accent transition-colors text-muted-foreground'}
+      className={className ?? 'wall-touch-control p-2 rounded-md hover:bg-accent transition-colors text-muted-foreground'}
       aria-label={label}
       title={label}
       data-screen-job="performance"

@@ -40,6 +40,7 @@ jest.mock('@/lib/utils/sharedGet', () => ({
 import { AppShell } from '../AppShell';
 import { DOCK_WALL_MS, MENU_TAB_MS } from '../Dock';
 import { resetSceneryOnCache } from '@/lib/hooks/useSceneryOn';
+import { resetScreenCleaning, startScreenCleaning } from '@/lib/hooks/useScreenCleaning';
 
 const AUTO_HIDE = 'prism:auto-hide-ui';
 
@@ -81,6 +82,12 @@ describe('the dock on a dashboard and Auto-hide navigation (#1232)', () => {
     expect(dock(container)!.className).toContain('opacity-100');
     expect(menuTab(container)).toBeNull();
     expect(main(container).className).toContain('pb-(--nav-bottom)');
+  });
+
+  it('keeps the wall-display hooks on the shell so wall controls and styles apply', async () => {
+    const { container } = await dashboard();
+    expect(container.firstElementChild!.className).toContain('wall-display');
+    expect(main(container).className).toContain('wall-main');
   });
 
   it('on: the dock is tucked behind the Menu tab, and nothing is kept clear for it', async () => {
@@ -201,6 +208,48 @@ describe('the Menu tab on the wall (#1446)', () => {
     resting = true;
     fireEvent.pointerDown(c.querySelector('[data-page-button]')!);
     expect(tab(c).hasAttribute('data-shown')).toBe(false);
+  });
+
+  it('lets a virtual keyboard key act on the first tap without showing the Menu tab', async () => {
+    window.localStorage.setItem(AUTO_HIDE, 'true');
+    const pressed = jest.fn();
+    const view = render(
+      <AppShell dock="wall" showWallpaper>
+        <div data-virtual-keyboard>
+          <div data-skbtn="a" className="hg-button" onClick={pressed}>a</div>
+        </div>
+      </AppShell>
+    );
+    await act(async () => { await settingsAnswer; await Promise.resolve(); await Promise.resolve(); });
+    const key = view.container.querySelector('[data-skbtn="a"]')!;
+    tapOn(key);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(tab(view.container).hasAttribute('data-shown')).toBe(false);
+  });
+
+  it('lets a focusable control act on the first tap without showing the Menu tab', async () => {
+    window.localStorage.setItem(AUTO_HIDE, 'true');
+    const pressed = jest.fn();
+    const view = render(
+      <AppShell dock="wall" showWallpaper>
+        <div tabIndex={0} data-focusable onClick={pressed}>Focusable</div>
+      </AppShell>
+    );
+    await act(async () => { await settingsAnswer; await Promise.resolve(); await Promise.resolve(); });
+    tapOn(view.container.querySelector('[data-focusable]')!);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(tab(view.container).hasAttribute('data-shown')).toBe(false);
+  });
+
+  it('does not open the Menu tab while the screen-cleaning shield owns input', async () => {
+    const c = await wall();
+    startScreenCleaning();
+    try {
+      fireEvent.pointerDown(c.querySelector('[data-page-button]')!);
+      expect(tab(c).hasAttribute('data-shown')).toBe(false);
+    } finally {
+      resetScreenCleaning();
+    }
   });
 });
 

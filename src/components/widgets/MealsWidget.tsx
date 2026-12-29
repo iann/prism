@@ -140,18 +140,18 @@ export const MealsWidget = React.memo(function MealsWidget({
             <span className="text-xs font-normal text-muted-foreground">
               {format(currentWeek, 'MMM d')} - {format(addDays(currentWeek, 6), 'MMM d')}
             </span>
-            <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); goToPreviousWeek(); }} className="h-8 w-8" aria-label="Previous week">
+            <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); goToPreviousWeek(); }} className="wall-touch-control h-8 w-8" aria-label="Previous week">
               <ChevronLeft className="h-4 w-4" />
             </Button>
             {!isCurrentWeek && (
-              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); goToThisWeek(); }} className="h-8 px-2 text-xs">
+              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); goToThisWeek(); }} className="wall-touch-control-inline h-8 px-2 text-xs">
                 Today
               </Button>
             )}
-            <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); goToNextWeek(); }} className="h-8 w-8" aria-label="Next week">
+            <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); goToNextWeek(); }} className="wall-touch-control h-8 w-8" aria-label="Next week">
               <ChevronRight className="h-4 w-4" />
             </Button>
-            <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); handleAddClick(); }} className="h-8 w-8" aria-label="Add meal">
+            <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); handleAddClick(); }} className="wall-touch-control h-8 w-8" aria-label="Add meal">
               <Plus className="h-4 w-4" />
             </Button>
           </div>
@@ -163,7 +163,7 @@ export const MealsWidget = React.memo(function MealsWidget({
             icon={<UtensilsCrossed className="h-8 w-8" />}
             message="No meals planned this week"
             action={
-              <Button size="sm" variant="outline" onClick={handleAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={handleAddClick}>
                 Add Meal
               </Button>
             }
@@ -286,11 +286,11 @@ function MealItem({
       {/* Cooked toggle — stops propagation so the row click doesn't fire too. */}
       {isCooked && onUnmarkCooked ? (
         <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); onUnmarkCooked(meal.id); }}
-          className="h-7 w-7 shrink-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-60 transition-opacity" title="Undo" aria-label="Undo mark as cooked">
+          className="wall-touch-control h-7 w-7 shrink-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-60 transition-opacity" title="Undo" aria-label="Undo mark as cooked">
           <Undo2 className="h-4 w-4" />
         </Button>
       ) : !isCooked && onMarkCooked ? (
-        <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); onMarkCooked(meal.id); }} className="h-7 w-7 shrink-0" aria-label="Mark as cooked">
+        <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); onMarkCooked(meal.id); }} className="wall-touch-control h-7 w-7 shrink-0" aria-label="Mark as cooked">
           <CheckCircle2 className="h-4 w-4" />
         </Button>
       ) : null}
@@ -320,7 +320,7 @@ function WidgetAddMealModal({
       <div className="bg-card rounded-lg p-5 max-w-sm w-full mx-4 shadow-lg border border-border" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">Add Meal</h2>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" className="wall-touch-control"><X className="h-4 w-4" /></Button>
         </div>
         <form onSubmit={handleSubmit} className="space-y-3">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Meal name..." autoFocus />
@@ -329,7 +329,7 @@ function WidgetAddMealModal({
             <div className="grid grid-cols-4 gap-1.5 mt-1">
               {DAYS_OF_WEEK_MON_FIRST.map((day) => (
                 <Button key={day} type="button" variant={dayOfWeek === day ? 'default' : 'outline'}
-                  size="sm" onClick={() => setDayOfWeek(day)} className="capitalize text-xs px-1">
+                  size="sm" onClick={() => setDayOfWeek(day)} className="min-h-11 capitalize text-xs px-1">
                   {day.slice(0, 3)}
                 </Button>
               ))}
@@ -340,15 +340,15 @@ function WidgetAddMealModal({
             <div className="flex gap-1.5 mt-1">
               {(['breakfast', 'lunch', 'dinner', 'snack'] as const).map((type) => (
                 <Button key={type} type="button" variant={mealType === type ? 'default' : 'outline'}
-                  size="sm" onClick={() => setMealType(type)} className="capitalize text-xs">
+                  size="sm" onClick={() => setMealType(type)} className="min-h-11 capitalize text-xs">
                   {getMealTypeEmoji(type)} {type}
                 </Button>
               ))}
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-            <Button type="submit" size="sm" disabled={!name.trim()}>Add</Button>
+            <Button type="button" variant="outline" size="sm" onClick={onClose} className="wall-touch-control-inline">Cancel</Button>
+            <Button type="submit" size="sm" disabled={!name.trim()} className="wall-touch-control-inline">Add</Button>
           </div>
         </form>
       </div>

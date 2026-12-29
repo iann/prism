@@ -480,13 +480,15 @@ export function GlobalInputProvider({ children }: { children: React.ReactNode })
       }
     };
 
-    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    // Window capture, so a capture-phase stopPropagation elsewhere (the wall
+    // dock's at-rest tap handling) cannot leave pointerOnKeyboardRef stale.
+    window.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
     document.addEventListener('focusin', onFocusIn, { passive: true });
     document.addEventListener('focusout', onFocusOut, { passive: true });
     document.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('keydown', onKeyDown);

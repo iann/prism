@@ -34,12 +34,15 @@ export function useInactivityRedirect() {
       }, INACTIVITY_TIMEOUT);
     }
 
-    const events = ['mousedown', 'touchstart', 'keydown', 'scroll'] as const;
-    events.forEach(e => window.addEventListener(e, resetTimer, { passive: true }));
+    window.addEventListener('pointerdown', resetTimer, { capture: true, passive: true });
+    window.addEventListener('keydown', resetTimer, { passive: true });
+    window.addEventListener('scroll', resetTimer, { passive: true });
     resetTimer();
 
     return () => {
-      events.forEach(e => window.removeEventListener(e, resetTimer));
+      window.removeEventListener('pointerdown', resetTimer, true);
+      window.removeEventListener('keydown', resetTimer);
+      window.removeEventListener('scroll', resetTimer);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);

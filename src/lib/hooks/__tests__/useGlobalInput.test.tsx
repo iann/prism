@@ -174,6 +174,23 @@ describe('keyboard lifecycle around the suppression', () => {
     expect(field.getAttribute('inputmode')).toBe('none');
   });
 
+  it('still records a keyboard key tap when another capture listener stops propagation', async () => {
+    const { field, key } = await setup();
+    tap(field, 'touch');
+    const blocker = (e: Event) => e.stopPropagation();
+    window.addEventListener('pointerdown', blocker, true);
+    try {
+      act(() => {
+        pointerDown(key, 'touch');
+        field.blur();
+      });
+    } finally {
+      window.removeEventListener('pointerdown', blocker, true);
+    }
+    expect(document.activeElement).toBe(field);
+    expect(ctx.keyboardVisible).toBe(true);
+  });
+
   it('re-tapping the focused field reopens Prism\'s keyboard after Enter closed it', async () => {
     const { field } = await setup();
     tap(field, 'touch');

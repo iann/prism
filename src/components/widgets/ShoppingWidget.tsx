@@ -178,7 +178,7 @@ export const ShoppingWidget = React.memo(function ShoppingWidget({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-6 gap-1 px-2 text-xs font-normal"
+                  className="wall-touch-control-inline h-6 gap-1 px-2 text-xs font-normal"
                 >
                   {activeList.name}
                   <ChevronDown className="h-3 w-3" />
@@ -204,7 +204,7 @@ export const ShoppingWidget = React.memo(function ShoppingWidget({
                 e.stopPropagation();
                 onAddClick();
               }}
-              className="h-8 w-8"
+              className="wall-touch-control h-8 w-8"
               aria-label="Add shopping item"
             >
               <Plus className="h-4 w-4" />
@@ -222,7 +222,7 @@ export const ShoppingWidget = React.memo(function ShoppingWidget({
           message={items.length > 0 ? 'Everything is checked off' : 'No items on your list'}
           action={
             onAddClick && (
-              <Button size="sm" variant="outline" onClick={onAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={onAddClick}>
                 Add Item
               </Button>
             )

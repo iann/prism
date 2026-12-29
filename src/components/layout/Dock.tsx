@@ -20,6 +20,8 @@ import { dockLayout, DOCK_SIZE_NARROW, MORE_TILE, PHONE_CARDS_EVENT, PHONE_REORD
 import { useIsMobile } from '@/lib/hooks/useIsMobile';
 import { useCalmIdle, isScreenResting } from '@/components/screensaver/calmMode';
 import { swallowRestOfTap } from '@/lib/hooks/useIdleDetection';
+import { isScreenCleaningActive } from '@/lib/hooks/useScreenCleaning';
+import { isWallInteractiveTarget } from '@/lib/input/wallTapTargets';
 import { useHiddenPages } from '@/lib/hooks/useHiddenPages';
 import { scopedHref, isNavActive, RETURN_PARAM } from '@/lib/utils/dashboardScope';
 import { useReturnSlug } from '@/lib/hooks/useReturnSlug';
@@ -41,32 +43,6 @@ export const DOCK_WALL_MS = 10_000;
 export const MENU_TAB_MS = 8_000;
 /** How far up the Menu tab is pulled to open the dock (#1446). */
 const PULL_PX = 24;
-const INTERACTIVE_DOCK_TARGET = [
-  '[data-auto-hide-keep]',
-  '[role="dialog"]',
-  'button',
-  'a[href]',
-  'input:not([type="hidden"])',
-  'select',
-  'textarea',
-  '[role="button"]',
-  '[role="link"]',
-  '[role="checkbox"]',
-  '[role="switch"]',
-  '[role="radio"]',
-  '[role="slider"]',
-  '[role="menuitem"]',
-  '[role="option"]',
-  '[role="tab"]',
-  '[role="combobox"]',
-  '[role="spinbutton"]',
-  '[contenteditable="true"]',
-].join(', ');
-
-function isInteractiveDockTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(INTERACTIVE_DOCK_TARGET) !== null;
-}
-
 /** How close to the screen's edge a page swipe starts, how far and how fast it goes (#1087). */
 const EDGE_PX = 24;
 const SWIPE_PX = 60;
@@ -269,6 +245,8 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
   React.useEffect(() => {
     if (mode !== 'wall') return;
     const onDown = (e: PointerEvent) => {
+      // The cleaning shield owns every input while it is up.
+      if (isScreenCleaningActive()) return;
       // A tap that wakes a resting screen (idle, Away, Babysitter) only wakes it.
       if (isScreenResting()) return;
       // A card over the dashboard with buttons of its own (#1003) takes its taps.
@@ -277,7 +255,7 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       if (stage.current === 'tab') { showTab(); return; }
       // At rest, let controls act on the first tap. The Menu tab is for taps
       // on the dashboard surface, not buttons, links, dialogs, or card controls.
-      if (isInteractiveDockTarget(e.target)) return;
+      if (isWallInteractiveTarget(e.target)) return;
       // A background tap opens the Menu tab without activating the page below.
       if (!document.querySelector('[role="dialog"]')) {
         e.stopPropagation();
@@ -285,7 +263,10 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
       }
       showTab();
     };
-    const onKey = () => { if (stage.current === 'rest' && !isScreenResting()) showTab(); };
+    const onKey = () => {
+      if (isScreenCleaningActive()) return;
+      if (stage.current === 'rest' && !isScreenResting()) showTab();
+    };
     window.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     window.addEventListener('keydown', onKey);
     return () => {
@@ -460,10 +441,14 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
           className="max-w-2xl"
           data-dock-more-panel
           onClickCapture={(event) => {
-            // A dashboard supplies its own ScreenJobs node. When its
-            // screensaver action runs, clear More at the same time so the
-            // panel cannot remain above the screensaver overlay.
-            if (event.target instanceof Element && event.target.closest('[data-screen-job="screensaver"]')) {
+            // A dashboard supplies its own ScreenJobs node. Clear More when
+            // a screen-level action covers it (screensaver / screen cleaning)
+            // so the panel cannot remain above that overlay.
+            if (
+              event.target instanceof Element &&
+              (event.target.closest('[data-screen-job="screensaver"]') ||
+                event.target.closest('[data-screen-job="clean"]'))
+            ) {
               setMoreOpen(false);
             }
           }}
@@ -496,9 +481,12 @@ export function Dock({ mode, user, onLogin, onLogout, screenJobs, cardTools = fa
                 data-dock-prism={group === 'prism' || undefined}
               >
                 <p className="m-0 px-1 text-caption font-semibold uppercase tracking-wide text-muted-foreground">{title}</p>
-                {/* Five a row on a wall (#1006). */}
+                {/* Five a row on a wall (#1006); This screen's six jobs stay on one row. */}
                 <div
-                  className="grid grid-cols-3 gap-2 sm:grid-cols-5"
+                  className={cn(
+                    'grid grid-cols-3 gap-2',
+                    group === 'screen' ? 'gap-1.5 sm:grid-cols-6 [&_span]:whitespace-nowrap' : 'sm:grid-cols-5'
+                  )}
                   data-dock-more-tiles
                   data-dock-jobs-grid={group === 'screen' || undefined}
                   data-dock-more-grid={group === 'pages' || undefined}

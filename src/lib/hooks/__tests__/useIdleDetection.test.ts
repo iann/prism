@@ -201,7 +201,7 @@ describe('useIdleDetection', () => {
     const removedEvents = removeSpy.mock.calls.map((call) => call[0]);
     expect(removedEvents).toContain('mousemove');
     expect(removedEvents).toContain('keydown');
-    expect(removedEvents).toContain('touchstart');
+    expect(removedEvents).toContain('pointerdown');
     expect(removedEvents).toContain('prism:screensaver');
     expect(removedEvents).toContain('prism:screensaver-timeout-change');
 
@@ -217,15 +217,15 @@ describe('useIdleDetection', () => {
     });
     expect(result.current.isIdle).toBe(true);
 
-    // First mousedown should NOT dismiss (it's the mouseup from the button click)
+    // First pointerdown should NOT dismiss (it's the mouseup from the button click)
     act(() => {
-      window.dispatchEvent(new Event('mousedown'));
+      window.dispatchEvent(new Event('pointerdown'));
     });
     expect(result.current.isIdle).toBe(true);
 
     // Second interaction should dismiss
     act(() => {
-      window.dispatchEvent(new Event('mousedown'));
+      window.dispatchEvent(new Event('pointerdown'));
     });
     expect(result.current.isIdle).toBe(false);
   });

@@ -15,9 +15,11 @@ const FINISH_GRACE_MS = 700;
 const LIFECYCLE_RECOVERY_MS = 1000;
 
 /**
- * Installs the native capture guard for the persistent cleaning host. The
- * listeners stay mounted so protection is already in place when the shared
- * controller publishes its active state.
+ * Installs the native capture guard for the persistent cleaning host. Passive
+ * contact tracking stays mounted so a press begun before cleaning is known;
+ * the blocking capture listeners are attached only while cleaning is active
+ * (or while late events are still quarantined), so an idle wall does not run
+ * non-passive handlers on every touch.
  */
 export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): number {
   const contactsRef = useRef(new Set<string>());
@@ -30,6 +32,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
   const pendingTrailingClickIdsRef = useRef(new Set<string>());
   const contactTargetsRef = useRef(new Map<string, EventTarget>());
   const orphanedPhysicalTargetsRef = useRef(new Map<string, EventTarget>());
+  const syncBlockersRef = useRef<() => void>(() => {});
   const [physicalContactCount, setPhysicalContactCount] = useState(0);
 
   useLayoutEffect(() => {
@@ -70,7 +73,11 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       const nextPhysicalCount = Array.from(contacts).filter(id =>
         id.startsWith('pointer:') || id.startsWith('mouse:') || id.startsWith('touch:')
       ).length;
-      setPhysicalContactCount(current => current === nextPhysicalCount ? current : nextPhysicalCount);
+      // Outside a cleaning session this guard only needs its contact bookkeeping;
+      // updating React state on every wall touch would re-render the host.
+      if (getScreenCleaningSnapshot().status !== 'inactive') {
+        setPhysicalContactCount(current => current === nextPhysicalCount ? current : nextPhysicalCount);
+      }
       if (previousCount > 0 && nextCount === 0) lastContactReleaseAtRef.current = Date.now();
       if (nextCount > 0) clearFinishTimer();
       else if (getScreenCleaningSnapshot().status === 'finishing') scheduleFinish();
@@ -101,10 +108,53 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       return wasOrphaned;
     };
 
+    const mouseContactId = (button: number) => `mouse:${button}`;
+    let blockersInstalled = false;
+    const hasQuarantinedEvents = () =>
+      stalePhysicalContacts.size > 0 ||
+      orphanedKeys.size > 0 ||
+      orphanedPhysicalContacts.size > 0 ||
+      pendingTrailingClickIds.size > 0 ||
+      orphanedPhysicalTargets.size > 0;
+
+    const onTrackPointerDown = (event: PointerEvent) => {
+      if (blockersInstalled) return;
+      addContact(`pointer:${event.pointerId}`, event.target);
+    };
+    const onTrackPointerUp = (event: PointerEvent) => {
+      if (blockersInstalled) return;
+      removeContact(`pointer:${event.pointerId}`);
+    };
+    const onTrackMouseDown = (event: MouseEvent) => {
+      if (blockersInstalled) return;
+      addContact(mouseContactId(event.button), event.target);
+    };
+    const onTrackMouseUp = (event: MouseEvent) => {
+      if (blockersInstalled) return;
+      removeContact(mouseContactId(event.button));
+    };
+    const onTrackTouchStart = (event: TouchEvent) => {
+      if (blockersInstalled) return;
+      for (const touch of Array.from(event.changedTouches)) addContact(`touch:${touch.identifier}`, event.target);
+    };
+    const onTrackTouchEnd = (event: TouchEvent) => {
+      if (blockersInstalled) return;
+      for (const touch of Array.from(event.changedTouches)) removeContact(`touch:${touch.identifier}`);
+    };
+    const onTrackKeyDown = (event: KeyboardEvent) => {
+      if (blockersInstalled) return;
+      addContact(`key:${event.code || event.key}`);
+    };
+    const onTrackKeyUp = (event: KeyboardEvent) => {
+      if (blockersInstalled) return;
+      removeContact(`key:${event.code || event.key}`);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       const active = isScreenCleaningActive();
       addContact(`pointer:${event.pointerId}`, event.target);
       if (active) consume(event);
+      syncBlockers();
     };
     const onPointerMove = (event: PointerEvent) => {
       if (isScreenCleaningActive() || orphanedPhysicalContacts.has(`pointer:${event.pointerId}`)) consume(event);
@@ -113,11 +163,13 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       const active = isScreenCleaningActive();
       const wasOrphaned = removeContact(`pointer:${event.pointerId}`);
       if (active || wasOrphaned) consume(event);
+      syncBlockers();
     };
     const onPointerCancel = (event: PointerEvent) => {
       const active = isScreenCleaningActive();
       const wasOrphaned = removeContact(`pointer:${event.pointerId}`);
       if (active || wasOrphaned) consume(event);
+      syncBlockers();
     };
     const onLostPointerCapture = (event: Event) => {
       // Losing capture does not mean the physical contact ended. Keep it until
@@ -125,11 +177,11 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       if (isScreenCleaningActive()) consume(event);
     };
 
-    const mouseContactId = (button: number) => `mouse:${button}`;
     const onMouseDown = (event: MouseEvent) => {
       const active = isScreenCleaningActive();
       addContact(mouseContactId(event.button), event.target);
       if (active) consume(event);
+      syncBlockers();
     };
     const onMouseMove = (event: MouseEvent) => {
       const heldButtonMasks = [1, 4, 2, 8, 16];
@@ -144,12 +196,14 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       const active = isScreenCleaningActive();
       const wasOrphaned = removeContact(mouseContactId(event.button));
       if (active || wasOrphaned) consume(event);
+      syncBlockers();
     };
 
     const onTouchStart = (event: TouchEvent) => {
       const active = isScreenCleaningActive();
       for (const touch of Array.from(event.changedTouches)) addContact(`touch:${touch.identifier}`, event.target);
       if (active) consume(event);
+      syncBlockers();
     };
     const onTouchMove = (event: TouchEvent) => {
       const hasOrphanedTouch = Array.from(event.changedTouches).some(touch =>
@@ -164,6 +218,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
         wasOrphaned = removeContact(`touch:${touch.identifier}`) || wasOrphaned;
       }
       if (active || wasOrphaned) consume(event);
+      syncBlockers();
     };
     const onTouchCancel = (event: TouchEvent) => {
       const active = isScreenCleaningActive();
@@ -172,6 +227,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
         wasOrphaned = removeContact(`touch:${touch.identifier}`) || wasOrphaned;
       }
       if (active || wasOrphaned) consume(event);
+      syncBlockers();
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -193,6 +249,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
         requestScreenCleaningExit();
       }
       if (active) consume(event);
+      syncBlockers();
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -201,6 +258,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       const wasOrphaned = orphanedKeys.delete(contactId);
       removeContact(contactId);
       if (active || wasOrphaned) consume(event);
+      syncBlockers();
     };
 
     const onAnyInput = (event: Event) => {
@@ -218,6 +276,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       } else if (clickContactId && pendingTrailingClickIds.delete(clickContactId)) {
         consume(event);
       }
+      syncBlockers();
     };
     const isRelatedOrphanedTarget = (event: Event) => {
       const eventTarget = event.target;
@@ -289,6 +348,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
         }
         stalePhysicalContacts.clear();
         updateContacts(previousCount);
+        syncBlockers();
       }, LIFECYCLE_RECOVERY_MS);
     };
 
@@ -302,10 +362,12 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       } else {
         recoverStalePhysicalContacts();
       }
+      syncBlockers();
     };
     const onWindowBlur = () => {
       markPhysicalContactsStale();
       releaseKeyboardContacts();
+      syncBlockers();
     };
 
     const pointerEvents: Array<[string, EventListener]> = [
@@ -339,17 +401,50 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       ['keypress', onAnyInput],
     ];
 
-    for (const [type, listener] of pointerEvents) {
-      window.addEventListener(type, listener, { capture: true, passive: false });
+    const syncBlockers = () => {
+      const needed = isScreenCleaningActive() || hasQuarantinedEvents();
+      if (needed && !blockersInstalled) {
+        blockersInstalled = true;
+        for (const [type, listener] of pointerEvents) {
+          window.addEventListener(type, listener, { capture: true, passive: false });
+        }
+      } else if (!needed && blockersInstalled) {
+        blockersInstalled = false;
+        for (const [type, listener] of pointerEvents) {
+          window.removeEventListener(type, listener, true);
+        }
+      }
+    };
+    syncBlockersRef.current = syncBlockers;
+
+    const trackerEvents: Array<[string, EventListener]> = [
+      ['pointerdown', onTrackPointerDown as EventListener],
+      ['pointerup', onTrackPointerUp as EventListener],
+      ['pointercancel', onTrackPointerUp as EventListener],
+      ['mousedown', onTrackMouseDown as EventListener],
+      ['mouseup', onTrackMouseUp as EventListener],
+      ['touchstart', onTrackTouchStart as EventListener],
+      ['touchend', onTrackTouchEnd as EventListener],
+      ['touchcancel', onTrackTouchEnd as EventListener],
+      ['keydown', onTrackKeyDown as EventListener],
+      ['keyup', onTrackKeyUp as EventListener],
+    ];
+    for (const [type, listener] of trackerEvents) {
+      window.addEventListener(type, listener, { capture: true, passive: true });
     }
     window.addEventListener('blur', onWindowBlur, true);
     window.addEventListener('focus', recoverStalePhysicalContacts, true);
     window.addEventListener('pagehide', onWindowBlur, true);
     window.addEventListener('pageshow', recoverStalePhysicalContacts, true);
     document.addEventListener('visibilitychange', onVisibilityChange, true);
+    syncBlockers();
 
     return () => {
+      blockersInstalled = false;
       for (const [type, listener] of pointerEvents) {
+        window.removeEventListener(type, listener, true);
+      }
+      for (const [type, listener] of trackerEvents) {
         window.removeEventListener(type, listener, true);
       }
       window.removeEventListener('blur', onWindowBlur, true);
@@ -357,6 +452,7 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
       window.removeEventListener('pagehide', onWindowBlur, true);
       window.removeEventListener('pageshow', recoverStalePhysicalContacts, true);
       document.removeEventListener('visibilitychange', onVisibilityChange, true);
+      syncBlockersRef.current = () => {};
       clearFinishTimer();
       clearLifecycleRecoveryTimer();
       contacts.clear();
@@ -370,6 +466,17 @@ export function useScreenCleaningInputGuard(status: ScreenCleaningStatus): numbe
     // Listeners read the controller synchronously; status only matters for
     // scheduling the finish grace after a release or lifecycle event.
   }, []);
+
+  useLayoutEffect(() => {
+    syncBlockersRef.current();
+  }, [status]);
+
+  useLayoutEffect(() => {
+    const physicalCount = Array.from(contactsRef.current).filter(id =>
+      id.startsWith('pointer:') || id.startsWith('mouse:') || id.startsWith('touch:')
+    ).length;
+    setPhysicalContactCount(current => current === physicalCount ? current : physicalCount);
+  }, [status]);
 
   useLayoutEffect(() => {
     // Deadline expiry completes immediately when no contact is down. Early

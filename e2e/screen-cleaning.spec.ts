@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './helpers/test';
+import { openDock } from './helpers/dock';
 
 // This spec touches only the seeded test service. Never run it against a
 // household database; see e2e/calendar-geometry.spec.ts for the DB gate.
@@ -16,6 +17,14 @@ async function mockDeliberateModes(page: Page) {
   await page.route('**/api/babysitter-mode', route => route.fulfill({ json: inactive }));
 }
 
+async function openScreenCleaning(page: Page) {
+  await openDock(page);
+  await page.locator('[data-dock-more]').click();
+  const clean = page.locator('[data-dock-more-panel] [data-screen-job="clean"]');
+  await expect(clean).toBeVisible();
+  await clean.click();
+}
+
 for (const [orientation, viewport] of [
   ['landscape', { width: 1280, height: 720 }],
   ['portrait', { width: 900, height: 1600 }],
@@ -30,9 +39,7 @@ for (const [orientation, viewport] of [
       await mockDeliberateModes(page);
       await page.goto('/');
 
-      const trigger = page.getByRole('button', { name: 'Clean screen' });
-      await expect(trigger).toBeVisible();
-      await trigger.click();
+      await openScreenCleaning(page);
 
       const shield = page.getByRole('dialog', { name: 'Screen cleaning' });
       await expect(shield).toBeVisible();
@@ -72,7 +79,7 @@ for (const [orientation, viewport] of [
       await page.addInitScript(() => localStorage.setItem('prism-screensaver-timeout', '0'));
       await mockDeliberateModes(page);
       await page.goto('/');
-      await page.getByRole('button', { name: 'Clean screen' }).click();
+      await openScreenCleaning(page);
 
       const shield = page.getByRole('dialog', { name: 'Screen cleaning' });
       await expect(shield).toBeVisible();
@@ -86,7 +93,7 @@ for (const [orientation, viewport] of [
         await page.addInitScript(() => localStorage.setItem('prism-screensaver-timeout', '0'));
         await mockDeliberateModes(page);
         await page.goto('/');
-        await page.getByRole('button', { name: 'Clean screen' }).click();
+        await openScreenCleaning(page);
 
         const shield = page.getByRole('dialog', { name: 'Screen cleaning' });
         await expect(shield).toBeVisible();

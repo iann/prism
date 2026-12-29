@@ -35,7 +35,8 @@ import { AwayModeToggle } from '@/components/away-mode';
 import { BabysitterModeToggle } from '@/components/babysitter-mode';
 import { PerformanceModeBadge } from '@/components/layout/PerformanceModeBadge';
 import { useAutoHideUI } from '@/lib/hooks/useAutoHideUI';
-import { RefreshCw } from 'lucide-react';
+import { startScreenCleaning } from '@/lib/hooks/useScreenCleaning';
+import { Eraser, RefreshCw } from 'lucide-react';
 import { MORE_TILE } from '@/lib/constants/dock';
 import { reloadFresh } from '@/lib/utils/reloadFresh';
 
@@ -242,20 +243,20 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
   // Labelled, a job is a tile like every other in the More panel: the icon
   // above its name (#1006, #1257).
   const job = labelled
-    ? MORE_TILE
-    : 'p-2 rounded-md hover:bg-accent transition-colors';
+    ? cn(MORE_TILE, 'px-0.5!')
+    : 'wall-touch-control p-2 rounded-md hover:bg-accent transition-colors';
   return (
     <>
       {onEditClick && (
         <button onClick={onEditClick} className={job} aria-label="Edit layout" title={labelled ? undefined : 'Edit layout'} data-screen-job="edit">
           <GridEditIcon />
-          {labelled && <span>Edit layout</span>}
+          {labelled && <span className="whitespace-nowrap">Edit layout</span>}
         </button>
       )}
 
       <button onClick={() => void reloadFresh()} className={job} aria-label="Refresh page" title={labelled ? undefined : 'Reload'} data-screen-job="reload">
         <RefreshCw className="h-5 w-5" />
-        {labelled && <span>Reload</span>}
+        {labelled && <span className="whitespace-nowrap">Reload</span>}
       </button>
 
       <PerformanceModeBadge labelled={labelled} className={labelled ? job : undefined} />
@@ -263,6 +264,19 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
           screen", apart from the Babysitter page under "Pages" (#1014). */}
       <BabysitterModeToggle {...(labelled ? { showLabel: true, size: 'default' as const, className: job } : {})} data-screen-job="babysitter" />
       <AwayModeToggle {...(labelled ? { showLabel: true, size: 'default' as const, className: job } : {})} data-screen-job="away" />
+
+      <button
+        type="button"
+        onMouseDown={(e) => { e.stopPropagation(); }}
+        onClick={(e) => { e.stopPropagation(); startScreenCleaning(); }}
+        className={job}
+        aria-label="Clean screen"
+        title={labelled ? undefined : 'Clean screen'}
+        data-screen-job="clean"
+      >
+        <Eraser className="h-5 w-5" />
+        {labelled && <span className="whitespace-nowrap">Clean screen</span>}
+      </button>
 
       {onScreensaverClick && (
         <button
@@ -274,7 +288,7 @@ export function ScreenJobs({ onEditClick, onScreensaverClick, labelled = false }
           data-screen-job="screensaver"
         >
           <ScreensaverIcon />
-          {labelled && <span>Idle now</span>}
+          {labelled && <span className="whitespace-nowrap">Idle now</span>}
         </button>
       )}
     </>

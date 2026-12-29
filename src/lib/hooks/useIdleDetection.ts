@@ -32,7 +32,9 @@ function getLastActivity(): number {
 /** How long after a waking touch its follow-on events are still that tap's. */
 export const WAKE_TAP_MS = 600;
 
-const TAP_TAIL = ['pointerup', 'mousedown', 'mouseup', 'click'] as const;
+const TAP_TAIL = ['pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu'] as const;
+
+let activeSwallow: (() => void) | null = null;
 
 /**
  * Stop the rest of a tap that only wakes something (its pointerup, compatibility mouse events
@@ -41,17 +43,31 @@ const TAP_TAIL = ['pointerup', 'mousedown', 'mouseup', 'click'] as const;
  */
 export function swallowRestOfTap() {
   if (typeof window === 'undefined') return;
+  // One suppressor at a time: replacing the previous one keeps stacked wake
+  // handlers from installing duplicate capture listeners or swallowing the
+  // click of the next deliberate tap.
+  activeSwallow?.();
+  let timer: ReturnType<typeof setTimeout> | null = null;
   const swallow = (e: Event) => {
     e.preventDefault();
     e.stopPropagation();
     if (e.type === 'click') stop();
   };
+  // A fresh pointerdown is a new tap; never eat it.
+  const cancelOnNextPointerDown = (e: Event) => {
+    if (e.type === 'pointerdown') stop();
+  };
   const stop = () => {
-    clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
     TAP_TAIL.forEach((t) => window.removeEventListener(t, swallow, true));
+    window.removeEventListener('pointerdown', cancelOnNextPointerDown, true);
+    if (activeSwallow === stop) activeSwallow = null;
   };
   TAP_TAIL.forEach((t) => window.addEventListener(t, swallow, true));
-  const timer = setTimeout(stop, WAKE_TAP_MS);
+  window.addEventListener('pointerdown', cancelOnNextPointerDown, true);
+  timer = setTimeout(stop, WAKE_TAP_MS);
+  activeSwallow = stop;
 }
 
 export function useIdleDetection(initialTimeout?: number) {
@@ -60,6 +76,7 @@ export function useIdleDetection(initialTimeout?: number) {
   const [timeout, setTimeoutValue] = useState(() => initialTimeout ?? getStoredTimeout());
   const [isIdle, setIsIdle] = useState(false);
   const forcedRef = useRef(false);
+  const forcedOpenedRef = useRef(false);
   const isIdleRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const awayModeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -101,9 +118,6 @@ export function useIdleDetection(initialTimeout?: number) {
 
   // Dismiss idle state on deliberate interaction (click, keydown, touch)
   const dismissIdle = useCallback(() => {
-    if (!forcedRef.current) {
-      setIsIdle(false);
-    }
     // After forceIdle, first deliberate interaction clears the flag,
     // second one actually dismisses. This prevents the mouseup from
     // the screensaver button from immediately dismissing.
@@ -111,6 +125,7 @@ export function useIdleDetection(initialTimeout?: number) {
       forcedRef.current = false;
       return;
     }
+    forcedOpenedRef.current = false;
     setIsIdle(false);
     resetTimer();
   }, [resetTimer]);
@@ -137,6 +152,7 @@ export function useIdleDetection(initialTimeout?: number) {
 
   const forceIdle = useCallback(() => {
     forcedRef.current = true;
+    forcedOpenedRef.current = true;
     if (timerRef.current) clearTimeout(timerRef.current);
     setIsIdle(true);
   }, []);
@@ -168,21 +184,21 @@ export function useIdleDetection(initialTimeout?: number) {
       if (target && typeof target.closest === 'function' && target.closest('[data-screensaver-keep]')) {
         return;
       }
-      // A touch that wakes the screen ends on whatever is under the finger,
-      // because the overlay is gone before the touch is over. Without this
+      // A press that wakes the screen ends on whatever is under the finger,
+      // because the overlay is gone before the press is over. Without this
       // the same tap that woke the wall also checked off a task (#1112).
-      if (e.type === 'touchstart' && isIdleRef.current && !forcedRef.current) {
+      if (isIdleRef.current && !forcedRef.current && e.type === 'pointerdown' && !forcedOpenedRef.current) {
         swallowRestOfTap();
       }
       dismissIdle();
     };
-    const dismissEvents = ['mousedown', 'keydown', 'touchstart'] as const;
-    // Passive: none of these call preventDefault, and a non-passive touchstart
-    // on window makes the browser wait on JS before it can scroll. Every other
-    // activity hook in the codebase already does this.
-    dismissEvents.forEach((e) => window.addEventListener(e, maybeDismiss, { passive: true }));
+    // One pointerdown covers mouse, touch and pen. Capture keeps the wake and
+    // tap-tail suppression ahead of controls that stop propagation.
+    window.addEventListener('pointerdown', maybeDismiss, { capture: true, passive: true });
+    window.addEventListener('keydown', maybeDismiss, { passive: true });
     return () => {
-      dismissEvents.forEach((e) => window.removeEventListener(e, maybeDismiss));
+      window.removeEventListener('pointerdown', maybeDismiss, true);
+      window.removeEventListener('keydown', maybeDismiss);
     };
   }, [dismissIdle]);
 
@@ -215,6 +231,7 @@ export function useIdleDetection(initialTimeout?: number) {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
       forcedRef.current = false;
+      forcedOpenedRef.current = false;
       setIsIdle(false);
     } else if (!(isPWA && !isNamedScreen())) {
       restartCountdown();

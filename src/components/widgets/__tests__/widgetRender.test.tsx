@@ -239,6 +239,10 @@ describe('TasksWidget', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit task' }));
     expect(onTaskClick).toHaveBeenCalledTimes(1);
     expect(onTaskToggle).toHaveBeenCalledTimes(1);
+
+    // The edit target sits beside the row target, not inside it.
+    const row = screen.getByText('Buy milk').closest('[role="button"]')!;
+    expect(row.contains(screen.getByRole('button', { name: 'Edit task' }))).toBe(false);
   });
 
   // #1445: the widget caps its list, so the order decides what is seen.
@@ -310,6 +314,10 @@ describe('ChoresWidget tap to complete', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit chore' }));
     expect(onChoreClick).toHaveBeenCalledTimes(1);
     expect(onChoreComplete).toHaveBeenCalledTimes(1);
+
+    // The edit target sits beside the row target, not inside it.
+    const row = screen.getByText('Vacuum').closest('[role="button"]')!;
+    expect(row.contains(screen.getByRole('button', { name: 'Edit chore' }))).toBe(false);
   });
 });
 

@@ -78,7 +78,7 @@ describe('away mode auto-activation', () => {
     renderHook(() => useIdleDetection());
     window.localStorage.setItem(LAST_ACTIVITY, String(Date.now() - 30 * HOUR));
 
-    act(() => { inner.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+    act(() => { inner.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
 
     const stamp = Number(window.localStorage.getItem(LAST_ACTIVITY));
     expect(Date.now() - stamp).toBeLessThan(2000);
@@ -96,7 +96,7 @@ describe('away mode auto-activation', () => {
     act(() => { window.dispatchEvent(new Event('prism:screensaver')); });
     expect(result.current.isIdle).toBe(true);
 
-    act(() => { inner.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+    act(() => { inner.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
 
     expect(result.current.isIdle).toBe(true);
     document.body.innerHTML = '';

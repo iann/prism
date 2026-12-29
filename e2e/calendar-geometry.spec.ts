@@ -725,9 +725,10 @@ test.describe('busy days page on the wall', () => {
     // Six events exceed the measured capacity but keep the full page cycle short.
     const titles = Array.from({ length: 6 }, (_, i) => `Paged e2e ${tag} ${i + 1}`);
     const layout = await (await page.request.post('/api/layouts', {
-      // Month is unavailable below 24 grid rows; shorter cells silently fall
-      // back to Agenda and never render the day-page controls this checks.
-      data: { name: `Paging e2e ${Date.now()}`, widgets: [{ i: 'calendar', x: 0, y: 0, w: 32, h: 24 }] },
+      // Month is unavailable below 24 grid rows; 28 leaves room in each cell
+      // for one wall-height event card as well as the day number, so a page
+      // holds at least one event and the day-page controls this checks render.
+      data: { name: `Paging e2e ${Date.now()}`, widgets: [{ i: 'calendar', x: 0, y: 0, w: 32, h: 28 }] },
     })).json();
     try {
       const fixtureEvents = titles.map((title, i) => {
@@ -942,9 +943,9 @@ test.describe('agenda widget starts at the next event', () => {
       data: { name: `Agenda next e2e ${Date.now()}`, widgets: [
         // See-through (#1550): the pinned day heading has no band of its own.
         // The taller personal tile keeps the event in progress in view.
-        { i: 'calendar', x: 0, y: 0, w: 12, h: 12, visible: true, backgroundColor: 'transparent' },
+        { i: 'calendar', x: 0, y: 0, w: 12, h: 14, visible: true, backgroundColor: 'transparent' },
         { i: 'clock', x: 12, y: 0, w: 36, h: 32, visible: true },
-        { i: 'messages', x: 0, y: 12, w: 12, h: 20, visible: true },
+        { i: 'messages', x: 0, y: 14, w: 12, h: 18, visible: true },
       ] },
     })).json();
     try {

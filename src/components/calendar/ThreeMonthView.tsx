@@ -159,6 +159,7 @@ function MiniMonth({
                 <div
                   key={dayIndex}
                   data-three-month-day={format(date, 'yyyy-MM-dd')}
+                  data-takes-taps
                   onClick={() => onDateClick(date)}
                   className={cn(
                     'relative flex min-h-0 flex-col rounded text-xs cursor-pointer overflow-visible p-0.5',

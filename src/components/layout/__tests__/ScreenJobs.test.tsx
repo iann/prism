@@ -17,15 +17,18 @@ describe('ScreenJobs (#1006)', () => {
   it('as icons, every job carries its name as a tooltip and shows no text', () => {
     const { container } = render(<ScreenJobs onEditClick={() => {}} onScreensaverClick={() => {}} />);
     const all = jobs(container);
-    expect(all.map((j) => j.dataset.screenJob)).toEqual(['edit', 'reload', 'babysitter', 'away', 'screensaver']);
+    expect(all.map((j) => j.dataset.screenJob)).toEqual(['edit', 'reload', 'babysitter', 'away', 'clean', 'screensaver']);
     for (const j of all) {
       expect(j.getAttribute('title')).toBeTruthy();
       expect(j.textContent?.trim()).toBe('');
+    }
+    for (const name of ['edit', 'reload', 'clean', 'screensaver']) {
+      expect(all.find((j) => j.dataset.screenJob === name)?.className).toContain('wall-touch-control');
     }
   });
 
   it('labelled, every job shows its name', () => {
     render(<ScreenJobs labelled onEditClick={() => {}} onScreensaverClick={() => {}} />);
-    for (const name of ['Edit layout', 'Reload', 'Babysitter', 'Away', 'Idle now']) expect(screen.getByText(name)).toBeTruthy();
+    for (const name of ['Edit layout', 'Reload', 'Babysitter', 'Away', 'Clean screen', 'Idle now']) expect(screen.getByText(name)).toBeTruthy();
   });
 });

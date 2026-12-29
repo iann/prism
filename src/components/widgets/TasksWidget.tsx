@@ -157,7 +157,7 @@ export const TasksWidget = React.memo(function TasksWidget({
               e.stopPropagation();
               onAddClick();
             }}
-            className="h-8 w-8"
+            className="wall-touch-control h-8 w-8"
             aria-label="Add task"
           >
             <Plus className="h-4 w-4" />
@@ -172,7 +172,7 @@ export const TasksWidget = React.memo(function TasksWidget({
           message="No tasks for today"
           action={
             onAddClick && (
-              <Button size="sm" variant="outline" onClick={onAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={onAddClick}>
                 Add Task
               </Button>
             )
@@ -237,20 +237,24 @@ function TaskItem({
   // Tasks page and recipe ingredients do. Editing is the pencil.
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={completed}
-      onClick={onToggle}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
-      data-subtask={nested || undefined}
       className={cn(
-        'flex items-start gap-3 p-2 rounded-lg cursor-pointer select-none',
+        'flex items-start gap-1 rounded-lg select-none',
         nested && 'ml-5',
         'hover:bg-accent/50 transition-colors',
-        'touch-action-manipulation',
         completed && 'opacity-60'
       )}
     >
+      {/* The row's primary target and the pencil are siblings, so the edit
+          target sits beside the toggle instead of inside it. */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-pressed={completed}
+        data-subtask={nested || undefined}
+        onClick={onToggle}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
+        className="flex min-w-0 flex-1 items-start gap-3 p-2 cursor-pointer rounded-lg touch-action-manipulation"
+      >
       {/* Who it is for, in their colour, where the checkbox border used to show it. */}
       <span
         aria-hidden
@@ -309,13 +313,14 @@ function TaskItem({
           )}
         </div>
       </div>
+      </div>
 
       {onEdit && (
         <Button
           size="icon"
           variant="ghost"
-          className="h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
-          // The row crosses the task off, so the pencil must not also do that.
+          className="wall-touch-control relative z-10 mr-2 mt-2 h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
+          // The row's toggle is a sibling; stop the widget/card tap too.
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
           onKeyDown={(e) => e.stopPropagation()}
           aria-label="Edit task"

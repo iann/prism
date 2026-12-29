@@ -175,7 +175,7 @@ export const ChoresWidget = React.memo(function ChoresWidget({
               e.stopPropagation();
               onAddClick();
             }}
-            className="h-8 w-8"
+            className="wall-touch-control h-8 w-8"
             aria-label="Add chore"
           >
             <Plus className="h-4 w-4" />
@@ -190,7 +190,7 @@ export const ChoresWidget = React.memo(function ChoresWidget({
           message="No chores due today"
           action={
             onAddClick && (
-              <Button size="sm" variant="outline" onClick={onAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={onAddClick}>
                 Add Chore
               </Button>
             )
@@ -298,20 +298,24 @@ function ChoreItem({
   const complete = () => { if (!completing) onComplete(); };
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={isPendingApproval ? `Approve ${chore.title}` : `Complete ${chore.title}`}
-      aria-disabled={completing || undefined}
-      onClick={complete}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); complete(); } }}
       className={cn(
-        'flex items-start gap-3 p-2 rounded-lg cursor-pointer select-none',
+        'flex items-start gap-1 rounded-lg select-none',
         'hover:bg-accent/50 transition-colors',
-        'touch-action-manipulation',
         completing && 'opacity-60',
         isPendingApproval && 'bg-warning/10 border border-warning/30'
       )}
     >
+      {/* The row's primary target and the pencil are siblings, so the edit
+          target sits beside the toggle instead of inside it. */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={isPendingApproval ? `Approve ${chore.title}` : `Complete ${chore.title}`}
+        aria-disabled={completing || undefined}
+        onClick={complete}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); complete(); } }}
+        className="flex min-w-0 flex-1 items-start gap-3 p-2 cursor-pointer rounded-lg touch-action-manipulation"
+      >
       {/* Status, not a button: busy while completing, waiting for approval. */}
       {(completing || isPendingApproval) && (
         <span aria-hidden className={cn('mt-0.5 shrink-0', isPendingApproval ? 'text-warning' : 'text-muted-foreground')}>
@@ -417,13 +421,14 @@ function ChoreItem({
           )}
         </div>
       </div>
+      </div>
 
       {onEdit && (
         <Button
           size="icon"
           variant="ghost"
-          className="h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
-          // The row completes the chore, so the pencil must not also do that.
+          className="wall-touch-control relative z-10 mr-2 mt-2 h-7 w-7 shrink-0 text-muted-foreground opacity-60 hover:opacity-100"
+          // The row's toggle is a sibling; stop the widget/card tap too.
           onClick={(e) => { e.stopPropagation(); onEdit(); }}
           onKeyDown={(e) => e.stopPropagation()}
           aria-label="Edit chore"

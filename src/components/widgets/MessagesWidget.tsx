@@ -130,7 +130,7 @@ export const MessagesWidget = React.memo(function MessagesWidget({
               e.stopPropagation();
               onAddClick();
             }}
-            className="h-8 w-8"
+            className="wall-touch-control h-8 w-8"
             aria-label="Add message"
           >
             <Plus className="h-4 w-4" />
@@ -145,7 +145,7 @@ export const MessagesWidget = React.memo(function MessagesWidget({
           message="No messages yet"
           action={
             onAddClick && (
-              <Button size="sm" variant="outline" onClick={onAddClick}>
+              <Button size="sm" variant="outline" className="wall-touch-control-inline" onClick={onAddClick}>
                 Leave a Message
               </Button>
             )
@@ -206,7 +206,7 @@ function MessageItem({
     >
       {/* Header: Author and time */}
       <div className="flex items-center justify-between mb-1">
-        <button onClick={onClick} className="flex items-center gap-2 flex-1">
+        <button onClick={onClick} className="wall-touch-control-inline flex items-center gap-2 flex-1">
           <UserAvatar
             name={message.author.name}
             color={message.author.color}
@@ -231,7 +231,7 @@ function MessageItem({
                 e.stopPropagation();
                 onDelete();
               }}
-              className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-60 p-1 rounded hover:bg-destructive/20 transition-opacity"
+              className="wall-touch-control opacity-0 group-hover:opacity-100 pointer-coarse:opacity-60 p-1 rounded hover:bg-destructive/20 transition-opacity"
               title="Delete message"
               aria-label="Delete message"
             >
@@ -242,7 +242,7 @@ function MessageItem({
       </div>
 
       {/* Message content */}
-      <button onClick={onClick} className="w-full text-left">
+      <button onClick={onClick} className="wall-touch-control-inline w-full text-left">
         <p className="text-sm text-foreground">
           {message.message}
         </p>

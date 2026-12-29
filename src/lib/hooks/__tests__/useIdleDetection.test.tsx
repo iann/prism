@@ -28,7 +28,7 @@ import { useIdleDetection } from '../useIdleDetection';
 const openScreensaver = () => window.dispatchEvent(new Event('prism:screensaver'));
 
 /** A deliberate interaction, as the dismiss listeners see it. */
-const tap = () => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+const tap = () => window.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
 
 beforeEach(() => {
   mockIsPWA = false;
@@ -82,8 +82,8 @@ describe('useIdleDetection — dismissing what the button opened', () => {
     act(() => { openScreensaver(); });
 
     act(() => {
-      keeper.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-      keeper.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      keeper.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      keeper.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
     });
     expect(result.current.isIdle).toBe(true);
 
@@ -134,8 +134,9 @@ describe('useIdleDetection — going idle by itself in an installed app (#1156)'
 });
 
 describe('useIdleDetection — the tap that wakes the screen stops there (#1112)', () => {
-  /** A finger on a task row: the touch, then what the browser sends after it. */
+  /** A finger on a task row: the pointer event, then what the browser sends after it. */
   const fingerOn = (el: Element) => {
+    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     el.dispatchEvent(new Event('touchstart', { bubbles: true }));
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
@@ -169,6 +170,26 @@ describe('useIdleDetection — the tap that wakes the screen stops there (#1112)
     expect(toggled).not.toHaveBeenCalled();
   });
 
+  it('swallows the double-click and context menu tail of the waking tap', () => {
+    renderHook(() => useIdleDetection(mockTimeout));
+    goIdle();
+    const tail: string[] = [];
+    row.addEventListener('dblclick', () => tail.push('dblclick'));
+    row.addEventListener('contextmenu', () => tail.push('contextmenu'));
+    act(() => { row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); });
+
+    const dblclick = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+    const contextmenu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    act(() => {
+      row.dispatchEvent(dblclick);
+      row.dispatchEvent(contextmenu);
+    });
+
+    expect(dblclick.defaultPrevented).toBe(true);
+    expect(contextmenu.defaultPrevented).toBe(true);
+    expect(tail).toEqual([]);
+  });
+
   it('lets the next tap through once the waking tap is over', () => {
     const { result } = renderHook(() => useIdleDetection(mockTimeout));
     goIdle();
@@ -182,12 +203,40 @@ describe('useIdleDetection — the tap that wakes the screen stops there (#1112)
   it('lets a tap through when the waking tap sent no click', () => {
     const { result } = renderHook(() => useIdleDetection(mockTimeout));
     goIdle();
-    act(() => { row.dispatchEvent(new Event('touchstart', { bubbles: true })); });
+    act(() => { row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); });
     expect(result.current.isIdle).toBe(false);
 
     act(() => { jest.advanceTimersByTime(700); });
     row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(toggled).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a fresh pointerdown through inside the wake window after a tap with no click', () => {
+    const { result } = renderHook(() => useIdleDetection(mockTimeout));
+    goIdle();
+    act(() => { row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })); });
+    expect(result.current.isIdle).toBe(false);
+
+    act(() => {
+      row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(toggled).toHaveBeenCalled();
+  });
+
+  it('a mouse press that wakes the screen only wakes it', () => {
+    const { result } = renderHook(() => useIdleDetection(mockTimeout));
+    goIdle();
+    act(() => {
+      row.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(result.current.isIdle).toBe(false);
+    expect(toggled).not.toHaveBeenCalled();
   });
 
   it('leaves taps alone while the screen is awake', () => {

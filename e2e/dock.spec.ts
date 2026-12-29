@@ -296,10 +296,14 @@ test.describe('the dock on the wall', () => {
       expect(jobs.find((j) => j.job === 'babysitter')!.text).toBe('Babysitter mode');
       expect(jobs.find((j) => j.job === 'away')!.text).toBe('Away mode');
       expect(new Set(jobs.map((j) => j.h)).size, `one height for every job: ${JSON.stringify(jobs)}`).toBe(1);
-      // Tiles like the pages (#1006): five a row, each job's icon above its name.
-      for (const grid of ['[data-dock-more-grid]', '[data-dock-jobs-grid]', '[data-dock-prism-grid]']) {
+      // Tiles like the pages (#1006): five a row, and this screen's six jobs on one row too.
+      for (const [grid, expected] of [
+        ['[data-dock-more-grid]', 5],
+        ['[data-dock-jobs-grid]', 6],
+        ['[data-dock-prism-grid]', 5],
+      ] as const) {
         const cols = await panel.locator(grid).evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
-        expect(cols, `${grid}: five a row`).toBe(5);
+        expect(cols, `${grid}: ${expected} a row`).toBe(expected);
       }
       const stacked = await panel.locator('[data-screen-job]').evaluateAll((els) => els.map((e) => {
         const icon = e.querySelector('svg')!.getBoundingClientRect();

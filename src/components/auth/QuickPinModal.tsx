@@ -289,11 +289,11 @@ export function QuickPinModal({
         <CookiesBlockedNotice />
 
         {/* Content — CSS grid stacking: both views share one cell so card never resizes */}
-        <div className="grid">
+        <div className="grid grid-cols-1">
 
           {/* PIN entry — always rendered (sets card height), fades out when member selection is active */}
           <div className={cn(
-            '[grid-area:1/1] text-center transition-opacity duration-150',
+            '[grid-area:1/1] min-w-0 text-center transition-opacity duration-150',
             !selectedMember && 'opacity-0 pointer-events-none'
           )}>
             {/* Avatar section — invisible placeholder when no member yet, so height is stable */}
@@ -355,7 +355,7 @@ export function QuickPinModal({
 
           {/* Member selection — overlays same grid cell, centered vertically, fades out when PIN is active */}
           <div className={cn(
-            '[grid-area:1/1] flex flex-col justify-center text-center transition-opacity duration-150',
+            '[grid-area:1/1] flex min-w-0 flex-col justify-center text-center transition-opacity duration-150',
             selectedMember && 'opacity-0 pointer-events-none'
           )}>
             {loadingMembers ? (

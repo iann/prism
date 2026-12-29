@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './helpers/test';
 import { waitForQuiet } from './helpers/network';
 import { getSeededParentId } from './helpers/auth';
+import { openDock } from './helpers/dock';
 import { TODAY_TEMPLATE } from '../src/lib/constants/layoutTemplates';
 import { deleteLayout } from './helpers/cleanup';
 
@@ -35,9 +36,15 @@ test('every control on the wall is a 44px target on a touch screen', async ({ pl
       await page.goto(url);
       await expect(page.locator('.widget-cell, [data-today-scene]').first()).toBeVisible({ timeout: 60_000 });
       await waitForQuiet(page).catch(() => {});
-      await page.mouse.click(960, 540); // wake the dock, so its buttons are measured too
-      await page.waitForTimeout(600);
       expect(await undersized(page), `on ${url}`).toEqual([]);
+
+      await openDock(page, { touch: true });
+      expect(await undersized(page), `in the dock on ${url}`).toEqual([]);
+
+      await page.locator('[data-dock-more]').click();
+      await expect(page.locator('[data-dock-more-panel]')).toBeVisible();
+      expect(await undersized(page), `in More on ${url}`).toEqual([]);
+      await page.keyboard.press('Escape');
     }
   } finally {
     await deleteLayout(page, layout.id);
