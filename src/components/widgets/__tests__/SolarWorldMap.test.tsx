@@ -342,13 +342,17 @@ describe('SolarWorldMap display', () => {
     expect(display.lastElementChild).toBe(screen.getByTestId('solar-horizon-ruler'));
   });
 
-  it('falls back to on-map axis labels without rendering the footer ruler', () => {
+  it('falls back to bottom-edge on-map labels with leaders up to the horizon crossings', () => {
     const location = { lat: 42.36, lon: -71.06 };
     const instant = Date.parse('2026-06-21T16:00:00Z');
     const day = getSolarDay(solarDayKey(instant, location.lon), location);
+    const xForTime = (time: number) =>
+      (24 + (952 * (time - (day.noon - DAY_MS / 2))) / DAY_MS).toFixed(2);
     render(<SolarWorldMap compact fill {...location} time={instant} sunTimes="on-map" />);
 
     const display = screen.getByTestId('solar-display');
+    const sunriseX = xForTime(day.times.sunrise!.getTime());
+    const sunsetX = xForTime(day.times.sunset!.getTime());
     expect(display.getAttribute('data-sun-times')).toBe('on-map');
     expect(display.lastElementChild).toBe(screen.getByTestId('solar-map-compact-visual'));
     expect(screen.queryByTestId('solar-horizon-ruler')).toBeNull();
@@ -361,6 +365,26 @@ describe('SolarWorldMap display', () => {
     );
     expect(screen.getByTestId('solar-axis-duration').textContent).toContain('daylight');
     expect(screen.getByTestId('solar-daylight-rail')).toBeTruthy();
+
+    expect(screen.getByTestId('solar-axis-sunrise-time').getAttribute('y')).toBe(
+      String(MAP_HEIGHT - 16)
+    );
+    expect(screen.getByTestId('solar-axis-sunset-time').getAttribute('y')).toBe(
+      String(MAP_HEIGHT - 16)
+    );
+    expect(screen.getByTestId('solar-axis-duration').getAttribute('y')).toBe(
+      String(MAP_HEIGHT - 16)
+    );
+    const riseLeader = screen.getByTestId('solar-axis-sunrise-leader');
+    const setLeader = screen.getByTestId('solar-axis-sunset-leader');
+    expect(riseLeader.getAttribute('x1')).toBe(sunriseX);
+    expect(riseLeader.getAttribute('x2')).toBe(sunriseX);
+    expect(riseLeader.getAttribute('y1')).toBe(String(MAP_HEIGHT / 2));
+    expect(riseLeader.getAttribute('y2')).toBe(String(MAP_HEIGHT - 48));
+    expect(setLeader.getAttribute('x1')).toBe(sunsetX);
+    expect(setLeader.getAttribute('x2')).toBe(sunsetX);
+    expect(setLeader.getAttribute('y1')).toBe(String(MAP_HEIGHT / 2));
+    expect(setLeader.getAttribute('y2')).toBe(String(MAP_HEIGHT - 48));
   });
 
   it('drops the centered day length when a short winter span crowds the ruler', () => {
