@@ -26,6 +26,10 @@ const DEFAULT_LOCATION = { lat: 41.8781, lon: -87.6298 };
 export const COMPACT_SOLAR_MAP_ASPECT_RATIO = 2.5;
 /** Keep in sync with .horizonRuler in SolarWorldMap.module.css. */
 export const COMPACT_SOLAR_RULER_HEIGHT = 29;
+// Condensed on-map times sit along the bottom edge with leaders up to the
+// horizon crossings, and the day length sits between them.
+const AXIS_FOOTER_BASELINE = MAP_HEIGHT - 16;
+const AXIS_LEADER_BOTTOM = AXIS_FOOTER_BASELINE - 32;
 export type SolarSunTimesLayout = 'ruler' | 'on-map';
 // Keep the tile an exact divisor of the map width so the dot phase wraps
 // seamlessly when the map crosses the date line.
@@ -502,11 +506,20 @@ function SolarMapDrawing({
       : null;
   const axisDurationMatch = daylightDurationLabel.match(/^(\d+h(?:\s\d+m)?)\s(.+)$/);
   const axisLabelX = (x: number) => Math.max(70, Math.min(MAP_WIDTH - 70, x));
+  const axisHasTimes =
+    hasDaylightWindow &&
+    sunriseX !== null &&
+    sunsetX !== null &&
+    Boolean(axisSunriseText) &&
+    Boolean(axisSunsetText);
+  const showAxisDuration =
+    !axisHasTimes ||
+    (sunriseX !== null && sunsetX !== null && sunsetX - sunriseX >= 300);
   const axisAriaLabel = showAxisLabels
     ? [
         hasDaylightWindow && axisSunriseText ? `Sunrise at ${axisSunriseText}` : null,
         hasDaylightWindow && axisSunsetText ? `Sunset at ${axisSunsetText}` : null,
-        daylightDurationLabel,
+        showAxisDuration ? daylightDurationLabel : null,
       ]
         .filter(Boolean)
         .join('; ')
@@ -557,6 +570,8 @@ function SolarMapDrawing({
         marker shows the current Sun position along the arc. A fine gold equator rail spans sunrise
         to sunset and fills with daylight progress, with matching ticks at the crossings. A slim
         ruler beneath the map puts each time below its crossing and day length in the middle.
+        When the times sit on the map itself, they rest along the bottom edge with leaders up to
+        their horizon crossings and day length between them.
       </desc>
       <defs>
         <clipPath id={`${id}-map`}>
@@ -889,9 +904,27 @@ function SolarMapDrawing({
                   axisSunriseText &&
                   axisSunsetText && (
                     <>
+                      <line
+                        x1={sunriseX.toFixed(2)}
+                        y1={MAP_HEIGHT / 2}
+                        x2={axisLabelX(sunriseX).toFixed(2)}
+                        y2={AXIS_LEADER_BOTTOM}
+                        className={styles.axisLeader}
+                        data-testid="solar-axis-sunrise-leader"
+                        aria-hidden="true"
+                      />
+                      <line
+                        x1={sunsetX.toFixed(2)}
+                        y1={MAP_HEIGHT / 2}
+                        x2={axisLabelX(sunsetX).toFixed(2)}
+                        y2={AXIS_LEADER_BOTTOM}
+                        className={styles.axisLeader}
+                        data-testid="solar-axis-sunset-leader"
+                        aria-hidden="true"
+                      />
                       <text
                         x={axisLabelX(sunriseX).toFixed(2)}
-                        y={MAP_HEIGHT / 2 + 27}
+                        y={AXIS_FOOTER_BASELINE}
                         textAnchor="middle"
                         className={styles.axisTime}
                         data-testid="solar-axis-sunrise-time"
@@ -900,7 +933,7 @@ function SolarMapDrawing({
                       </text>
                       <text
                         x={axisLabelX(sunsetX).toFixed(2)}
-                        y={MAP_HEIGHT / 2 + 27}
+                        y={AXIS_FOOTER_BASELINE}
                         textAnchor="middle"
                         className={styles.axisTime}
                         data-testid="solar-axis-sunset-time"
@@ -909,22 +942,24 @@ function SolarMapDrawing({
                       </text>
                     </>
                   )}
-                <text
-                  x={MAP_WIDTH / 2}
-                  y={MAP_HEIGHT * 0.79}
-                  textAnchor="middle"
-                  className={styles.axisDuration}
-                  data-testid="solar-axis-duration"
-                >
-                  {axisDurationMatch ? (
-                    <>
-                      <tspan className={styles.axisDurationValue}>{axisDurationMatch[1]}</tspan>{' '}
-                      {axisDurationMatch[2]}
-                    </>
-                  ) : (
-                    daylightDurationLabel
-                  )}
-                </text>
+                {showAxisDuration && (
+                  <text
+                    x={MAP_WIDTH / 2}
+                    y={AXIS_FOOTER_BASELINE}
+                    textAnchor="middle"
+                    className={styles.axisDuration}
+                    data-testid="solar-axis-duration"
+                  >
+                    {axisDurationMatch ? (
+                      <>
+                        <tspan className={styles.axisDurationValue}>{axisDurationMatch[1]}</tspan>{' '}
+                        {axisDurationMatch[2]}
+                      </>
+                    ) : (
+                      daylightDurationLabel
+                    )}
+                  </text>
+                )}
               </g>
             )}
             <g
