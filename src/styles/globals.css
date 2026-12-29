@@ -2710,6 +2710,7 @@ html[data-virtual-keyboard-open] [data-keyboard-aware-dialog] {
   .wall-display .widget-cell.idle-clear .wall-family-chip-active,
   .wall-display .widget-cell.idle-clear .wall-family-chip-active:hover {
     background-color: var(--wall-family-color) !important;
+    transition: none !important;
   }
 
   .dark .wall-display .wall-family-chip-active {
