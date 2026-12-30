@@ -33,9 +33,10 @@ to sunrise overnight, and the polar day/night state) in the middle. In a tight
 weather widget the footer gives way first: the map switches to condensed labels
 along its bottom edge, with fine leaders projecting up to the sunrise and sunset
 horizon crossings and the countdown between them, so forecast rows are kept,
-and only after that fallback can forecast days drop. The centered countdown
-hides whenever the horizontal space between the sunrise and sunset labels is
-too tight.
+and only after that fallback can forecast days drop. When the horizontal space
+between the sunrise and sunset labels is too tight — measured in the ruler, or
+for a short winter span on the map — the full countdown moves to its own
+centered lane just above the bottom edge instead of disappearing.
 
 SunCalc v2 provides apparent local elevations and refraction-adjusted rise/set
 times. The map uses the geometric terminator while local sunrise and sunset
