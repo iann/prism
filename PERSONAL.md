@@ -1464,6 +1464,16 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commit: 8f3da05c
 
+170. **Keep the solar countdown on short winter days**
+
+    When the full countdown to sunset or sunrise no longer fits between the
+    sunrise and sunset times — on a short winter span or in a narrow ruler —
+    it moves to its own centered lane above the bottom edge of the map instead
+    of disappearing. Both times stay in place, and the ruler keeps its normal
+    height.
+
+    Commit: 7e0b7390
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
