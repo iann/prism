@@ -1468,11 +1468,12 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     When the full countdown to sunset or sunrise no longer fits between the
     sunrise and sunset times — on a short winter span or in a narrow ruler —
-    it moves to its own centered lane above the bottom edge of the map instead
-    of disappearing. Both times stay in place, and the ruler keeps its normal
-    height.
+    it moves to its own centered lane inside the map instead of disappearing:
+    just above the bottom-edge times in the condensed layout, and lower near
+    the bottom edge in the footer-ruler layout. Both times stay in place, and
+    the ruler keeps its normal height.
 
-    Commit: 7e0b7390
+    Commits: 7e0b7390, 6099c2ad
 
 ## Superseded personal iterations
 
