@@ -426,7 +426,7 @@ export function NewYearCelebration({
 
       {actLabel ? (
         <div
-          className="absolute bottom-4 right-4 rounded-full border border-cyan-300/40 bg-slate-950/80 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-300"
+          className="absolute bottom-4 right-4 rounded-full border border-cyan-300/40 bg-slate-950/80 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-300"
           style={{
             opacity: blackoutOn ? 1 : 0,
             boxShadow: '0 0 14px rgba(34,211,238,0.22)',
