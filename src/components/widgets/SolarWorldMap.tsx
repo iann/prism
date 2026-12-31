@@ -28,10 +28,13 @@ export const COMPACT_SOLAR_MAP_ASPECT_RATIO = 2.5;
 export const COMPACT_SOLAR_RULER_HEIGHT = 29;
 // Condensed on-map times sit along the bottom edge with leaders up to the
 // horizon crossings, and the countdown sits between them. On tight days it
-// lifts into its own lane above the times instead of being dropped.
+// lifts into its own lane above the times instead of being dropped. The
+// footer-ruler layout has no on-map time row, so its lane sits lower, just
+// above Antarctica.
 const AXIS_FOOTER_BASELINE = MAP_HEIGHT - 16;
 const AXIS_LEADER_BOTTOM = AXIS_FOOTER_BASELINE - 32;
 const AXIS_LANE_BASELINE = AXIS_FOOTER_BASELINE - 43;
+const RULER_LANE_BASELINE = AXIS_FOOTER_BASELINE - 26;
 export type SolarSunTimesLayout = 'ruler' | 'on-map';
 // Keep the tile an exact divisor of the map width so the dot phase wraps
 // seamlessly when the map crosses the date line.
@@ -697,9 +700,10 @@ function SolarMapDrawing({
         to sunset and fills with daylight progress, with matching ticks at the crossings. A slim
         ruler beneath the map puts each time below its crossing and the countdown to sunset or
         sunrise in the middle. When the horizontal space between the two times is too tight, the
-        countdown moves to its own centered lane above the bottom edge instead of disappearing. When
-        the times sit on the map itself, they rest along the bottom edge with leaders up to their
-        horizon crossings, and a tight countdown takes the same upper lane above them.
+        countdown moves to its own centered lane inside the map instead of disappearing — above the
+        on-map times in the condensed layout, and lower near the bottom edge in the ruler layout.
+        When the times sit on the map itself, they rest along the bottom edge with leaders up to
+        their horizon crossings, and a tight countdown takes the same upper lane above them.
       </desc>
       <defs>
         <clipPath id={`${id}-map`}>
@@ -1147,7 +1151,7 @@ function SolarMapDrawing({
         <g data-testid="solar-ruler-duration-lane" role="group" aria-label={daylightDurationLabel}>
           <text
             x={MAP_WIDTH / 2}
-            y={AXIS_LANE_BASELINE}
+            y={RULER_LANE_BASELINE}
             textAnchor="middle"
             className={styles.axisDuration}
             data-testid="solar-ruler-duration-lane-text"

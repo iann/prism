@@ -36,7 +36,9 @@ horizon crossings and the countdown between them, so forecast rows are kept,
 and only after that fallback can forecast days drop. When the horizontal space
 between the sunrise and sunset labels is too tight — measured in the ruler, or
 for a short winter span on the map — the full countdown moves to its own
-centered lane just above the bottom edge instead of disappearing.
+centered lane inside the map instead of disappearing: just above the bottom
+labels in the condensed layout, and lower near the map's bottom edge in the
+footer-ruler layout.
 
 SunCalc v2 provides apparent local elevations and refraction-adjusted rise/set
 times. The map uses the geometric terminator while local sunrise and sunset

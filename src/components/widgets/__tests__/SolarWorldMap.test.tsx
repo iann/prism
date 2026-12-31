@@ -413,7 +413,7 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-ruler-sunset-time')).toBeTruthy();
     expect(screen.queryByTestId('solar-daylight-duration')).toBeNull();
     const lane = screen.getByTestId('solar-ruler-duration-lane-text');
-    expect(lane.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 43));
+    expect(lane.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 26));
     expect(lane.textContent).toMatch(/\d+(?:h(?:\s\d+m)?|m) until (sunrise|sunset)/);
   });
 
@@ -547,7 +547,7 @@ describe('SolarWorldMap display', () => {
         'until sunset'
       );
       const lane = screen.getByTestId('solar-ruler-duration-lane-text');
-      expect(lane.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 43));
+      expect(lane.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 26));
       expect(lane.textContent).toContain('until sunset');
       expect(screen.getByTestId('solar-ruler-duration-lane').getAttribute('aria-label')).toContain(
         'until sunset'
