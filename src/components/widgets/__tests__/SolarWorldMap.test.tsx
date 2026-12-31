@@ -284,7 +284,9 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-daylight-duration').textContent).toBe('1h until sunrise');
 
     const afterSunset = day.times.sunset!.getTime() + 60 * 60_000;
-    const tomorrowKey = new Date(Date.parse(`${solarDayKey(afterSunset, location.lon)}T12:00:00Z`) + DAY_MS)
+    const tomorrowKey = new Date(
+      Date.parse(`${solarDayKey(afterSunset, location.lon)}T12:00:00Z`) + DAY_MS
+    )
       .toISOString()
       .slice(0, 10);
     const nextSunrise = getSolarDay(tomorrowKey, location).times.sunrise!.getTime();
@@ -402,7 +404,7 @@ describe('SolarWorldMap display', () => {
     expect(setLeader.getAttribute('y2')).toBe(String(MAP_HEIGHT - 48));
   });
 
-  it('drops the centered day length when a short winter span crowds the ruler', () => {
+  it('lands the countdown in an upper lane when a short winter span crowds the ruler', () => {
     render(
       <SolarWorldMap lat={64.1466} lon={-21.9426} time={Date.parse('2026-12-21T12:00:00Z')} />
     );
@@ -410,6 +412,36 @@ describe('SolarWorldMap display', () => {
     expect(screen.getByTestId('solar-ruler-sunrise-time')).toBeTruthy();
     expect(screen.getByTestId('solar-ruler-sunset-time')).toBeTruthy();
     expect(screen.queryByTestId('solar-daylight-duration')).toBeNull();
+    const lane = screen.getByTestId('solar-ruler-duration-lane-text');
+    expect(lane.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 43));
+    expect(lane.textContent).toMatch(/\d+(?:h(?:\s\d+m)?|m) until (sunrise|sunset)/);
+  });
+
+  it('keeps the on-map countdown in an upper lane on a short winter span', () => {
+    render(
+      <SolarWorldMap
+        compact
+        fill
+        lat={64.1466}
+        lon={-21.9426}
+        time={Date.parse('2026-12-21T12:00:00Z')}
+        sunTimes="on-map"
+      />
+    );
+
+    expect(screen.getByTestId('solar-axis-sunrise-time').getAttribute('y')).toBe(
+      String(MAP_HEIGHT - 16)
+    );
+    expect(screen.getByTestId('solar-axis-sunset-time').getAttribute('y')).toBe(
+      String(MAP_HEIGHT - 16)
+    );
+    const duration = screen.getByTestId('solar-axis-duration');
+    expect(duration.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 43));
+    expect(duration.getAttribute('data-solar-lane')).toBe('upper');
+    expect(duration.textContent).toMatch(/\d+(?:h(?:\s\d+m)?|m) until (sunrise|sunset)/);
+    expect(screen.getByTestId('solar-axis-annotations').getAttribute('aria-label')).toMatch(
+      /until (sunrise|sunset)/
+    );
   });
 
   it('bolds minute-only countdown values under one hour', () => {
@@ -437,33 +469,87 @@ describe('SolarWorldMap display', () => {
     );
   });
 
-  it('hides the ruler countdown when measured rendered widths collide', () => {
+  it('moves the ruler countdown to an upper lane when measured rendered widths collide', () => {
     const rectSpy = jest
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
         const testId = this.getAttribute('data-testid');
         if (testId === 'solar-horizon-ruler') {
-          return { left: 0, right: 320, width: 320, top: 0, bottom: 29, height: 29, x: 0, y: 0, toJSON: () => ({}) };
+          return {
+            left: 0,
+            right: 320,
+            width: 320,
+            top: 0,
+            bottom: 29,
+            height: 29,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
         }
         if (testId === 'solar-ruler-sunrise-time') {
-          return { left: 65, right: 118, width: 53, top: 14, bottom: 27, height: 13, x: 65, y: 14, toJSON: () => ({}) };
+          return {
+            left: 65,
+            right: 118,
+            width: 53,
+            top: 14,
+            bottom: 27,
+            height: 13,
+            x: 65,
+            y: 14,
+            toJSON: () => ({}),
+          };
         }
         if (testId === 'solar-ruler-sunset-time') {
-          return { left: 202, right: 255, width: 53, top: 14, bottom: 27, height: 13, x: 202, y: 14, toJSON: () => ({}) };
+          return {
+            left: 202,
+            right: 255,
+            width: 53,
+            top: 14,
+            bottom: 27,
+            height: 13,
+            x: 202,
+            y: 14,
+            toJSON: () => ({}),
+          };
         }
         if (testId === 'solar-daylight-duration') {
-          return { left: 105, right: 215, width: 110, top: 14, bottom: 26, height: 12, x: 105, y: 14, toJSON: () => ({}) };
+          return {
+            left: 105,
+            right: 215,
+            width: 110,
+            top: 14,
+            bottom: 26,
+            height: 12,
+            x: 105,
+            y: 14,
+            toJSON: () => ({}),
+          };
         }
-        return { left: 0, right: 0, width: 0, top: 0, bottom: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+        return {
+          left: 0,
+          right: 0,
+          width: 0,
+          top: 0,
+          bottom: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
       });
     try {
-      render(
-        <SolarWorldMap lat={42.36} lon={-71.06} time={Date.parse('2026-06-21T16:00:00Z')} />
-      );
+      render(<SolarWorldMap lat={42.36} lon={-71.06} time={Date.parse('2026-06-21T16:00:00Z')} />);
       const duration = screen.getByTestId('solar-daylight-duration');
       expect(duration.style.visibility).toBe('hidden');
       expect(duration.getAttribute('aria-hidden')).toBe('true');
       expect(screen.getByTestId('solar-horizon-ruler').getAttribute('aria-label')).not.toContain(
+        'until sunset'
+      );
+      const lane = screen.getByTestId('solar-ruler-duration-lane-text');
+      expect(lane.getAttribute('y')).toBe(String(MAP_HEIGHT - 16 - 43));
+      expect(lane.textContent).toContain('until sunset');
+      expect(screen.getByTestId('solar-ruler-duration-lane').getAttribute('aria-label')).toContain(
         'until sunset'
       );
     } finally {
@@ -561,9 +647,9 @@ describe('SolarWorldMap display', () => {
       expect(screen.getByTestId(`world-map-fill-${band}`)).toBeTruthy();
     });
     expect(banded.container.querySelector('[data-testid^="world-map-dots-"]')).toBeNull();
-    expect(banded.container.querySelectorAll('[data-testid="world-map-coastline"] path')).toHaveLength(
-      3
-    );
+    expect(
+      banded.container.querySelectorAll('[data-testid="world-map-coastline"] path')
+    ).toHaveLength(3);
 
     banded.unmount();
 

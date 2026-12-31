@@ -199,7 +199,8 @@
   font-size: 13px;
 }
 /* Fallback when a footer would cost a forecast row: the same times sit along
-   the map's bottom edge, with leaders projecting up to their horizon crossings. */
+   the map's bottom edge, with leaders projecting up to their horizon crossings.
+   A tight countdown lifts into its own lane above the bottom row. */
 .axisLeader {
   fill: none;
   stroke: color-mix(in srgb, var(--solar-sun) 62%, transparent);

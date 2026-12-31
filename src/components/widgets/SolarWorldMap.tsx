@@ -27,9 +27,11 @@ export const COMPACT_SOLAR_MAP_ASPECT_RATIO = 2.5;
 /** Keep in sync with .horizonRuler in SolarWorldMap.module.css. */
 export const COMPACT_SOLAR_RULER_HEIGHT = 29;
 // Condensed on-map times sit along the bottom edge with leaders up to the
-// horizon crossings, and the countdown sits between them.
+// horizon crossings, and the countdown sits between them. On tight days it
+// lifts into its own lane above the times instead of being dropped.
 const AXIS_FOOTER_BASELINE = MAP_HEIGHT - 16;
 const AXIS_LEADER_BOTTOM = AXIS_FOOTER_BASELINE - 32;
+const AXIS_LANE_BASELINE = AXIS_FOOTER_BASELINE - 43;
 export type SolarSunTimesLayout = 'ruler' | 'on-map';
 // Keep the tile an exact divisor of the map width so the dot phase wraps
 // seamlessly when the map crosses the date line.
@@ -236,6 +238,10 @@ type HorizonGeometry = {
 // Minimum sunrise-to-sunset span (in MAP_WIDTH SVG units) required to keep the
 // centered countdown clear of the sunrise and sunset labels.
 const MIN_DURATION_SPAN = 340;
+
+function daylightSpanFits(sunriseX: number | null, sunsetX: number | null) {
+  return sunriseX !== null && sunsetX !== null && sunsetX - sunriseX >= MIN_DURATION_SPAN;
+}
 // Minimum horizontal gap (px) between the ruler's time labels and the centered
 // countdown when measured at the actual rendered width.
 const RULER_LABEL_GAP_PX = 10;
@@ -347,11 +353,13 @@ function SolarHorizonRuler({
   day,
   timeFormat,
   timeZone,
+  onInlineDurationChange,
 }: {
   horizon: HorizonGeometry;
   day: SolarDay;
   timeFormat: TimeFormat;
   timeZone?: string;
+  onInlineDurationChange?: (inline: boolean) => void;
 }) {
   const {
     sunriseX,
@@ -378,10 +386,9 @@ function SolarHorizonRuler({
     hasTimes && sunsetDate
       ? formatDisplayTime(sunsetDate.getTime(), timeFormat, {}, timeZone)
       : null;
-  // On very short winter days the two times crowd the centered countdown.
-  const hasDurationSpan =
-    !hasTimes ||
-    (sunsetX !== null && sunriseX !== null && sunsetX - sunriseX >= MIN_DURATION_SPAN);
+  // On very short winter days the two times crowd the centered countdown, so
+  // it lifts into its own lane above the map's bottom edge.
+  const hasDurationSpan = !hasTimes || daylightSpanFits(sunriseX, sunsetX);
   const rulerRef = React.useRef<HTMLDivElement>(null);
   const riseTimeRef = React.useRef<HTMLSpanElement>(null);
   const setTimeRef = React.useRef<HTMLSpanElement>(null);
@@ -426,6 +433,9 @@ function SolarHorizonRuler({
   }, [hasTimes, hasDurationSpan, riseText, setText, daylightDurationLabel]);
 
   const showDuration = hasDurationSpan && (!hasTimes || durationFits);
+  React.useLayoutEffect(() => {
+    onInlineDurationChange?.(showDuration);
+  }, [showDuration, onInlineDurationChange]);
   const durationParts = splitSunLabel(daylightDurationLabel);
   const style = {
     '--solar-rise-x': `${(((sunriseX ?? 0) / MAP_WIDTH) * 100).toFixed(3)}%`,
@@ -520,6 +530,7 @@ function SolarMapDrawing({
   showArc,
   arcStyle = 'quiet',
   mapStyle = 'banded',
+  rulerDurationInline,
 }: {
   time: number;
   location: Coordinates;
@@ -533,6 +544,7 @@ function SolarMapDrawing({
   showArc: boolean;
   arcStyle: SolarArcStyle;
   mapStyle: SolarMapStyle;
+  rulerDurationInline: boolean;
 }) {
   const {
     sunriseMs,
@@ -617,14 +629,23 @@ function SolarMapDrawing({
     sunsetX !== null &&
     Boolean(axisSunriseText) &&
     Boolean(axisSunsetText);
-  const showAxisDuration =
-    !axisHasTimes ||
-    (sunriseX !== null && sunsetX !== null && sunsetX - sunriseX >= MIN_DURATION_SPAN);
+  const showAxisDuration = !axisHasTimes || daylightSpanFits(sunriseX, sunsetX);
+  const showAxisDurationLane = axisHasTimes && !showAxisDuration;
+  const showRulerDurationLane =
+    sunTimes === 'ruler' && showArc && hasDaylightWindow && !rulerDurationInline;
+  const axisDurationContent = axisDurationParts ? (
+    <>
+      <tspan className={styles.axisDurationValue}>{axisDurationParts.value}</tspan>{' '}
+      {axisDurationParts.suffix}
+    </>
+  ) : (
+    daylightDurationLabel
+  );
   const axisAriaLabel = showAxisLabels
     ? [
         hasDaylightWindow && axisSunriseText ? `Sunrise at ${axisSunriseText}` : null,
         hasDaylightWindow && axisSunsetText ? `Sunset at ${axisSunsetText}` : null,
-        showAxisDuration ? daylightDurationLabel : null,
+        showAxisDuration || showAxisDurationLane ? daylightDurationLabel : null,
       ]
         .filter(Boolean)
         .join('; ')
@@ -675,8 +696,10 @@ function SolarMapDrawing({
         marker shows the current Sun position along the arc. A fine gold equator rail spans sunrise
         to sunset and fills with daylight progress, with matching ticks at the crossings. A slim
         ruler beneath the map puts each time below its crossing and the countdown to sunset or
-        sunrise in the middle. When the times sit on the map itself, they rest along the bottom
-        edge with leaders up to their horizon crossings and the countdown between them.
+        sunrise in the middle. When the horizontal space between the two times is too tight, the
+        countdown moves to its own centered lane above the bottom edge instead of disappearing. When
+        the times sit on the map itself, they rest along the bottom edge with leaders up to their
+        horizon crossings, and a tight countdown takes the same upper lane above them.
       </desc>
       <defs>
         <clipPath id={`${id}-map`}>
@@ -1054,15 +1077,21 @@ function SolarMapDrawing({
                     textAnchor="middle"
                     className={styles.axisDuration}
                     data-testid="solar-axis-duration"
+                    data-solar-lane="footer"
                   >
-                    {axisDurationParts ? (
-                      <>
-                        <tspan className={styles.axisDurationValue}>{axisDurationParts.value}</tspan>{' '}
-                        {axisDurationParts.suffix}
-                      </>
-                    ) : (
-                      daylightDurationLabel
-                    )}
+                    {axisDurationContent}
+                  </text>
+                )}
+                {showAxisDurationLane && (
+                  <text
+                    x={MAP_WIDTH / 2}
+                    y={AXIS_LANE_BASELINE}
+                    textAnchor="middle"
+                    className={styles.axisDuration}
+                    data-testid="solar-axis-duration"
+                    data-solar-lane="upper"
+                  >
+                    {axisDurationContent}
                   </text>
                 )}
               </g>
@@ -1114,6 +1143,19 @@ function SolarMapDrawing({
           </g>
         </g>
       )}
+      {showRulerDurationLane && (
+        <g data-testid="solar-ruler-duration-lane" role="group" aria-label={daylightDurationLabel}>
+          <text
+            x={MAP_WIDTH / 2}
+            y={AXIS_LANE_BASELINE}
+            textAnchor="middle"
+            className={styles.axisDuration}
+            data-testid="solar-ruler-duration-lane-text"
+          >
+            {axisDurationContent}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }
@@ -1163,6 +1205,7 @@ export function SolarWorldMap({
 }: SolarWorldMapProps) {
   const [clock, setClock] = React.useState<number | null>(null);
   const [urlLocation, setUrlLocation] = React.useState<Coordinates | null>(null);
+  const [rulerDurationInline, setRulerDurationInline] = React.useState(true);
   const displayIdle = useDisplayIdle();
   const controlledTime = time !== undefined && Number.isFinite(time) ? time : null;
   const currentTime = controlledTime ?? clock;
@@ -1252,6 +1295,7 @@ export function SolarWorldMap({
               showArc={showArc}
               arcStyle={arcStyle}
               mapStyle={mapStyle}
+              rulerDurationInline={rulerDurationInline}
             />
           </div>
           {showArc && sunTimes === 'ruler' && (
@@ -1260,6 +1304,7 @@ export function SolarWorldMap({
               day={day}
               timeFormat={timeFormat}
               timeZone={timeZone}
+              onInlineDurationChange={setRulerDurationInline}
             />
           )}
         </>
@@ -1278,6 +1323,7 @@ export function SolarWorldMap({
             showArc={showArc}
             arcStyle={arcStyle}
             mapStyle={mapStyle}
+            rulerDurationInline={rulerDurationInline}
           />
           {showArc && sunTimes === 'ruler' && (
             <SolarHorizonRuler
@@ -1285,6 +1331,7 @@ export function SolarWorldMap({
               day={day}
               timeFormat={timeFormat}
               timeZone={timeZone}
+              onInlineDurationChange={setRulerDurationInline}
             />
           )}
         </div>
