@@ -164,7 +164,7 @@ describe('Frigate client', () => {
     expect(mockedSafeFetch).not.toHaveBeenCalled();
   });
 
-  it('opens the bounded MJPEG stream and forwards the abort signal', async () => {
+  it('opens the native 15 fps MJPEG stream and forwards the abort signal', async () => {
     const seenUrls: string[] = [];
     const seenSignals: (AbortSignal | null | undefined)[] = [];
     mockedSafeFetch.mockImplementation(async (input, init) => {
@@ -182,7 +182,7 @@ describe('Frigate client', () => {
       controller.signal
     );
     expect(seenUrls[0]).toBe(
-      'http://frigate:5000/api/front_door?fps=8&height=480'
+      'http://frigate:5000/api/front_door?fps=15&height=480'
     );
     expect(seenSignals[0]).toBe(controller.signal);
     expect(stream.contentType).toBe('multipart/x-mixed-replace;boundary=frame');
