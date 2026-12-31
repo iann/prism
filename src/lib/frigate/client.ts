@@ -29,10 +29,11 @@ const FRAME_HEIGHT = 480;
 const FRAME_QUALITY = 75;
 /**
  * Frigate's MJPEG feed is meant for short-lived views like these alert cards,
- * not a wall display's permanent stream. Cap it at 8 fps to keep its main
- * process load bounded while still looking live.
+ * not a wall display's permanent stream. Match the cameras' native 15 fps so
+ * the Kitchen alert card is not capped below the stream; Frigate serves it on
+ * demand at 480p to keep the transient main-process load bounded.
  */
-const FRAME_STREAM_FPS = 8;
+const FRAME_STREAM_FPS = 15;
 
 function tokenCache(): Map<string, CachedToken> {
   const g = globalThis as GlobalWithFrigateTokens;
