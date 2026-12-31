@@ -55,6 +55,7 @@ import { useEventSheet } from '@/components/calendar/useEventSheet';
 import { usePinFreeEveryday, useWhoDidIt } from './useEveryday';
 import { WidgetErrorBoundary } from '@/components/dashboard/WidgetErrorBoundary';
 import { BirthdayCelebration, PartyModeButton } from '@/components/birthday';
+import { NewYearButton, NewYearCelebration } from '@/components/new-year';
 import { WidgetExpandProvider, useWidgetExpand } from '@/components/dashboard/WidgetExpandProvider';
 import { useDashboardData } from './useDashboardData';
 import { useDashboardLayout, editLink } from './useDashboardLayout';
@@ -575,6 +576,8 @@ export function Dashboard({
         >
           <BirthdayCelebration celebrations={data.birthdays.birthdays} />
           <PartyModeButton celebrations={data.birthdays.birthdays} />
+          <NewYearCelebration />
+          <NewYearButton celebrations={data.birthdays.birthdays} />
           {phoneToday ? (
             <WidgetErrorBoundary>
               <PhoneToday
@@ -629,6 +632,8 @@ export function Dashboard({
       >
         <BirthdayCelebration celebrations={data.birthdays.birthdays} />
         <PartyModeButton celebrations={data.birthdays.birthdays} />
+        <NewYearCelebration />
+        <NewYearButton celebrations={data.birthdays.birthdays} />
         {!layout.isEditing && <PairScreenCard />}
         <DashboardLayout className={className}>
           {/* On the wall in landscape the dock's More has these (#922). */}
