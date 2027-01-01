@@ -289,6 +289,10 @@ export function NewYearCelebration({
         return () => clearTimeout(fallbackTimer);
       }
       webglRef.current = glEngine;
+      // Pre-warm drone formations & laser glyphs behind the dark curtain (zero mid-show hitch!).
+      if (activeRef.current) {
+        glEngine.prewarm(activeRef.current.shape, activeRef.current.year);
+      }
     } else {
       ctx2d = canvas.getContext('2d', { alpha: false });
       if (!ctx2d) return;
@@ -377,18 +381,22 @@ export function NewYearCelebration({
         setBlackoutOn(false);
       }
 
-      const progress = showElapsed / show.durationMs;
-      const confettiTrigger =
-        show.mode === 'full' ? 0.78 :
-        show.mode === 'combo' ? 0.72 :
-        show.mode === 'fireworks' ? 0.62 : 2;
-      if (!show.confettiArmed && progress >= confettiTrigger - 0.14) {
-        show.confettiArmed = true;
-        setConfettiMounted(true);
-      }
-      if (!show.confettiFired && progress >= confettiTrigger && confettiRef.current) {
-        show.confettiFired = true;
-        fireConfettiVolley(show.mode);
+      // Confetti runs natively inside WebGL (zero second transparent canvas overlay
+      // that would demote `desynchronized: true` from 52 fps → 30 fps on Pi 5!).
+      if (!glEngine) {
+        const progress = showElapsed / show.durationMs;
+        const confettiTrigger =
+          show.mode === 'full' ? 0.78 :
+          show.mode === 'combo' ? 0.72 :
+          show.mode === 'fireworks' ? 0.62 : 2;
+        if (!show.confettiArmed && progress >= confettiTrigger - 0.14) {
+          show.confettiArmed = true;
+          setConfettiMounted(true);
+        }
+        if (!show.confettiFired && progress >= confettiTrigger && confettiRef.current) {
+          show.confettiFired = true;
+          fireConfettiVolley(show.mode);
+        }
       }
 
       if (!show.blackoutClosing) {
