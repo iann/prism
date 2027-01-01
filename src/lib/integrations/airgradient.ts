@@ -63,9 +63,12 @@ export async function fetchAirGradientMeasurement(): Promise<AirGradientMeasurem
     }
 
     const data = (await response.json()) as RawAirGradientMeasurement;
+    // Prefer the firmware's self-heating-compensated fields. The raw `atmp` /
+    // `rhum` readings run several degrees warm; older firmware omits the
+    // compensated fields, so keep the raw values as a fallback.
     const temperatureC = firstValid(
-      validTemperatureC(data.atmp) ? data.atmp : undefined,
-      validTemperatureC(data.atmpCompensated) ? data.atmpCompensated : undefined
+      validTemperatureC(data.atmpCompensated) ? data.atmpCompensated : undefined,
+      validTemperatureC(data.atmp) ? data.atmp : undefined
     );
 
     if (temperatureC === undefined) {
@@ -73,8 +76,8 @@ export async function fetchAirGradientMeasurement(): Promise<AirGradientMeasurem
     }
 
     const humidity = firstValid(
-      validHumidity(data.rhum) ? data.rhum : undefined,
-      validHumidity(data.rhumCompensated) ? data.rhumCompensated : undefined
+      validHumidity(data.rhumCompensated) ? data.rhumCompensated : undefined,
+      validHumidity(data.rhum) ? data.rhum : undefined
     );
 
     const airQuality: AirQuality = {};
