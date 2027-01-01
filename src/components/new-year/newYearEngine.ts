@@ -12,13 +12,13 @@ export const NEW_YEAR_SHOW_DURATIONS_MS: Record<NewYearShowMode, number> = {
   lasers: 5_600,
 };
 
-const PALETTE = ['#22d3ee', '#818cf8', '#e879f9', '#f472b6', '#fbbf24', '#fde047', '#34d399'] as const;
+export const PALETTE = ['#22d3ee', '#818cf8', '#e879f9', '#f472b6', '#fbbf24', '#fde047', '#34d399'] as const;
 const ARENA_BG = '#020510';
 
-type Vec3 = readonly [number, number, number];
-type ShellType = 'willow' | 'saturn' | 'chrys' | 'peony' | 'crossette' | 'ring';
+export type Vec3 = readonly [number, number, number];
+export type ShellType = 'willow' | 'saturn' | 'chrys' | 'peony' | 'crossette' | 'ring';
 
-type Segment3D = {
+export type Segment3D = {
   x1: number;
   y1: number;
   x2: number;
@@ -39,7 +39,7 @@ type RenderParams = {
   onLabel?: (label: string) => void;
 };
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -49,17 +49,17 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function clamp01(v: number): number {
+export function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
 }
 
-function smoothstep(t: number): number {
+export function smoothstep(t: number): number {
   const c = clamp01(t);
   return c * c * (3 - 2 * c);
 }
 
 /** Single-stroke geometric vector font supporting digits 0–9 and celebration text. */
-const LASER_FONT: Record<string, ReadonlyArray<ReadonlyArray<readonly [number, number]>>> = {
+export const LASER_FONT: Record<string, ReadonlyArray<ReadonlyArray<readonly [number, number]>>> = {
   H: [[[0, 0], [0, 1]], [[0, 0.5], [1, 0.5]], [[1, 0], [1, 1]]],
   A: [[[0, 1], [0.5, 0], [1, 1]], [[0.18, 0.65], [0.82, 0.65]]],
   P: [[[0, 1], [0, 0], [0.78, 0], [1, 0.14], [1, 0.38], [0.78, 0.52], [0, 0.52]]],
@@ -85,7 +85,7 @@ const LASER_FONT: Record<string, ReadonlyArray<ReadonlyArray<readonly [number, n
 
 /** Pre-computed unit Fibonacci sphere directions for true 3D spherical fireworks. */
 const FIBONACCI_DIRS = new Map<number, Vec3[]>();
-function getSphereDirections(count: number): Vec3[] {
+export function getSphereDirections(count: number): Vec3[] {
   const cached = FIBONACCI_DIRS.get(count);
   if (cached) return cached;
   const dirs: Vec3[] = [];

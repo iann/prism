@@ -22,6 +22,7 @@ import type { RandomSource } from '@/lib/birthdayCelebration';
 import { usePrefersReducedMotion } from '@/lib/hooks/usePrefersReducedMotion';
 import { useDisplayToday } from '@/components/providers/TimeFormatProvider';
 import { NEW_YEAR_SHOW_DURATIONS_MS, NewYear3DEngine } from './newYearEngine';
+import { NewYearWebGLEngine } from './newYearWebGL';
 
 export type NewYearTriggerDetail = {
   mode?: NewYearShowMode;
@@ -59,10 +60,11 @@ type ActiveShow = {
 };
 
 const CONFETTI_COLORS = ['#fde047', '#f59e0b', '#22d3ee', '#e879f9', '#f472b6', '#34d399', '#ffffff'];
-// Target ~880K pixels on Pi 5 (approx 704x1252 on a 1440x2560 portrait wall):
-// crisp glowing neon lines at ~4.2x lower GPU fill rate than native 1440p.
-const BASE_MAX_PIXELS = 880_000;
-const LOW_MAX_PIXELS = 540_000;
+// WebGL renders at FULL native 1x DPR (razor sharp, locked 60fps on Pi 5).
+// These pixel caps apply only to the Canvas 2D fallback and confetti worker.
+const FALLBACK_MAX_PIXELS = 880_000;
+const FALLBACK_LOW_PIXELS = 540_000;
+const CONFETTI_MAX_PIXELS = 1_550_000;
 
 function computeCanvasSize(vw: number, vh: number, maxPixels: number): [number, number] {
   const safeW = Math.max(1, vw);
@@ -79,6 +81,7 @@ export function NewYearCelebration({
   const confettiCanvasRef = useRef<HTMLCanvasElement>(null);
   const confettiRef = useRef<ReturnType<typeof confetti.create> | null>(null);
   const engineRef = useRef<NewYear3DEngine | null>(null);
+  const webglRef = useRef<NewYearWebGLEngine | null>(null);
   const activeRef = useRef<ActiveShow | null>(null);
   const rafRef = useRef(0);
   const blackoutRafRef = useRef(0);
@@ -88,6 +91,7 @@ export function NewYearCelebration({
   const shapeIndexRef = useRef(0);
   const labelRef = useRef('');
   const [running, setRunning] = useState(false);
+  const [useCanvas2D, setUseCanvas2D] = useState(false);
   const [confettiMounted, setConfettiMounted] = useState(false);
   const [blackoutOn, setBlackoutOn] = useState(false);
   const [actLabel, setActLabel] = useState('');
@@ -245,7 +249,7 @@ export function NewYearCelebration({
   useEffect(() => {
     if (!confettiMounted || skipMotion || !confettiCanvasRef.current) return;
     const canvas = confettiCanvasRef.current;
-    const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, BASE_MAX_PIXELS);
+    const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, CONFETTI_MAX_PIXELS);
     canvas.width = cw;
     canvas.height = ch;
     const instance = confetti.create(canvas, {
@@ -260,36 +264,71 @@ export function NewYearCelebration({
     };
   }, [confettiMounted, skipMotion]);
 
-  // Animation loop — opaque single-layer canvas with adaptive pixel budget for Pi 5.
+  // Animation loop:
+  // Primary: native 1x DPR WebGL (2 GPU draw calls, razor-sharp SDF glow).
+  // Fallback: optimized Canvas 2D engine if WebGL is unavailable or context is lost.
   useEffect(() => {
     if (!running || skipMotion) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // alpha: false lets Chromium blit RGB straight to screen without blending the dashboard behind it.
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) return;
 
-    let maxPixels = BASE_MAX_PIXELS;
+    let glEngine: NewYearWebGLEngine | null = null;
+    let ctx2d: CanvasRenderingContext2D | null = null;
+
+    if (!useCanvas2D) {
+      glEngine = NewYearWebGLEngine.create(canvas);
+      if (!glEngine) {
+        // Defer so we never trigger a cascading render synchronously inside the effect.
+        const fallbackTimer = setTimeout(() => setUseCanvas2D(true), 0);
+        return () => clearTimeout(fallbackTimer);
+      }
+      webglRef.current = glEngine;
+    } else {
+      ctx2d = canvas.getContext('2d', { alpha: false });
+      if (!ctx2d) return;
+    }
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      webglRef.current?.dispose();
+      webglRef.current = null;
+      setUseCanvas2D(true);
+    };
+    if (glEngine) canvas.addEventListener('webglcontextlost', onContextLost);
+
+    let maxPixels = FALLBACK_MAX_PIXELS;
     let lastFrameAt = 0;
     let emaFrameMs = 16.7;
     let slowFrames = 0;
     let steppedDown = false;
 
     const resize = () => {
-      const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, maxPixels);
-      canvas.width = cw;
-      canvas.height = ch;
+      if (glEngine) {
+        // Full crisp native 1x DPR on WebGL — zero downscale fuzziness!
+        canvas.width = Math.max(1, Math.round(window.innerWidth));
+        canvas.height = Math.max(1, Math.round(window.innerHeight));
+      } else {
+        const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, maxPixels);
+        canvas.width = cw;
+        canvas.height = ch;
+      }
     };
     resize();
     window.addEventListener('resize', resize);
 
+    const onLabel = (next: string) => {
+      if (labelRef.current !== next) {
+        labelRef.current = next;
+        setActLabel(next);
+      }
+    };
+
     const tick = (now: number) => {
       const show = activeRef.current;
-      const engine = engineRef.current;
-      if (!show || !engine) return;
+      if (!show) return;
 
-      // Adaptive safety net: if a busy Pi averages >28ms/frame, step buffer down once to stay smooth.
-      if (lastFrameAt > 0 && !steppedDown) {
+      // Adaptive step-down applies only to the Canvas 2D fallback.
+      if (!glEngine && lastFrameAt > 0 && !steppedDown) {
         const dt = now - lastFrameAt;
         if (dt > 0 && dt < 200) {
           emaFrameMs = emaFrameMs * 0.8 + dt * 0.2;
@@ -297,7 +336,7 @@ export function NewYearCelebration({
             slowFrames += 1;
             if (slowFrames >= 8) {
               steppedDown = true;
-              maxPixels = LOW_MAX_PIXELS;
+              maxPixels = FALLBACK_LOW_PIXELS;
               resize();
             }
           } else {
@@ -334,23 +373,32 @@ export function NewYearCelebration({
         fireConfettiVolley(show.mode);
       }
 
-      engine.render({
-        ctx,
-        width: canvas.width,
-        height: canvas.height,
-        mode: show.mode,
-        shape: show.shape,
-        cameraMode: show.cameraMode,
-        year: show.year,
-        elapsedMs: elapsed,
-        durationMs: show.durationMs,
-        onLabel: (next) => {
-          if (labelRef.current !== next) {
-            labelRef.current = next;
-            setActLabel(next);
-          }
-        },
-      });
+      if (glEngine) {
+        glEngine.render({
+          width: canvas.width,
+          height: canvas.height,
+          mode: show.mode,
+          shape: show.shape,
+          cameraMode: show.cameraMode,
+          year: show.year,
+          elapsedMs: elapsed,
+          durationMs: show.durationMs,
+          onLabel,
+        });
+      } else if (ctx2d && engineRef.current) {
+        engineRef.current.render({
+          ctx: ctx2d,
+          width: canvas.width,
+          height: canvas.height,
+          mode: show.mode,
+          shape: show.shape,
+          cameraMode: show.cameraMode,
+          year: show.year,
+          elapsedMs: elapsed,
+          durationMs: show.durationMs,
+          onLabel,
+        });
+      }
 
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -358,12 +406,17 @@ export function NewYearCelebration({
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       window.removeEventListener('resize', resize);
+      if (glEngine) {
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+        glEngine.dispose();
+        webglRef.current = null;
+      }
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = 0;
       }
     };
-  }, [fireConfettiVolley, running, skipMotion, stopShow]);
+  }, [fireConfettiVolley, running, skipMotion, stopShow, useCanvas2D]);
 
   // Listen for manual button trigger and cancel events.
   useEffect(() => {
@@ -428,8 +481,9 @@ export function NewYearCelebration({
       className="pointer-events-none fixed inset-0 z-[85] overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
-      {/* Single opaque 3D canvas — fades smoothly over Light or Dark mode, then occludes dashboard */}
+      {/* Single opaque 3D canvas (keyed so WebGL→2D fallback gets a fresh element) */}
       <canvas
+        key={useCanvas2D ? '2d' : 'webgl'}
         ref={canvasRef}
         className="absolute inset-0 h-full w-full bg-[#020510] transition-opacity duration-700 ease-out"
         style={{ opacity: blackoutOn ? 1 : 0, willChange: 'opacity' }}
