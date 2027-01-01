@@ -1475,6 +1475,16 @@ upstream-sync-only commits are omitted unless they changed behavior.
 
     Commits: 7e0b7390, 6099c2ad
 
+171. **Close Frigate alert MJPEG streams on unmount and retry**
+
+    Clears the camera image `src` when the alert card unmounts or a retry
+    replaces the feed. Chromium keeps a multipart/x-mixed-replace image
+    request running after its `<img>` is removed from the DOM, so expired
+    alerts were leaving 15 fps MJPEG streams open to the Kitchen display and
+    saturating its Wi-Fi link.
+
+    Commit: 0c4a16b3
+
 ## Superseded personal iterations
 
 These are retained for historical context but should not be described as the
