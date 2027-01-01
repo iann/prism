@@ -64,6 +64,7 @@ function createMockGL(): {
     },
     enableVertexAttribArray: jest.fn(),
     vertexAttribPointer: jest.fn(),
+    flush: jest.fn(),
     drawArrays: (mode: number, _first: number, count: number) => {
       drawCalls.push({ mode, count });
     },
@@ -72,7 +73,7 @@ function createMockGL(): {
 }
 
 describe('NewYearWebGLEngine', () => {
-  it('renders all modes and camera styles at native 1440x2560 in 2 GPU draw calls per frame', () => {
+  it('prewarms caches and renders all modes and camera styles at native 1440x2560 in <=3 GPU draw calls per frame', () => {
     const mock = createMockGL();
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type: string) => {
       if (type === 'webgl') return mock.gl;
@@ -98,6 +99,7 @@ describe('NewYearWebGLEngine', () => {
     const canvas = document.createElement('canvas');
     const engine = NewYearWebGLEngine.create(canvas);
     expect(engine).not.toBeNull();
+    engine!.prewarm('year', 2027);
 
     const modes: NewYearShowMode[] = ['full', 'combo', 'fireworks', 'drones', 'lasers'];
     for (const mode of modes) {
@@ -115,7 +117,7 @@ describe('NewYearWebGLEngine', () => {
             elapsedMs: durationMs * frac,
             durationMs,
           });
-          expect(mock.drawCalls.length).toBeLessThanOrEqual(2);
+          expect(mock.drawCalls.length).toBeLessThanOrEqual(3);
           for (const call of mock.drawCalls) {
             if (call.mode === 4) expect(call.count % 3).toBe(0);
           }
