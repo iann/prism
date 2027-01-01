@@ -2023,18 +2023,18 @@ export class NewYearWebGLEngine {
   ): void {
     if (ageSec <= 0 || alpha <= 0.01) return;
     const speedScale = Math.min(w, h) * 0.82;
-    const gravity = h * 0.42;
+    const gravity = h * 0.3;
     for (let i = 0; i < this.confettiSeeds.length; i += 1) {
       const s = this.confettiSeeds[i]!;
       const t = ageSec - s.delay;
-      if (t <= 0 || t > 3.2) continue;
+      if (t <= 0 || t > 4.2) continue;
       // Exponential air drag gives crisp burst launch then graceful fluttering descent.
-      const drag = (1 - Math.exp(-t * 1.45)) / 1.45;
+      const drag = (1 - Math.exp(-t * 1.35)) / 1.35;
       const ox = s.side < 0 ? w * 0.03 : w * 0.97;
       const oy = h * 0.88;
       const swayX = Math.sin(t * s.swayFreq + s.phase) * w * s.swayAmp * Math.min(1, t * 1.6);
       const cx = ox + s.vx * speedScale * drag + swayX;
-      const cy = oy + s.vy * h * 0.62 * drag + gravity * t * t * 0.52;
+      const cy = oy + s.vy * h * 0.62 * drag + gravity * t * t * 0.44;
       if (cx < -24 || cx > w + 24 || cy > h + 24) continue;
       // 3D tumbling flip: foil flashes bright white specular glint when flat toward camera!
       const flip = Math.cos(t * s.spinT + s.phase);
@@ -2042,7 +2042,7 @@ export class NewYearWebGLEngine {
       const ca = Math.cos(rot), sa = Math.sin(rot);
       const hw = Math.max(1.2, s.w * scale * (0.28 + Math.abs(flip) * 0.72));
       const hh = s.h * scale;
-      const fade = (t > 2.1 ? Math.max(0, 1 - (t - 2.1) / 1.1) : 1) * alpha;
+      const fade = (t > 2.9 ? Math.max(0, 1 - (t - 2.9) / 1.3) : 1) * alpha;
       const glint = Math.abs(flip) > 0.88 ? 0.55 : 0;
       const col = glint > 0 ? lerpRgb(s.col, WHITE_WARM, glint) : s.col;
       const ux = ca * hw, uy = sa * hw;
@@ -2098,9 +2098,9 @@ export class NewYearWebGLEngine {
     const timeSec = elapsedMs / 1000;
     const isPortrait = h > w;
     const scale = isPortrait ? (w / 768) * 1.16 : Math.min(w / 768, h / 432);
-    const scroll = elapsedMs / 920;
-    const fadeIn = smoothstep(clamp01(elapsedMs / 480));
-    const fadeOut = elapsedMs > durationMs - 550 ? smoothstep(clamp01((durationMs - elapsedMs) / 550)) : 1;
+    const scroll = elapsedMs / 1250;
+    const fadeIn = smoothstep(clamp01(elapsedMs / 700));
+    const fadeOut = elapsedMs > durationMs - 800 ? smoothstep(clamp01((durationMs - elapsedMs) / 800)) : 1;
     const masterFade = fadeIn * fadeOut;
     const rng = mulberry32(year * 13 + shape.length * 61);
     const e1 = w * 0.16, e2 = w * 0.5, e3 = w * 0.84;
@@ -2141,9 +2141,9 @@ export class NewYearWebGLEngine {
       const scanY = h * (0.4 + Math.sin(timeSec * 2.6) * 0.09);
       this.drawAnamorphicFlare(w * 0.5, scanY, w * 0.46, GOLD_BRIGHT, 0.36 * masterFade, scale);
 
-      const t1 = clamp01((p - 0.1) / 0.34);
-      const t2 = clamp01((p - 0.36) / 0.3);
-      const t3 = clamp01((p - 0.62) / 0.22);
+      const t1 = clamp01((p - 0.08) / 0.28);
+      const t2 = clamp01((p - 0.30) / 0.24);
+      const t3 = clamp01((p - 0.52) / 0.18);
       const textYaw = camYaw * (cameraMode === 'subject' ? 0.5 : 0.95);
       const chroma = 2.6 * scale;
       if (isPortrait) {
@@ -2191,9 +2191,9 @@ export class NewYearWebGLEngine {
       if (isPortrait) {
         this.drawShell3D(w * 0.5, h * 0.47, 96 * scale, GOLD_BRIGHT, 'saturn', 34, rng, Math.max(0, (p - 0.28) / 0.68), -fwYaw * 1.3, fwPitch, masterFade, horizonY);
       }
-      this.drawGlitterRain(w, h, timeSec, clamp01((p - 0.35) / 0.25) * 0.68 * masterFade, scale);
-      if (p >= 0.56) {
-        this.drawConfetti3D(w, h, (p - 0.56) * (durationMs / 1000), masterFade, scale);
+      this.drawGlitterRain(w, h, timeSec, clamp01((p - 0.42) / 0.25) * 0.68 * masterFade, scale);
+      if (p >= 0.68) {
+        this.drawConfetti3D(w, h, (p - 0.68) * (durationMs / 1000), masterFade, scale);
       }
       this.drawStrobes(w, h, rng, 46, masterFade, scale);
     } else if (mode === 'drones') {
@@ -2442,7 +2442,7 @@ export class NewYearWebGLEngine {
             this.drawLaserText3D('HAPPY NEW YEAR', w / 2, h * 0.22, 39 * scale, CYAN, 1, e2, false, 2.9 * scale, camYaw * 0.4, camPitch * 0.5, masterFade);
           }
           this.drawGlitterRain(w, h, timeSec, 0.82 * masterFade, scale);
-          this.drawConfetti3D(w, h, (p - (isFull ? 0.72 : 0.66)) * (durationMs / 1000), masterFade, scale);
+          this.drawConfetti3D(w, h, (p - startP) * (durationMs / 1000), masterFade, scale);
           this.drawStrobes(w, h, rng, 48, masterFade, scale);
         }
       }

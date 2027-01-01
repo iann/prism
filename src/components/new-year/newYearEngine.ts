@@ -5,11 +5,11 @@ import type {
 } from '@/lib/newYearCelebration';
 
 export const NEW_YEAR_SHOW_DURATIONS_MS: Record<NewYearShowMode, number> = {
-  full: 9_500,
-  combo: 6_200,
-  fireworks: 5_600,
-  drones: 5_600,
-  lasers: 5_600,
+  full: 20_000,
+  combo: 13_000,
+  fireworks: 11_000,
+  drones: 11_000,
+  lasers: 11_000,
 };
 
 export const PALETTE = ['#22d3ee', '#818cf8', '#e879f9', '#f472b6', '#fbbf24', '#fde047', '#34d399'] as const;
