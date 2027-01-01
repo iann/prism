@@ -14,8 +14,8 @@ jest.mock('canvas-confetti', () => ({
   default: { create: mockCreate },
 }));
 
-jest.mock('@/lib/hooks/useShouldSkipMotion', () => ({
-  useShouldSkipMotion: () => false,
+jest.mock('@/lib/hooks/usePrefersReducedMotion', () => ({
+  usePrefersReducedMotion: () => false,
 }));
 
 jest.mock('@/components/providers/TimeFormatProvider', () => ({

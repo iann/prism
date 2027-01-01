@@ -19,7 +19,7 @@ import {
   type NewYearShowMode,
 } from '@/lib/newYearCelebration';
 import type { RandomSource } from '@/lib/birthdayCelebration';
-import { useShouldSkipMotion } from '@/lib/hooks/useShouldSkipMotion';
+import { usePrefersReducedMotion } from '@/lib/hooks/usePrefersReducedMotion';
 import { useDisplayToday } from '@/components/providers/TimeFormatProvider';
 import { NEW_YEAR_SHOW_DURATIONS_MS, NewYear3DEngine } from './newYearEngine';
 
@@ -78,7 +78,10 @@ export function NewYearCelebration({
   const [running, setRunning] = useState(false);
   const [blackoutOn, setBlackoutOn] = useState(false);
   const [actLabel, setActLabel] = useState('');
-  const skipMotion = useShouldSkipMotion();
+  // Match BirthdayCelebration: respect OS prefers-reduced-motion, but do not
+  // let Prism's backdrop-filter perf-mode silence a zero-blur canvas show
+  // (the Kitchen Pi runs with prism-perf-mode="true").
+  const skipMotion = usePrefersReducedMotion();
   const { timeZone } = useDisplayToday();
   const timeZoneRef = useRef(timeZone);
 
