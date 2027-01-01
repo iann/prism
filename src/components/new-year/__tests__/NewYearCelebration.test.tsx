@@ -61,7 +61,7 @@ describe('NewYearCelebration & NewYearButton', () => {
     expect(container.querySelector('canvas')).toBeNull();
   });
 
-  it('shows manual button at 7:00 PM Dec 31 and launches the full show on tap', () => {
+  it('shows manual button at 7:00 PM Dec 31, launches on tap, and dismisses on overlay tap or Escape', () => {
     jest.setSystemTime(new Date('2026-12-31T19:00:00-05:00'));
     const { container } = render(
       <>
@@ -71,12 +71,46 @@ describe('NewYearCelebration & NewYearButton', () => {
     );
 
     const btn = screen.getByRole('button', { name: 'Start New Year celebration' });
-    expect(btn.className).toContain('bottom-0');
+    expect(btn.parentElement?.className).toContain('bottom-0');
     fireEvent.click(btn);
     expect(container.querySelectorAll('canvas').length).toBeGreaterThanOrEqual(1);
 
+    // Close pill button dismisses the show without swallowing dashboard taps
+    fireEvent.click(screen.getByRole('button', { name: 'Close New Year celebration' }));
+    expect(container.querySelector('canvas')).toBeNull();
+
+    // Relaunch and dismiss with Escape
+    fireEvent.click(btn);
+    expect(container.querySelectorAll('canvas').length).toBeGreaterThanOrEqual(1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(container.querySelector('canvas')).toBeNull();
+
     act(() => cancelNewYearShow());
     expect(container.querySelector('canvas')).toBeNull();
+  });
+
+  it('opens the mode and sound picker on long-press', () => {
+    jest.setSystemTime(new Date('2026-12-31T20:00:00-05:00'));
+    const { container } = render(
+      <>
+        <NewYearCelebration />
+        <NewYearButton />
+      </>
+    );
+
+    const btn = screen.getByRole('button', { name: 'Start New Year celebration' });
+    fireEvent.pointerDown(btn);
+    act(() => jest.advanceTimersByTime(500));
+    fireEvent.pointerUp(btn);
+
+    expect(screen.getByRole('menu', { name: 'New Year show options' })).toBeTruthy();
+    const soundItem = screen.getByRole('menuitemcheckbox', { name: /Sound/i });
+    fireEvent.click(soundItem);
+    expect(soundItem.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Lasers' }));
+    expect(container.querySelectorAll('canvas').length).toBeGreaterThanOrEqual(1);
+    act(() => cancelNewYearShow());
   });
 
   it('stacks NewYearButton above PartyModeButton when a birthday also lands on Dec 31 or Jan 1', () => {
@@ -95,7 +129,7 @@ describe('NewYearCelebration & NewYearButton', () => {
     );
 
     const btn = screen.getByRole('button', { name: 'Start New Year celebration' });
-    expect(btn.className).toContain('bottom-[72px]');
+    expect(btn.parentElement?.className).toContain('bottom-[72px]');
   });
 
   it('auto-triggers a portion on Jan 1 after the welcome delay', () => {

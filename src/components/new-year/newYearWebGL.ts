@@ -487,8 +487,10 @@ export class NewYearWebGLEngine {
    */
   prewarm(shape: NewYearDroneShape, year: number): void {
     const secondary: NewYearDroneShape = shape === 'year' ? 'star' : 'year';
+    const tertiary: NewYearDroneShape = shape === 'flutes' ? 'prism' : 'flutes';
     this.getFormation3D(shape, year);
     this.getFormation3D(secondary, year);
+    this.getFormation3D(tertiary, year);
     for (const [text, charH] of [
       ['HAPPY', 56],
       ['NEW YEAR', 50],
@@ -1850,6 +1852,41 @@ export class NewYearWebGLEngine {
     }
   }
 
+  /** Subtle wet-glass floor reflection of laser text on the dark Tron grid below horizonY. */
+  private drawLaserTextReflection(
+    text: string, cx: number, cy: number, charH: number, col: RGB, progress: number,
+    horizonY: number, timeSec: number, lineW: number, yaw: number, pitch: number, alpha: number
+  ): void {
+    if (progress <= 0.02 || alpha <= 0.01) return;
+    const { segments, totalLen } = this.getLaserSegments(text, charH);
+    const targetLen = totalLen * clamp01(progress);
+    const fov = 720 * Math.max(0.6, charH / 40);
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const cosX = Math.cos(pitch), sinX = Math.sin(pitch);
+    const hw = Math.max(1.8, lineW * 1.45);
+    const mirrorScale = 0.56;
+    let drawn = 0;
+    for (let i = 0; i < segments.length; i += 1) {
+      if (drawn >= targetLen) break;
+      const seg = segments[i]!;
+      const take = Math.min(1, (targetLen - drawn) / seg.len);
+      const ex = seg.x1 + (seg.x2 - seg.x1) * take;
+      const ey = seg.y1 + (seg.y2 - seg.y1) * take;
+      this.projectInto(seg.x1, seg.y1, 0, cx, cy, cosY, sinY, cosX, sinX, fov);
+      const r1y = horizonY + Math.max(6, (horizonY - this.py) * mirrorScale);
+      const rip1 = Math.sin(r1y * 0.08 + timeSec * 3.8) * 3.0;
+      const r1x = this.px + rip1;
+      const a1 = alpha * Math.max(0, 1 - (r1y - horizonY) / 340);
+      this.projectInto(ex, ey, 0, cx, cy, cosY, sinY, cosX, sinX, fov);
+      const r2y = horizonY + Math.max(6, (horizonY - this.py) * mirrorScale);
+      const rip2 = Math.sin(r2y * 0.08 + timeSec * 3.8) * 3.0;
+      const r2x = this.px + rip2;
+      const a2 = alpha * Math.max(0, 1 - (r2y - horizonY) / 340);
+      this.addGlowLine(r1x, r1y, r2x, r2y, hw, col, a1, col, a2);
+      drawn += seg.len;
+    }
+  }
+
   private drawShell3D(
     cx: number, cy: number, radius: number, col: RGB, type: WebGLShellType,
     count: number, rng: () => number, progress: number, yaw: number, pitch: number,
@@ -2206,6 +2243,13 @@ export class NewYearWebGLEngine {
         this.drawLaserText3D('HAPPY NEW YEAR', w / 2, h * 0.32, 48 * scale, CYAN, t1, e2, t1 < 0.98, 3.2 * scale, textYaw, camPitch, masterFade, chroma);
       }
       this.drawLaserText3D(yearText, w / 2, h * (isPortrait ? 0.48 : 0.54), (isPortrait ? 114 : 96) * scale, GOLD_BRIGHT, t2, e1, t2 > 0 && t2 < 0.98, 4.6 * scale, -textYaw * 0.85, camPitch, masterFade, chroma);
+      // Faint wet-floor SDF reflections of hero 2027 & headline on the Tron grid!
+      this.drawLaserTextReflection(yearText, w / 2, h * (isPortrait ? 0.48 : 0.54), (isPortrait ? 114 : 96) * scale, GOLD_BRIGHT, t2, horizonY, timeSec, 3.6 * scale, -textYaw * 0.85, camPitch, 0.2 * masterFade);
+      if (isPortrait) {
+        this.drawLaserTextReflection('NEW YEAR', w / 2, h * 0.32, 56 * scale, CYAN, clamp01((t1 - 0.35) / 0.65), horizonY, timeSec, 2.8 * scale, textYaw, camPitch, 0.14 * masterFade);
+      } else {
+        this.drawLaserTextReflection('HAPPY NEW YEAR', w / 2, h * 0.32, 48 * scale, CYAN, t1, horizonY, timeSec, 2.8 * scale, textYaw, camPitch, 0.14 * masterFade);
+      }
       if (t3 > 0) {
         this.drawLaserText3D('CHEERS!', w / 2, h * (isPortrait ? 0.77 : 0.81), (isPortrait ? 40 : 30) * scale, MAGENTA, t3, e3, t3 < 0.98, 2.8 * scale, textYaw * 0.7, camPitch, masterFade, chroma * 0.7);
         if (t3 > 0.85) {
@@ -2435,9 +2479,10 @@ export class NewYearWebGLEngine {
         this.drawShell3D(w * 0.86, h * 0.46, 58 * scale, GOLD, 'willow', 20, rng, clamp01((fwP - 0.05) * 0.94), -camYaw, 0.15, fwA, horizonY);
       }
 
-      // Shared continuous 3D drone sculpture (seamless Launch → Hold → Morph → Supernova!)
+      // Shared continuous 3D drone sculpture (seamless Launch → Multi-Formation Morph → Supernova!)
       const raw = this.getFormation3D(shape, year);
       const secondary: NewYearDroneShape = shape === 'year' ? 'star' : 'year';
+      const tertiary: NewYearDroneShape = shape === 'flutes' ? 'prism' : 'flutes';
       const n = raw.length;
       const peakYaw = camYaw + (shape === 'year' ? Math.sin((p - 0.32) * Math.PI * 3.0 - 0.55) * 0.44 * subjectSpin : (p - 0.32) * Math.PI * 3.2 * subjectSpin);
       const droneY = lerp(h * 0.55, h * 0.52, heroBlend);
@@ -2457,19 +2502,35 @@ export class NewYearWebGLEngine {
 
       if (droneA > 0.02 && droneHoldOut > 0.06) {
         let tetherAlpha = 0;
-        if (isFull && p > 0.46 && p < 0.64) {
-          const mix = p < 0.56 ? smoothstep((p - 0.46) / 0.1) : 1 - smoothstep((p - 0.56) / 0.08);
+        if (isFull && p > 0.36 && p < 0.72) {
+          // 3-stop choreographed morph across the 20s manual show:
+          // shape → secondary → tertiary → shape (e.g. 2027 → Star → Flutes → 2027)
+          let fromArr = raw;
+          let toArr = raw;
+          let mix = 0;
+          if (p < 0.48) {
+            fromArr = raw;
+            toArr = this.getFormation3D(secondary, year);
+            mix = smoothstep(clamp01((p - 0.36) / 0.08));
+          } else if (p < 0.6) {
+            fromArr = this.getFormation3D(secondary, year);
+            toArr = this.getFormation3D(tertiary, year);
+            mix = smoothstep(clamp01((p - 0.48) / 0.08));
+          } else {
+            fromArr = this.getFormation3D(tertiary, year);
+            toArr = raw;
+            mix = smoothstep(clamp01((p - 0.6) / 0.08));
+          }
           const swirl = Math.sin(mix * Math.PI) * 0.72;
           tetherAlpha = Math.sin(mix * Math.PI) * 0.52 * droneA * peakOut;
-          const other = this.getFormation3D(secondary, year);
           this.ensureDroneBuffers(n);
           const cosY = Math.cos(droneYaw), sinY = Math.sin(droneYaw);
           const cosX = Math.cos(dronePitch), sinX = Math.sin(dronePitch);
           const sc = 0.96 * scale;
           const fov = 580 * Math.max(0.75, sc);
           for (let i = 0; i < n; i += 1) {
-            const a = raw[i]!;
-            const b = other.length > 0 ? other[Math.floor((i / n) * other.length)]! : a;
+            const a = fromArr.length > 0 ? fromArr[Math.floor((i / n) * fromArr.length)]! : raw[i]!;
+            const b = toArr.length > 0 ? toArr[Math.floor((i / n) * toArr.length)]! : a;
             const ang = swirl * (i % 2 === 0 ? 1 : -1) * 0.4;
             const ca = Math.cos(ang), sa = Math.sin(ang);
             const lx = a[0] + (b[0] - a[0]) * mix;

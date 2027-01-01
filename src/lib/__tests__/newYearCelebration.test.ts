@@ -49,11 +49,14 @@ describe('newYearCelebration policy', () => {
     expect(selectNewYearAutoDelay(() => 0.5)).toBe(Math.round((NEW_YEAR_MIN_AUTO_DELAY_MS + NEW_YEAR_MAX_AUTO_DELAY_MS) / 2));
   });
 
-  it('selects distinct auto segments and never picks full mode automatically', () => {
+  it('selects distinct auto segments, avoids repeats, and never picks full mode automatically', () => {
     expect(selectNewYearAutoMode(() => 0.05)).toBe('fireworks');
     expect(selectNewYearAutoMode(() => 0.4)).toBe('drones');
     expect(selectNewYearAutoMode(() => 0.7)).toBe('lasers');
     expect(selectNewYearAutoMode(() => 0.95)).toBe('combo');
+    // Excluding fireworks guarantees another segment is selected even with random()=0
+    expect(selectNewYearAutoMode(() => 0, 'fireworks')).not.toBe('fireworks');
+    expect(selectNewYearAutoMode(() => 0.99, 'combo')).not.toBe('combo');
   });
 
   it('cycles drone shapes cleanly and wakes right after the top of the next hour', () => {

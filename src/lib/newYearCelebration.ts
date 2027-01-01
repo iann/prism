@@ -107,9 +107,15 @@ export function msUntilNextNewYearCheck(now: Date = new Date(), timeZone?: strin
   return secsToNextHour * 1000 + 1000;
 }
 
-/** Selects a random automatic portion for New Year's Day. */
-export function selectNewYearAutoMode(random: RandomSource = Math.random): Exclude<NewYearShowMode, 'full'> {
-  return selectWeighted(NEW_YEAR_AUTO_MODES, random) ?? 'fireworks';
+/** Selects a random automatic portion for New Year's Day, avoiding repeats when possible. */
+export function selectNewYearAutoMode(
+  random: RandomSource = Math.random,
+  excludeMode?: Exclude<NewYearShowMode, 'full'> | null
+): Exclude<NewYearShowMode, 'full'> {
+  const pool = excludeMode
+    ? NEW_YEAR_AUTO_MODES.filter((item) => item.value !== excludeMode)
+    : NEW_YEAR_AUTO_MODES;
+  return selectWeighted(pool.length > 0 ? pool : NEW_YEAR_AUTO_MODES, random) ?? 'fireworks';
 }
 
 /** Selects a random delay between 8 and 15 minutes inclusive. */
