@@ -15,6 +15,8 @@ function createMockGL(): {
 } {
   const drawCalls: Array<{ mode: number; count: number }> = [];
   let badValues = 0;
+  let lastStride = 4;
+  let pendingBuf: Float32Array | null = null;
   let nextId = 1;
   const gl = {
     VERTEX_SHADER: 0x8b31,
@@ -27,8 +29,12 @@ function createMockGL(): {
     ONE: 1,
     COLOR_BUFFER_BIT: 0x4000,
     ARRAY_BUFFER: 0x8892,
+    ELEMENT_ARRAY_BUFFER: 0x8893,
+    STATIC_DRAW: 0x88e4,
     DYNAMIC_DRAW: 0x88e8,
     FLOAT: 0x1406,
+    UNSIGNED_BYTE: 0x1401,
+    UNSIGNED_SHORT: 0x1403,
     TRIANGLES: 4,
     POINTS: 0,
     createShader: () => ({ id: nextId++ }),
@@ -57,15 +63,34 @@ function createMockGL(): {
     uniform1f: jest.fn(),
     bindBuffer: jest.fn(),
     bufferData: jest.fn(),
-    bufferSubData: (_target: number, _offset: number, data: Float32Array) => {
-      for (let i = 0; i < data.length; i += 1) {
-        if (!Number.isFinite(data[i])) badValues += 1;
-      }
+    bufferSubData: (_target: number, _offset: number, data: ArrayBufferView) => {
+      pendingBuf = new Float32Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
     },
     enableVertexAttribArray: jest.fn(),
-    vertexAttribPointer: jest.fn(),
+    vertexAttribPointer: (_idx: number, _size: number, _type: number, _norm: boolean, stride: number) => {
+      lastStride = Math.max(1, stride / 4);
+    },
     flush: jest.fn(),
     drawArrays: (mode: number, _first: number, count: number) => {
+      if (pendingBuf) {
+        const colorWord = lastStride - 1;
+        for (let i = 0; i < pendingBuf.length; i += 1) {
+          if (i % lastStride === colorWord) continue;
+          if (!Number.isFinite(pendingBuf[i])) badValues += 1;
+        }
+        pendingBuf = null;
+      }
+      drawCalls.push({ mode, count });
+    },
+    drawElements: (mode: number, count: number, _type: number, _offset: number) => {
+      if (pendingBuf) {
+        const colorWord = lastStride - 1;
+        for (let i = 0; i < pendingBuf.length; i += 1) {
+          if (i % lastStride === colorWord) continue;
+          if (!Number.isFinite(pendingBuf[i])) badValues += 1;
+        }
+        pendingBuf = null;
+      }
       drawCalls.push({ mode, count });
     },
   };
