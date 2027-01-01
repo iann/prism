@@ -13,19 +13,16 @@ export const NEW_YEAR_SHOW_DURATIONS_MS: Record<NewYearShowMode, number> = {
 };
 
 const PALETTE = ['#22d3ee', '#818cf8', '#e879f9', '#f472b6', '#fbbf24', '#fde047', '#34d399'] as const;
+const ARENA_BG = '#020510';
 
-type Vec3 = [number, number, number];
-type Projected = { x: number; y: number; z: number; persp: number; origX: number; idx: number };
-
+type Vec3 = readonly [number, number, number];
 type ShellType = 'willow' | 'saturn' | 'chrys' | 'peony' | 'crossette' | 'ring';
 
 type Segment3D = {
   x1: number;
   y1: number;
-  z1: number;
   x2: number;
   y2: number;
-  z2: number;
   len: number;
 };
 
@@ -53,7 +50,7 @@ function mulberry32(seed: number): () => number {
 }
 
 function clamp01(v: number): number {
-  return Math.max(0, Math.min(1, v));
+  return v <= 0 ? 0 : v >= 1 ? 1 : v;
 }
 
 function smoothstep(t: number): number {
@@ -104,21 +101,77 @@ function getSphereDirections(count: number): Vec3[] {
 }
 
 /**
- * Reusable engine instance that caches glow sprites and sampled 3D formations
- * per overlay mount so every animation frame stays allocation-light on Pi 5.
+ * High-performance 3D canvas engine tuned for Raspberry Pi 5 VideoCore VII:
+ * - Zero `createLinearGradient` / `createRadialGradient` calls inside `render()`.
+ * - Zero `ctx.clip()` stencil passes inside `render()`.
+ * - Zero `.sort()` calls (additive `'lighter'` blending is commutative).
+ * - Batched path strokes instead of per-particle `beginPath`/`stroke`.
+ * - Reusable Float32Array scratch buffers (zero per-frame particle allocations).
  */
 export class NewYear3DEngine {
   private sprites = new Map<string, HTMLCanvasElement>();
   private formations3D = new Map<string, Vec3[]>();
   private laserCache = new Map<string, { segments: Segment3D[]; totalLen: number }>();
+  private ringCache = new Map<number, HTMLCanvasElement>();
+  private horizonCache = new Map<string, HTMLCanvasElement>();
+  private padCache = new Map<number, HTMLCanvasElement>();
+  private auraCache = new Map<number, HTMLCanvasElement>();
+  private bgCanvas: { w: number; h: number; canvas: HTMLCanvasElement } | null = null;
+
+  // Reusable flat buffers: avoids allocating hundreds of {x,y,z} objects each frame.
+  private projX = new Float32Array(512);
+  private projY = new Float32Array(512);
+  private projZ = new Float32Array(512);
+  private projP = new Float32Array(512);
+  private morphX = new Float32Array(512);
+  private morphY = new Float32Array(512);
+  private morphZ = new Float32Array(512);
+  private scratchTailX = new Float32Array(256);
+  private scratchTailY = new Float32Array(256);
+  private scratchTipX = new Float32Array(256);
+  private scratchTipY = new Float32Array(256);
+  private scratchPersp = new Float32Array(256);
+
+  // Scratch scalars written by projectInto() to avoid returning objects in tight loops.
+  private px = 0;
+  private py = 0;
+  private pz = 0;
+  private pp = 1;
 
   dispose(): void {
     this.sprites.clear();
     this.formations3D.clear();
     this.laserCache.clear();
+    this.ringCache.clear();
+    this.horizonCache.clear();
+    this.padCache.clear();
+    this.auraCache.clear();
+    this.bgCanvas = null;
   }
 
-  private glow(hex: string, size = 28): HTMLCanvasElement {
+  private ensureDroneBuffers(n: number): void {
+    if (n <= this.projX.length) return;
+    const next = Math.max(n, this.projX.length * 2);
+    this.projX = new Float32Array(next);
+    this.projY = new Float32Array(next);
+    this.projZ = new Float32Array(next);
+    this.projP = new Float32Array(next);
+    this.morphX = new Float32Array(next);
+    this.morphY = new Float32Array(next);
+    this.morphZ = new Float32Array(next);
+  }
+
+  private ensureParticleBuffers(n: number): void {
+    if (n <= this.scratchTipX.length) return;
+    const next = Math.max(n, this.scratchTipX.length * 2);
+    this.scratchTailX = new Float32Array(next);
+    this.scratchTailY = new Float32Array(next);
+    this.scratchTipX = new Float32Array(next);
+    this.scratchTipY = new Float32Array(next);
+    this.scratchPersp = new Float32Array(next);
+  }
+
+  private glow(hex: string, size = 32): HTMLCanvasElement {
     const key = `${hex}_${size}`;
     const existing = this.sprites.get(key);
     if (existing) return existing;
@@ -130,8 +183,8 @@ export class NewYear3DEngine {
       const r = size / 2;
       const grad = g.createRadialGradient(r, r, 0, r, r, r);
       grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.22, hex);
-      grad.addColorStop(0.56, `${hex}66`);
+      grad.addColorStop(0.24, hex);
+      grad.addColorStop(0.58, `${hex}5c`);
       grad.addColorStop(1, `${hex}00`);
       g.fillStyle = grad;
       g.fillRect(0, 0, size, size);
@@ -140,26 +193,189 @@ export class NewYear3DEngine {
     return c;
   }
 
-  private project(
+  private getBackdrop(w: number, h: number): HTMLCanvasElement {
+    if (this.bgCanvas && this.bgCanvas.w === w && this.bgCanvas.h === h) {
+      return this.bgCanvas.canvas;
+    }
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    if (g) {
+      g.fillStyle = ARENA_BG;
+      g.fillRect(0, 0, w, h);
+      const rad = g.createRadialGradient(w * 0.5, h * 0.58, 0, w * 0.5, h * 0.58, Math.max(w, h) * 0.55);
+      rad.addColorStop(0, 'rgba(34, 211, 238, 0.12)');
+      rad.addColorStop(0.45, 'rgba(192, 38, 211, 0.06)');
+      rad.addColorStop(1, 'rgba(2, 5, 16, 0)');
+      g.fillStyle = rad;
+      g.fillRect(0, 0, w, h);
+    }
+    this.bgCanvas = { w, h, canvas: c };
+    return c;
+  }
+
+  private getHorizonBand(h: number): HTMLCanvasElement {
+    const key = String(Math.round(h / 16) * 16);
+    const cached = this.horizonCache.get(key);
+    if (cached) return cached;
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 128;
+    const g = c.getContext('2d');
+    if (g) {
+      const grad = g.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, 'rgba(232,121,249,0)');
+      grad.addColorStop(0.4, 'rgba(232,121,249,0.22)');
+      grad.addColorStop(0.5, 'rgba(34,211,238,0.42)');
+      grad.addColorStop(0.64, 'rgba(34,211,238,0.16)');
+      grad.addColorStop(1, 'rgba(34,211,238,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 4, 128);
+    }
+    this.horizonCache.set(key, c);
+    return c;
+  }
+
+  private getCyberRingCanvas(radius: number): HTMLCanvasElement {
+    const key = Math.max(24, Math.round(radius / 16) * 16);
+    const cached = this.ringCache.get(key);
+    if (cached) return cached;
+    const pad = Math.ceil(key * 0.55);
+    const w = (key + pad) * 2;
+    const h = key + pad + 4;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    if (g) {
+      const cx = w / 2;
+      const cy = h - 2;
+      const aura = g.createRadialGradient(cx, cy, key * 0.35, cx, cy, key * 1.5);
+      aura.addColorStop(0, 'rgba(232,121,249,0.28)');
+      aura.addColorStop(0.55, 'rgba(34,211,238,0.16)');
+      aura.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = aura;
+      g.beginPath();
+      g.arc(cx, cy, key * 1.5, Math.PI, 0);
+      g.fill();
+
+      g.save();
+      g.beginPath();
+      g.arc(cx, cy, key, Math.PI, 0);
+      g.closePath();
+      g.clip();
+      const grad = g.createLinearGradient(cx, cy - key, cx, cy);
+      grad.addColorStop(0, '#fde047');
+      grad.addColorStop(0.42, '#f472b6');
+      grad.addColorStop(0.78, '#e879f9');
+      grad.addColorStop(1, '#22d3ee');
+      g.fillStyle = grad;
+      const bandStep = Math.max(6, key * 0.085);
+      for (let y = cy - key; y < cy; y += bandStep) {
+        const progress = (y - (cy - key)) / key;
+        const thick = Math.max(1.6, bandStep * 0.74 * (1 - progress * 0.68));
+        g.fillRect(cx - key, y, key * 2, thick);
+      }
+      g.restore();
+
+      g.strokeStyle = '#67e8f9';
+      g.lineWidth = Math.max(1.4, key * 0.015);
+      g.beginPath();
+      g.arc(cx, cy, key, Math.PI, 0);
+      g.stroke();
+    }
+    this.ringCache.set(key, c);
+    return c;
+  }
+
+  private getLaunchPadCanvas(scale: number): HTMLCanvasElement {
+    const key = Math.max(1, Math.round(scale * 4));
+    const cached = this.padCache.get(key);
+    if (cached) return cached;
+    const s = key / 4;
+    const rx = 56 * s;
+    const ry = 13.5 * s;
+    const w = Math.ceil(rx * 3.2);
+    const h = Math.ceil(ry * 5);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    if (g) {
+      const cx = w / 2;
+      const cy = h / 2;
+      const halo = g.createRadialGradient(cx, cy, 4, cx, cy, rx * 1.45);
+      halo.addColorStop(0, 'rgba(34,211,238,0.52)');
+      halo.addColorStop(0.5, 'rgba(232,121,249,0.22)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = halo;
+      g.beginPath();
+      g.ellipse(cx, cy, rx * 1.45, ry * 2.2, 0, 0, Math.PI * 2);
+      g.fill();
+
+      g.strokeStyle = '#67e8f9cc';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = '#e879f9bb';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.ellipse(cx, cy, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = '#ffffffcc';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.ellipse(cx, cy, rx * 0.26, ry * 0.28, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    this.padCache.set(key, c);
+    return c;
+  }
+
+  private getAuraCanvas(radius: number): HTMLCanvasElement {
+    const key = Math.max(32, Math.round(radius / 32) * 32);
+    const cached = this.auraCache.get(key);
+    if (cached) return cached;
+    const c = document.createElement('canvas');
+    c.width = key * 2;
+    c.height = key * 2;
+    const g = c.getContext('2d');
+    if (g) {
+      const grad = g.createRadialGradient(key, key, key * 0.08, key, key, key);
+      grad.addColorStop(0, 'rgba(34,211,238,0.20)');
+      grad.addColorStop(0.5, 'rgba(232,121,249,0.10)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, c.width, c.height);
+    }
+    this.auraCache.set(key, c);
+    return c;
+  }
+
+  /** Scalar-only 3D projection avoiding per-vertex object allocations. */
+  private projectInto(
     x: number,
     y: number,
     z: number,
     cx: number,
     cy: number,
-    yaw: number,
-    pitch: number,
-    fov = 620
-  ): { x: number; y: number; z: number; persp: number } {
-    const cosY = Math.cos(yaw);
-    const sinY = Math.sin(yaw);
-    const cosX = Math.cos(pitch);
-    const sinX = Math.sin(pitch);
+    cosY: number,
+    sinY: number,
+    cosX: number,
+    sinX: number,
+    fov: number
+  ): void {
     const rx = x * cosY - z * sinY;
     const rz = x * sinY + z * cosY;
     const ry = y * cosX - rz * sinX;
     const rz2 = y * sinX + rz * cosX;
     const persp = fov / Math.max(fov * 0.2, fov + rz2);
-    return { x: cx + rx * persp, y: cy + ry * persp, z: rz2, persp };
+    this.px = cx + rx * persp;
+    this.py = cy + ry * persp;
+    this.pz = rz2;
+    this.pp = persp;
   }
 
   private getFormation3D(shape: NewYearDroneShape, year: number): Vec3[] {
@@ -180,10 +396,10 @@ export class NewYear3DEngine {
         og.textBaseline = 'middle';
         og.fillText(String(year), 240, 88);
         const data = og.getImageData(0, 0, 480, 170).data;
-        for (let y = 6; y < 166; y += 12) {
-          for (let x = 6; x < 474; x += 12) {
+        // Slightly wider sampling step (~14px) yields ~150 super crisp drones instead of 280+.
+        for (let y = 6; y < 166; y += 14) {
+          for (let x = 6; x < 474; x += 14) {
             if ((data[(y * 480 + x) * 4 + 3] ?? 0) > 140) {
-              // Extruded 3D thickness: front + back faces give striking rotation parallax.
               pts.push([x - 240, y - 85, -18]);
               pts.push([x - 240, y - 85, 18]);
             }
@@ -203,17 +419,17 @@ export class NewYear3DEngine {
       for (let i = 0; i < 10; i += 1) {
         const a = verts[i]!;
         const b = verts[(i + 1) % 10]!;
-        for (let t = 0; t < 1; t += 0.14) {
+        for (let t = 0; t < 1; t += 0.17) {
           pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0]);
         }
-        for (const t of [0.28, 0.56, 0.8]) {
+        for (const t of [0.34, 0.68]) {
           pts.push([a[0] * t, a[1] * t, apex * (1 - t)]);
           pts.push([a[0] * t, a[1] * t, -apex * (1 - t)]);
         }
       }
       pts.push([0, 0, apex], [0, 0, -apex]);
-      for (let i = 0; i < 24; i += 1) {
-        const a = (i / 24) * Math.PI * 2;
+      for (let i = 0; i < 20; i += 1) {
+        const a = (i / 20) * Math.PI * 2;
         pts.push([Math.cos(a) * 118, Math.sin(a) * 14, Math.sin(a) * 118]);
       }
     } else if (shape === 'flutes') {
@@ -224,14 +440,14 @@ export class NewYear3DEngine {
           pts.push([cx + lx * ct - ly * st, lx * st + ly * ct, lz]);
         };
         const rings: ReadonlyArray<readonly [number, number, number]> = [
-          [-78, 22, 12],
-          [-56, 20, 10],
-          [-30, 17, 10],
-          [-6, 12, 8],
-          [8, 4, 4],
+          [-78, 22, 10],
+          [-56, 20, 9],
+          [-30, 17, 8],
+          [-6, 12, 7],
+          [8, 4, 3],
           [32, 3, 1],
           [58, 3, 1],
-          [82, 22, 12],
+          [82, 22, 10],
         ];
         for (const [y, rad, n] of rings) {
           for (let i = 0; i < n; i += 1) {
@@ -242,27 +458,27 @@ export class NewYear3DEngine {
       };
       addFlute(-44, 0.22);
       addFlute(44, -0.22);
-      for (let i = 0; i < 22; i += 1) {
+      for (let i = 0; i < 18; i += 1) {
         const a = i * 2.39996;
         const rr = 8 + (i % 5) * 9;
         pts.push([Math.cos(a) * rr, -96 - (i % 4) * 9, Math.sin(a) * rr]);
       }
     } else if (shape === 'clock') {
       const R = 92;
-      for (let i = 0; i < 40; i += 1) {
-        const a = (i / 40) * Math.PI * 2;
+      for (let i = 0; i < 36; i += 1) {
+        const a = (i / 36) * Math.PI * 2;
         pts.push([Math.cos(a) * R, Math.sin(a) * R, 0]);
       }
-      for (let i = 0; i < 28; i += 1) {
-        const a = (i / 28) * Math.PI * 2;
+      for (let i = 0; i < 24; i += 1) {
+        const a = (i / 24) * Math.PI * 2;
         pts.push([Math.cos(a) * (R + 18), Math.sin(a) * (R + 18) * 0.36, Math.sin(a) * (R + 18)]);
       }
       for (let i = 0; i < 12; i += 1) {
         const a = (i / 12) * Math.PI * 2;
         pts.push([Math.cos(a) * (R - 18), Math.sin(a) * (R - 18), 6]);
       }
-      for (let d = 0; d <= 68; d += 10) pts.push([0, -d, 10]);
-      for (let d = 0; d <= 44; d += 10) pts.push([d * 0.16, -d, -6]);
+      for (let d = 0; d <= 68; d += 11) pts.push([0, -d, 10]);
+      for (let d = 0; d <= 44; d += 11) pts.push([d * 0.16, -d, -6]);
     } else {
       const verts: Vec3[] = [
         [0, -96, 0],
@@ -280,14 +496,14 @@ export class NewYear3DEngine {
       for (const [i, j] of edges) {
         const a = verts[i]!;
         const b = verts[j]!;
-        for (let t = 0; t <= 1; t += 0.14) {
+        for (let t = 0; t <= 1; t += 0.16) {
           pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
         }
       }
-      for (let x = -220; x <= -84; x += 22) pts.push([x, 0, 0]);
+      for (let x = -220; x <= -84; x += 24) pts.push([x, 0, 0]);
       for (let k = -2; k <= 2; k += 1) {
-        for (let s = 0; s < 8; s += 1) {
-          pts.push([84 + s * 20, k * (8 + s * 3), k * s * 4]);
+        for (let s = 0; s < 7; s += 1) {
+          pts.push([84 + s * 22, k * (8 + s * 3), k * s * 4]);
         }
       }
     }
@@ -297,7 +513,7 @@ export class NewYear3DEngine {
   }
 
   private getLaserSegments(text: string, charH: number): { segments: Segment3D[]; totalLen: number } {
-    const key = `${text}_${charH}`;
+    const key = `${text}_${Math.round(charH)}`;
     const existing = this.laserCache.get(key);
     if (existing) return existing;
 
@@ -329,7 +545,7 @@ export class NewYear3DEngine {
             const y1 = topY + p1[1] * charH;
             const x2 = cursorX + p2[0] * w;
             const y2 = topY + p2[1] * charH;
-            segments.push({ x1, y1, z1: 0, x2, y2, z2: 0, len: Math.hypot(x2 - x1, y2 - y1) || 0.001 });
+            segments.push({ x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1) || 0.001 });
           }
         }
       }
@@ -338,6 +554,18 @@ export class NewYear3DEngine {
     const result = { segments, totalLen: segments.reduce((sum, s) => sum + s.len, 0) };
     this.laserCache.set(key, result);
     return result;
+  }
+
+  private drawTrussEmitters(ctx: CanvasRenderingContext2D, w: number, scale: number): void {
+    const emitters: ReadonlyArray<readonly [number, string]> = [
+      [w * 0.16, '#e879f9'],
+      [w * 0.5, '#22d3ee'],
+      [w * 0.84, '#34d399'],
+    ];
+    for (const [ex, col] of emitters) {
+      const sz = 26 * scale;
+      ctx.drawImage(this.glow(col, 32), ex - sz / 2, -sz * 0.42, sz, sz);
+    }
   }
 
   private drawTronGrid(
@@ -357,33 +585,15 @@ export class NewYear3DEngine {
     if (alpha <= 0.01) return;
     const vpX = w * 0.5 + yawShift * w * 0.08;
     const floorH = h - horizonY;
+    const isPortrait = h > w;
 
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = alpha;
-
-    // Horizon neon atmospheric bloom band
-    const band = ctx.createLinearGradient(0, horizonY - 56, 0, horizonY + 68);
-    band.addColorStop(0, `${accentColor}00`);
-    band.addColorStop(0.42, `${accentColor}2b`);
-    band.addColorStop(0.5, `${primaryColor}58`);
-    band.addColorStop(0.62, `${primaryColor}20`);
-    band.addColorStop(1, `${primaryColor}00`);
-    ctx.fillStyle = band;
-    ctx.fillRect(0, horizonY - 56, w, 124);
-
-    // Subtle reflective dark floor
-    ctx.globalCompositeOperation = 'source-over';
-    const floorShade = ctx.createLinearGradient(0, horizonY, 0, h);
-    floorShade.addColorStop(0, 'rgba(2, 6, 23, 0.34)');
-    floorShade.addColorStop(0.38, 'rgba(2, 6, 23, 0.56)');
-    floorShade.addColorStop(1, 'rgba(1, 3, 12, 0.86)');
-    ctx.fillStyle = floorShade;
-    ctx.fillRect(0, horizonY, w, floorH);
-    ctx.globalCompositeOperation = 'lighter';
+    // Cached horizon bloom strip (zero gradient allocation!)
+    const bandH = Math.max(88, h * 0.22);
+    ctx.drawImage(this.getHorizonBand(h), 0, horizonY - bandH * 0.48, w, bandH);
 
     // Horizontal perspective depth rows (batched!)
-    const rowCount = 13;
+    const rowCount = 12;
     ctx.beginPath();
     for (let i = 0; i < rowCount; i += 1) {
       const z = (i + (scroll % 1)) / rowCount;
@@ -391,15 +601,11 @@ export class NewYear3DEngine {
       ctx.moveTo(0, y);
       ctx.lineTo(w, y);
     }
-    ctx.strokeStyle = `${primaryColor}68`;
-    ctx.lineWidth = Math.max(1.2, w / 680);
-    ctx.stroke();
-    ctx.strokeStyle = `${primaryColor}22`;
-    ctx.lineWidth = Math.max(3.6, w / 220);
+    ctx.strokeStyle = `${primaryColor}70`;
+    ctx.lineWidth = Math.max(1.2, w / 640);
     ctx.stroke();
 
-    // Converging meridian grid lanes (wider on portrait so floor tiles stay balanced!)
-    const isPortrait = h > w;
+    // Converging meridian grid lanes
     const half = 8;
     const spreadBot = w * (isPortrait ? 0.25 : 0.16);
     const spreadTop = w * 0.008;
@@ -408,8 +614,8 @@ export class NewYear3DEngine {
       ctx.moveTo(vpX + i * spreadTop, horizonY);
       ctx.lineTo(vpX + i * spreadBot, h + 4);
     }
-    ctx.strokeStyle = `${accentColor}62`;
-    ctx.lineWidth = Math.max(1.15, w / 720);
+    ctx.strokeStyle = `${accentColor}66`;
+    ctx.lineWidth = Math.max(1.15, w / 680);
     ctx.stroke();
 
     // Bright center light-cycle track rails
@@ -419,48 +625,45 @@ export class NewYear3DEngine {
       ctx.lineTo(vpX + lane * spreadBot, h + 4);
     }
     ctx.strokeStyle = '#67e8f9cc';
-    ctx.lineWidth = Math.max(1.8, w / 460);
+    ctx.lineWidth = Math.max(1.8, w / 440);
     ctx.stroke();
 
-    // Racing light-cycle data packets surging toward viewer
+    // Racing light-cycle data packets (2 batched passes, zero gradients!)
     const packetLanes = [-3.5, -2, -1, 1, 2, 3.5];
-    packetLanes.forEach((lane, idx) => {
-      const pz = (scroll * 1.15 + idx * 0.19) % 1;
-      const zH = Math.pow(pz, 2.25);
-      const zT = Math.pow(Math.max(0, pz - 0.16), 2.25);
-      const xH = vpX + lane * spreadTop + (lane * spreadBot - lane * spreadTop) * zH;
-      const yH = horizonY + zH * floorH;
-      const xT = vpX + lane * spreadTop + (lane * spreadBot - lane * spreadTop) * zT;
-      const yT = horizonY + zT * floorH;
-      const col = idx % 2 === 0 ? '#22d3ee' : '#e879f9';
-
-      const g = ctx.createLinearGradient(xT, yT, xH, yH);
-      g.addColorStop(0, `${col}00`);
-      g.addColorStop(0.7, `${col}ee`);
-      g.addColorStop(1, '#ffffff');
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 2.2 + zH * 2.5;
-      ctx.lineCap = 'round';
+    const cyanSp = this.glow('#22d3ee', 32);
+    const magSp = this.glow('#e879f9', 32);
+    for (let pass = 0; pass < 2; pass += 1) {
       ctx.beginPath();
-      ctx.moveTo(xT, yT);
-      ctx.lineTo(xH, yH);
+      for (let idx = pass; idx < packetLanes.length; idx += 2) {
+        const lane = packetLanes[idx]!;
+        const pz = (scroll * 1.15 + idx * 0.19) % 1;
+        const zH = Math.pow(pz, 2.25);
+        const zT = Math.pow(Math.max(0, pz - 0.16), 2.25);
+        const xH = vpX + lane * spreadTop + (lane * spreadBot - lane * spreadTop) * zH;
+        const yH = horizonY + zH * floorH;
+        const xT = vpX + lane * spreadTop + (lane * spreadBot - lane * spreadTop) * zT;
+        const yT = horizonY + zT * floorH;
+        ctx.moveTo(xT, yT);
+        ctx.lineTo(xH, yH);
+        const sz = (12 + zH * 18) * (w / 768);
+        ctx.drawImage(pass === 0 ? cyanSp : magSp, xH - sz / 2, yH - sz / 2, sz, sz);
+      }
+      ctx.strokeStyle = pass === 0 ? '#22d3eebb' : '#e879f9bb';
+      ctx.lineWidth = Math.max(2, w / 280);
       ctx.stroke();
-
-      const sz = (10 + zH * 16) * (w / 768);
-      ctx.drawImage(this.glow(col, 24), xH - sz / 2, yH - sz / 2, sz, sz);
-    });
+    }
 
     // Optional mirrored cyber ceiling
     if (includeCeiling) {
       const ceilH = horizonY * 0.48;
       ctx.beginPath();
-      for (let i = 1; i <= 5; i += 1) {
-        const z = (i + (scroll % 1)) / 6;
+      for (let i = 1; i <= 4; i += 1) {
+        const z = (i + (scroll % 1)) / 5;
         const y = ceilH * (1 - Math.pow(z, 2.1));
         ctx.moveTo(0, y);
         ctx.lineTo(w, y);
       }
-      ctx.strokeStyle = `${primaryColor}2a`;
+      ctx.strokeStyle = `${primaryColor}2d`;
       ctx.lineWidth = 1.1;
       ctx.stroke();
 
@@ -470,7 +673,7 @@ export class NewYear3DEngine {
         ctx.moveTo(vpX + i * w * 0.045, ceilH * 0.85);
         ctx.lineTo(vpX + i * w * 0.145, 0);
       }
-      ctx.strokeStyle = `${accentColor}26`;
+      ctx.strokeStyle = `${accentColor}29`;
       ctx.lineWidth = 1.1;
       ctx.stroke();
     }
@@ -482,11 +685,9 @@ export class NewYear3DEngine {
         const rad = (34 + Math.pow(tz, 1.95) * 340) * (w / 768);
         const pAlpha = Math.sin(tz * Math.PI) * 0.56;
         const spin = yawShift * 0.35 + k * 0.08;
-        const col = k % 2 === 0 ? primaryColor : accentColor;
-        ctx.save();
         ctx.globalAlpha = alpha * pAlpha;
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.6 + tz * 1.6;
+        ctx.strokeStyle = k % 2 === 0 ? primaryColor : accentColor;
+        ctx.lineWidth = 1.6 + tz * 1.4;
         ctx.beginPath();
         for (let v = 0; v <= 4; v += 1) {
           const ang = spin + v * (Math.PI / 2);
@@ -496,31 +697,23 @@ export class NewYear3DEngine {
           else ctx.lineTo(px, py);
         }
         ctx.stroke();
-        ctx.restore();
       }
+      ctx.globalAlpha = alpha;
     }
 
     // Dual-pass glowing horizon rail
-    ctx.strokeStyle = `${primaryColor}55`;
-    ctx.lineWidth = Math.max(5, w / 160);
     ctx.beginPath();
     ctx.moveTo(0, horizonY);
     ctx.lineTo(w, horizonY);
+    ctx.strokeStyle = `${primaryColor}55`;
+    ctx.lineWidth = Math.max(5, w / 150);
     ctx.stroke();
     ctx.strokeStyle = '#67e8f9';
-    ctx.lineWidth = Math.max(1.8, w / 460);
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(w, horizonY);
+    ctx.lineWidth = Math.max(1.8, w / 440);
     ctx.stroke();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    ctx.lineTo(w, horizonY);
+    ctx.lineWidth = 0.85;
     ctx.stroke();
-
-    ctx.restore();
   }
 
   private drawCyberRing(
@@ -531,45 +724,9 @@ export class NewYear3DEngine {
     alpha: number
   ): void {
     if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    const img = this.getCyberRingCanvas(radius);
     ctx.globalAlpha = alpha;
-    const aura = ctx.createRadialGradient(cx, horizonY, radius * 0.35, cx, horizonY, radius * 1.55);
-    aura.addColorStop(0, 'rgba(232,121,249,0.28)');
-    aura.addColorStop(0.55, 'rgba(34,211,238,0.16)');
-    aura.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(cx, horizonY, radius * 1.55, Math.PI, 0);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, horizonY, radius, Math.PI, 0);
-    ctx.closePath();
-    ctx.clip();
-    const grad = ctx.createLinearGradient(cx, horizonY - radius, cx, horizonY);
-    grad.addColorStop(0, '#fde047');
-    grad.addColorStop(0.42, '#f472b6');
-    grad.addColorStop(0.78, '#e879f9');
-    grad.addColorStop(1, '#22d3ee');
-    ctx.fillStyle = grad;
-    const bandStep = Math.max(8, radius * 0.085);
-    for (let y = horizonY - radius; y < horizonY; y += bandStep) {
-      const progress = (y - (horizonY - radius)) / radius;
-      const thick = Math.max(1.8, bandStep * 0.74 * (1 - progress * 0.68));
-      ctx.fillRect(cx - radius, y, radius * 2, thick);
-    }
-    ctx.restore();
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha * 0.82;
-    ctx.strokeStyle = '#67e8f9';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(cx, horizonY, radius, Math.PI, 0);
-    ctx.stroke();
-    ctx.restore();
+    ctx.drawImage(img, cx - img.width / 2, horizonY - img.height + 2);
   }
 
   private drawLaunchPad(
@@ -581,49 +738,21 @@ export class NewYear3DEngine {
     pulse: number
   ): void {
     if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    const img = this.getLaunchPadCanvas(scale);
     ctx.globalAlpha = alpha;
+    ctx.drawImage(img, padX - img.width / 2, padY - img.height / 2);
+
     const rx = (56 + Math.sin(pulse * 6) * 2.5) * scale;
     const ry = 13.5 * scale;
-
-    const halo = ctx.createRadialGradient(padX, padY, 4, padX, padY, rx * 1.45);
-    halo.addColorStop(0, 'rgba(34, 211, 238, 0.52)');
-    halo.addColorStop(0.5, 'rgba(232, 121, 249, 0.22)');
-    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.ellipse(padX, padY, rx * 1.45, ry * 2.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#67e8f9cc';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.ellipse(padX, padY, rx, ry, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#e879f9bb';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(padX, padY, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffffffcc';
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.ellipse(padX, padY, rx * 0.26, ry * 0.28, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const sp = this.glow('#22d3ee', 16);
+    const sp = this.glow('#22d3ee', 24);
+    const sz = 11 * scale;
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2 + pulse * 0.45;
-      const bx = padX + Math.cos(a) * rx;
-      const by = padY + Math.sin(a) * ry;
-      const sz = 10 * scale;
-      ctx.drawImage(sp, bx - sz / 2, by - sz / 2, sz, sz);
+      ctx.drawImage(sp, padX + Math.cos(a) * rx - sz / 2, padY + Math.sin(a) * ry - sz / 2, sz, sz);
     }
-    ctx.restore();
   }
 
-  private droneFlightPoint(
+  private computeFlightPoint(
     padX: number,
     padY: number,
     idx: number,
@@ -659,80 +788,88 @@ export class NewYear3DEngine {
     ctx: CanvasRenderingContext2D,
     padX: number,
     padY: number,
-    targets: ReadonlyArray<{ x: number; y: number }>,
+    totalCount: number,
     count: number,
     alpha: number,
     scale: number
   ): void {
-    if (alpha <= 0.01 || targets.length === 0) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    if (alpha <= 0.01 || totalCount === 0) return;
     ctx.globalAlpha = alpha;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < count; i += 1) {
-      const idx = Math.floor((i / count) * targets.length);
-      const pt = targets[idx];
-      if (!pt) continue;
-      const fp = this.droneFlightPoint(padX, padY, idx, targets.length, pt.x, pt.y, 1, scale);
-      const col = PALETTE[i % PALETTE.length]!;
-      const grad = ctx.createLinearGradient(fp.sx, fp.sy, pt.x, pt.y);
-      grad.addColorStop(0, '#67e8f966');
-      grad.addColorStop(0.35, `${col}3d`);
-      grad.addColorStop(1, `${col}88`);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = Math.max(1.1, 1.3 * scale);
+    // Batched in just 2 paths (cyan + magenta) — zero per-curve gradients!
+    for (let pass = 0; pass < 2; pass += 1) {
       ctx.beginPath();
-      ctx.moveTo(fp.sx, fp.sy);
-      ctx.bezierCurveTo(fp.c1x, fp.c1y, fp.c2x, fp.c2y, pt.x, pt.y);
+      for (let i = pass; i < count; i += 2) {
+        const idx = Math.floor((i / count) * totalCount);
+        const tx = this.projX[idx]!;
+        const ty = this.projY[idx]!;
+        const fp = this.computeFlightPoint(padX, padY, idx, totalCount, tx, ty, 1, scale);
+        ctx.moveTo(fp.sx, fp.sy);
+        ctx.bezierCurveTo(fp.c1x, fp.c1y, fp.c2x, fp.c2y, tx, ty);
+      }
+      ctx.strokeStyle = pass === 0 ? '#22d3ee66' : '#e879f966';
+      ctx.lineWidth = Math.max(1.1, 1.3 * scale);
       ctx.stroke();
     }
-    ctx.restore();
   }
 
-  private projectFormation(
+  private projectFormationIntoBuffers(
     pts3D: ReadonlyArray<Vec3>,
     cx: number,
     cy: number,
     scale: number,
     yaw: number,
     pitch: number
-  ): Projected[] {
-    const out: Projected[] = [];
-    for (let i = 0; i < pts3D.length; i += 1) {
+  ): number {
+    const n = pts3D.length;
+    this.ensureDroneBuffers(n);
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const cosX = Math.cos(pitch);
+    const sinX = Math.sin(pitch);
+    const fov = 580 * Math.max(0.75, scale);
+    for (let i = 0; i < n; i += 1) {
       const p3 = pts3D[i]!;
-      const pr = this.project(p3[0] * scale, p3[1] * scale, p3[2] * scale, cx, cy, yaw, pitch, 580 * Math.max(0.75, scale));
-      out.push({ x: pr.x, y: pr.y, z: pr.z, persp: pr.persp, origX: p3[0], idx: i });
+      this.projectInto(p3[0] * scale, p3[1] * scale, p3[2] * scale, cx, cy, cosY, sinY, cosX, sinX, fov);
+      this.projX[i] = this.px;
+      this.projY[i] = this.py;
+      this.projZ[i] = this.pz;
+      this.projP[i] = this.pp;
     }
-    out.sort((a, b) => b.z - a.z);
-    return out;
+    return n;
   }
 
+  /** Zero-sort, zero-allocation additive 3D drone renderer. */
   private drawDrones3D(
     ctx: CanvasRenderingContext2D,
-    projected: ReadonlyArray<Projected>,
+    pts3D: ReadonlyArray<Vec3>,
+    count: number,
     waveShift: number,
     dotSize: number,
     alpha: number,
-    scale: number
+    scale: number,
+    overrideRise?: { padX: number; padY: number; rise: number }
   ): void {
     if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     const depthSpan = Math.max(180, 280 * scale);
-    for (let i = 0; i < projected.length; i += 1) {
-      const pt = projected[i]!;
-      const depthNorm = clamp01(0.58 - pt.z / depthSpan);
-      const t = ((pt.origX + 240) / 480 + waveShift) % 1;
-      const cIdx = Math.floor(((t + 1) % 1) * PALETTE.length);
-      const sp = this.glow(PALETTE[cIdx]!, 40);
-      const sz = dotSize * pt.persp * (0.72 + depthNorm * 0.58);
+    for (let i = 0; i < count; i += 1) {
+      let x = this.projX[i]!;
+      let y = this.projY[i]!;
+      if (overrideRise) {
+        const fp = this.computeFlightPoint(overrideRise.padX, overrideRise.padY, i, count, x, y, overrideRise.rise, scale);
+        x = fp.x;
+        y = fp.y;
+      }
+      const depthNorm = clamp01(0.58 - this.projZ[i]! / depthSpan);
+      const t = ((pts3D[i]![0] + 240) / 480 + waveShift) % 1;
+      const cIdx = Math.floor(((t < 0 ? t + 1 : t) % 1) * PALETTE.length);
+      const sp = this.glow(PALETTE[cIdx]!, 32);
+      const sz = dotSize * this.projP[i]! * (0.72 + depthNorm * 0.58);
       ctx.globalAlpha = alpha * (0.34 + depthNorm * 0.66);
-      ctx.drawImage(sp, pt.x - sz / 2, pt.y - sz / 2, sz, sz);
+      ctx.drawImage(sp, x - sz / 2, y - sz / 2, sz, sz);
     }
-    ctx.restore();
   }
 
-  /** True 3D laser truss fans projecting down and sweeping in yaw/pitch space. */
+  /** Zero-gradient batched 3D laser truss fans. */
   private drawLaserFan3D(
     ctx: CanvasRenderingContext2D,
     emitterX: number,
@@ -746,8 +883,10 @@ export class NewYear3DEngine {
     tilt3D: number
   ): void {
     if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    // Pass 1: volumetric haze cones (single batched fill!)
+    ctx.globalAlpha = alpha * 0.22;
+    ctx.fillStyle = color;
+    ctx.beginPath();
     for (let i = 0; i < rays; i += 1) {
       const frac = rays === 1 ? 0 : i / (rays - 1) - 0.5;
       const ang = baseAngle + frac * spread + sway;
@@ -755,38 +894,36 @@ export class NewYear3DEngine {
       const rayLen = length * depthFactor;
       const ex = emitterX + Math.sin(ang) * rayLen;
       const ey = Math.cos(ang) * rayLen;
-
       const wedge = 18 * depthFactor;
-      const a1 = Math.round(alpha * 72).toString(16).padStart(2, '0');
-      const a2 = Math.round(alpha * 26).toString(16).padStart(2, '0');
-      const gradW = ctx.createLinearGradient(emitterX, 2, ex, ey);
-      gradW.addColorStop(0, `${color}${a1}`);
-      gradW.addColorStop(0.55, `${color}${a2}`);
-      gradW.addColorStop(1, `${color}00`);
-      ctx.fillStyle = gradW;
-      ctx.beginPath();
-      ctx.moveTo(emitterX, 2);
+      ctx.moveTo(emitterX, 0);
       ctx.lineTo(ex - wedge, ey);
       ctx.lineTo(ex + wedge, ey);
       ctx.closePath();
-      ctx.fill();
-
-      const gradL = ctx.createLinearGradient(emitterX, 2, ex, ey);
-      gradL.addColorStop(0, '#ffffff');
-      gradL.addColorStop(0.28, `${color}dd`);
-      gradL.addColorStop(1, `${color}00`);
-      ctx.strokeStyle = gradL;
-      ctx.lineWidth = Math.max(1.2, 1.65 * depthFactor);
-      ctx.beginPath();
-      ctx.moveTo(emitterX, 2);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
     }
-    ctx.drawImage(this.glow(color, 34), emitterX - 18, -12, 36, 36);
-    ctx.restore();
+    ctx.fill();
+
+    // Pass 2: crisp neon laser cores (single batched stroke!)
+    ctx.beginPath();
+    for (let i = 0; i < rays; i += 1) {
+      const frac = rays === 1 ? 0 : i / (rays - 1) - 0.5;
+      const ang = baseAngle + frac * spread + sway;
+      const depthFactor = 0.85 + Math.cos(frac * Math.PI + tilt3D) * 0.25;
+      const rayLen = length * depthFactor;
+      ctx.moveTo(emitterX, 0);
+      ctx.lineTo(emitterX + Math.sin(ang) * rayLen, Math.cos(ang) * rayLen);
+    }
+    ctx.globalAlpha = alpha * 0.82;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha * 0.65;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
   }
 
-  /** True 3D-projected live concert laser typography with emitter-to-tip beam cone. */
+  /** Batched 3D-projected live concert laser typography. */
   private drawLaserText3D(
     ctx: CanvasRenderingContext2D,
     text: string,
@@ -804,79 +941,70 @@ export class NewYear3DEngine {
     if (progress <= 0.005) return;
     const { segments, totalLen } = this.getLaserSegments(text, charH);
     const targetLen = totalLen * clamp01(progress);
+    const fov = 720 * Math.max(0.6, charH / 40);
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const cosX = Math.cos(pitch);
+    const sinX = Math.sin(pitch);
 
-    const projectSegs = () => {
-      const out: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-      let drawn = 0;
-      let tipX = cx;
-      let tipY = cy;
-      const fov = 720 * Math.max(0.6, charH / 40);
-      for (const seg of segments) {
-        if (drawn >= targetLen) break;
-        const take = Math.min(1, (targetLen - drawn) / seg.len);
-        const ex = seg.x1 + (seg.x2 - seg.x1) * take;
-        const ey = seg.y1 + (seg.y2 - seg.y1) * take;
-        const p1 = this.project(seg.x1, seg.y1, seg.z1, cx, cy, yaw, pitch, fov);
-        const p2 = this.project(ex, ey, seg.z2, cx, cy, yaw, pitch, fov);
-        out.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
-        tipX = p2.x;
-        tipY = p2.y;
-        drawn += seg.len;
-      }
-      return { out, tipX, tipY };
-    };
+    let drawn = 0;
+    let tipX = cx;
+    let tipY = cy;
+    ctx.beginPath();
+    for (let i = 0; i < segments.length; i += 1) {
+      if (drawn >= targetLen) break;
+      const seg = segments[i]!;
+      const take = Math.min(1, (targetLen - drawn) / seg.len);
+      const ex = seg.x1 + (seg.x2 - seg.x1) * take;
+      const ey = seg.y1 + (seg.y2 - seg.y1) * take;
+      this.projectInto(seg.x1, seg.y1, 0, cx, cy, cosY, sinY, cosX, sinX, fov);
+      const x1 = this.px;
+      const y1 = this.py;
+      this.projectInto(ex, ey, 0, cx, cy, cosY, sinY, cosX, sinX, fov);
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(this.px, this.py);
+      tipX = this.px;
+      tipY = this.py;
+      drawn += seg.len;
+    }
 
-    const { out, tipX, tipY } = projectSegs();
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    const tracePath = () => {
-      ctx.beginPath();
-      for (const s of out) {
-        ctx.moveTo(s.x1, s.y1);
-        ctx.lineTo(s.x2, s.y2);
-      }
-      ctx.stroke();
-    };
-
-    ctx.strokeStyle = `${color}55`;
+    ctx.globalAlpha = 0.28;
+    ctx.strokeStyle = color;
     ctx.lineWidth = lineW * 3.8;
-    tracePath();
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.96;
     ctx.strokeStyle = color;
     ctx.lineWidth = lineW * 1.45;
-    tracePath();
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = lineW * 0.55;
-    tracePath();
+    ctx.stroke();
 
     if (showBeam && progress < 0.999) {
-      const grad = ctx.createLinearGradient(emitterX, 0, tipX, tipY);
-      grad.addColorStop(0, `${color}bb`);
-      grad.addColorStop(0.75, `${color}66`);
-      grad.addColorStop(1, '#ffffff');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = Math.max(2.4, lineW);
       ctx.beginPath();
-      ctx.moveTo(emitterX, 2);
+      ctx.moveTo(emitterX, 0);
       ctx.lineTo(tipX, tipY);
+      ctx.globalAlpha = 0.58;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2.6, lineW * 1.2);
       ctx.stroke();
-
-      ctx.strokeStyle = '#ffffffcc';
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(emitterX, 2);
-      ctx.lineTo(tipX, tipY);
       ctx.stroke();
-
-      const fsz = Math.max(36, lineW * 15);
-      ctx.drawImage(this.glow(color, 44), tipX - fsz / 2, tipY - fsz / 2, fsz, fsz);
+      const fsz = Math.max(32, lineW * 14);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(this.glow(color, 32), tipX - fsz / 2, tipY - fsz / 2, fsz, fsz);
     }
-    ctx.restore();
   }
 
-  /** True 3D ballistic firework shells projected with perspective + depth dimming. */
+  /**
+   * Zero-gradient, zero-sort, batched 3D firework shell!
+   * Drops ~45 draw calls + ~45 gradient allocations per shell down to 3 batched passes.
+   */
   private drawShell3D(
     ctx: CanvasRenderingContext2D,
     cx: number,
@@ -891,111 +1019,144 @@ export class NewYear3DEngine {
     pitch: number
   ): void {
     if (progress <= 0.01) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const white = this.glow('#fffef2', 40);
+    const white = this.glow('#fffef2', 32);
+    const sp = this.glow(color, 32);
     const fade = progress > 0.8 ? Math.max(0, 1 - (progress - 0.8) / 0.3) : 1;
     const ease = 1 - Math.pow(1 - Math.min(1, progress), 2.35);
     const shellScale = Math.max(0.5, radius / 80);
     const shellFov = 520 * shellScale;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const cosX = Math.cos(pitch);
+    const sinX = Math.sin(pitch);
 
-    // Core detonation flash
     ctx.globalAlpha = fade;
     const cs = (progress < 0.25 ? 48 : 26) * shellScale;
     ctx.drawImage(white, cx - cs / 2, cy - cs / 2, cs, cs);
 
-    const buildParticles = (): Array<{ sx: number; sy: number; ex: number; ey: number; z: number; persp: number; col: string; isFork?: boolean }> => {
-      const list: Array<{ sx: number; sy: number; ex: number; ey: number; z: number; persp: number; col: string; isFork?: boolean }> = [];
-      if (type === 'saturn' || type === 'ring') {
-        const rings = type === 'saturn' ? 2 : 1;
-        for (let rIdx = 0; rIdx < rings; rIdx += 1) {
-          const rScale = rIdx === 1 ? 0.56 : 1;
-          const rTilt = rIdx === 1 ? Math.PI * 0.42 : 0.32;
-          const rc = rIdx === 1 ? '#fde047' : color;
-          const rcCount = rIdx === 1 ? Math.floor(count * 0.65) : count;
-          for (let i = 0; i < rcCount; i += 1) {
-            const ang = (i / rcCount) * Math.PI * 2;
-            const d = radius * rScale * (0.94 + rng() * 0.1) * ease;
-            const lx = Math.cos(ang) * d;
-            const ly = Math.sin(ang) * d * Math.sin(rTilt);
-            const lz = Math.sin(ang) * d * Math.cos(rTilt);
-            const pTail = this.project(lx * 0.68, ly * 0.68, lz * 0.68, cx, cy, yaw, pitch, shellFov);
-            const pTip = this.project(lx, ly + 6 * shellScale * ease * ease, lz, cx, cy, yaw, pitch, shellFov);
-            list.push({ sx: pTail.x, sy: pTail.y, ex: pTip.x, ey: pTip.y, z: pTip.z, persp: pTip.persp, col: rc });
-          }
+    if (type === 'saturn' || type === 'ring') {
+      const rings = type === 'saturn' ? 2 : 1;
+      for (let rIdx = 0; rIdx < rings; rIdx += 1) {
+        const rScale = rIdx === 1 ? 0.56 : 1;
+        const rTilt = rIdx === 1 ? Math.PI * 0.42 : 0.32;
+        const rc = rIdx === 1 ? '#fde047' : color;
+        const rSp = this.glow(rc, 32);
+        const rcCount = rIdx === 1 ? Math.floor(count * 0.65) : count;
+        ctx.beginPath();
+        for (let i = 0; i < rcCount; i += 1) {
+          const ang = (i / rcCount) * Math.PI * 2;
+          const d = radius * rScale * (0.94 + rng() * 0.1) * ease;
+          const lx = Math.cos(ang) * d;
+          const ly = Math.sin(ang) * d * Math.sin(rTilt);
+          const lz = Math.sin(ang) * d * Math.cos(rTilt);
+          this.projectInto(lx * 0.68, ly * 0.68, lz * 0.68, cx, cy, cosY, sinY, cosX, sinX, shellFov);
+          const tx = this.px;
+          const ty = this.py;
+          this.projectInto(lx, ly + 6 * shellScale * ease * ease, lz, cx, cy, cosY, sinY, cosX, sinX, shellFov);
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(this.px, this.py);
+          const sz = 12 * shellScale * this.pp * (fade * 0.65 + 0.35);
+          ctx.drawImage(rSp, this.px - sz / 2, this.py - sz / 2, sz, sz);
         }
-        return list;
+        ctx.globalAlpha = fade * 0.8;
+        ctx.strokeStyle = rc;
+        ctx.lineWidth = Math.max(1.4, 2.0 * shellScale);
+        ctx.stroke();
       }
-
-      const dirs = getSphereDirections(count);
-      const tailFactor = type === 'willow' ? 0.24 : type === 'chrys' ? 0.34 : 0.68;
-      for (let i = 0; i < dirs.length; i += 1) {
-        const dir = dirs[i]!;
-        const speedVar = type === 'willow' ? 0.72 + rng() * 0.35 : 0.78 + rng() * 0.26;
-        const d = radius * speedVar * ease;
-        const droop =
-          type === 'willow' ? (24 * shellScale + d * 0.62) * Math.pow(ease, 1.5) :
-          type === 'chrys' ? (8 * shellScale + d * 0.15) * ease * ease :
-          6 * shellScale * ease * ease;
-
-        const pTail = this.project(
-          dir[0] * d * tailFactor,
-          dir[1] * d * tailFactor + droop * 0.15,
-          dir[2] * d * tailFactor,
-          cx,
-          cy,
-          yaw,
-          pitch,
-          shellFov
-        );
-        const pTip = this.project(dir[0] * d, dir[1] * d + droop, dir[2] * d, cx, cy, yaw, pitch, shellFov);
-        list.push({ sx: pTail.x, sy: pTail.y, ex: pTip.x, ey: pTip.y, z: pTip.z, persp: pTip.persp, col: color });
-
-        if (type === 'crossette' && progress > 0.45 && i % 2 === 0) {
-          const split = 18 * shellScale * (progress - 0.35);
-          for (const side of [-1, 1]) {
-            const pFork = this.project(
-              dir[0] * d + dir[2] * side * split,
-              dir[1] * d + droop + side * split * 0.45,
-              dir[2] * d - dir[0] * side * split,
-              cx,
-              cy,
-              yaw,
-              pitch,
-              shellFov
-            );
-            list.push({ sx: pTip.x, sy: pTip.y, ex: pFork.x, ey: pFork.y, z: pFork.z, persp: pFork.persp, col: '#fffef0', isFork: true });
-          }
-        }
-      }
-      return list;
-    };
-
-    const particles = buildParticles().sort((a, b) => b.z - a.z);
-    for (const pt of particles) {
-      const depthAlpha = clamp01(0.62 - pt.z / (radius * 2.2));
-      ctx.globalAlpha = fade * (0.36 + depthAlpha * 0.64);
-      const grad = ctx.createLinearGradient(pt.sx, pt.sy, pt.ex, pt.ey);
-      grad.addColorStop(0, `${pt.col}00`);
-      grad.addColorStop(0.68, `${pt.col}cc`);
-      grad.addColorStop(1, '#fffef0');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = (pt.isFork ? 1.15 : type === 'willow' ? 1.65 : 1.9) * shellScale * pt.persp;
-      ctx.beginPath();
-      if (type === 'willow' && !pt.isFork) {
-        ctx.moveTo(pt.sx, pt.sy);
-        ctx.quadraticCurveTo((pt.sx + pt.ex) / 2, pt.sy - 8 * shellScale * ease * pt.persp, pt.ex, pt.ey);
-      } else {
-        ctx.moveTo(pt.sx, pt.sy);
-        ctx.lineTo(pt.ex, pt.ey);
-      }
-      ctx.stroke();
-
-      const sp = this.glow(pt.col, 40);
-      const sz = (pt.isFork ? 7.5 : type === 'ring' || type === 'saturn' ? 12 : 9.5 + rng() * 4.5) * shellScale * pt.persp * (fade * 0.65 + 0.35);
-      ctx.drawImage(sp, pt.ex - sz / 2, pt.ey - sz / 2, sz, sz);
+      return;
     }
-    ctx.restore();
+
+    const dirs = getSphereDirections(count);
+    this.ensureParticleBuffers(dirs.length * 3);
+    const tailFactor = type === 'willow' ? 0.24 : type === 'chrys' ? 0.34 : 0.68;
+    let pCount = 0;
+
+    for (let i = 0; i < dirs.length; i += 1) {
+      const dir = dirs[i]!;
+      const speedVar = type === 'willow' ? 0.72 + rng() * 0.35 : 0.78 + rng() * 0.26;
+      const d = radius * speedVar * ease;
+      const droop =
+        type === 'willow'
+          ? (24 * shellScale + d * 0.62) * Math.pow(ease, 1.5)
+          : type === 'chrys'
+            ? (8 * shellScale + d * 0.15) * ease * ease
+            : 6 * shellScale * ease * ease;
+
+      this.projectInto(
+        dir[0] * d * tailFactor,
+        dir[1] * d * tailFactor + droop * 0.15,
+        dir[2] * d * tailFactor,
+        cx,
+        cy,
+        cosY,
+        sinY,
+        cosX,
+        sinX,
+        shellFov
+      );
+      const tx = this.px;
+      const ty = this.py;
+      this.projectInto(dir[0] * d, dir[1] * d + droop, dir[2] * d, cx, cy, cosY, sinY, cosX, sinX, shellFov);
+      const ex = this.px;
+      const ey = this.py;
+      this.scratchTailX[pCount] = tx;
+      this.scratchTailY[pCount] = ty;
+      this.scratchTipX[pCount] = ex;
+      this.scratchTipY[pCount] = ey;
+      this.scratchPersp[pCount] = this.pp;
+      pCount += 1;
+
+      if (type === 'crossette' && progress > 0.45 && i % 2 === 0) {
+        const split = 18 * shellScale * (progress - 0.35);
+        for (const side of [-1, 1]) {
+          this.projectInto(
+            dir[0] * d + dir[2] * side * split,
+            dir[1] * d + droop + side * split * 0.45,
+            dir[2] * d - dir[0] * side * split,
+            cx,
+            cy,
+            cosY,
+            sinY,
+            cosX,
+            sinX,
+            shellFov
+          );
+          this.scratchTailX[pCount] = ex;
+          this.scratchTailY[pCount] = ey;
+          this.scratchTipX[pCount] = this.px;
+          this.scratchTipY[pCount] = this.py;
+          this.scratchPersp[pCount] = this.pp;
+          pCount += 1;
+        }
+      }
+    }
+
+    // Batched Pass 1: colored curved/straight tails
+    ctx.beginPath();
+    for (let i = 0; i < pCount; i += 1) {
+      const tx = this.scratchTailX[i]!;
+      const ty = this.scratchTailY[i]!;
+      const ex = this.scratchTipX[i]!;
+      const ey = this.scratchTipY[i]!;
+      ctx.moveTo(tx, ty);
+      if (type === 'willow') {
+        ctx.quadraticCurveTo((tx + ex) / 2, ty - 8 * shellScale * ease * this.scratchPersp[i]!, ex, ey);
+      } else {
+        ctx.lineTo(ex, ey);
+      }
+    }
+    ctx.globalAlpha = fade * 0.65;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.2, (type === 'willow' ? 1.8 : 2.0) * shellScale);
+    ctx.stroke();
+
+    // Batched Pass 2: glowing tip sprites (no gradient!)
+    ctx.globalAlpha = fade * 0.92;
+    const baseSz = (type === 'willow' ? 10 : 11) * shellScale * (fade * 0.65 + 0.35);
+    for (let i = 0; i < pCount; i += 1) {
+      const sz = baseSz * this.scratchPersp[i]!;
+      ctx.drawImage(sp, this.scratchTipX[i]! - sz / 2, this.scratchTipY[i]! - sz / 2, sz, sz);
+    }
   }
 
   private drawRocket(
@@ -1007,22 +1168,16 @@ export class NewYear3DEngine {
     color: string,
     scale: number
   ): void {
-    const grad = ctx.createLinearGradient(sx, sy, ex, ey);
-    grad.addColorStop(0, `${color}00`);
-    grad.addColorStop(0.55, `${color}66`);
-    grad.addColorStop(1, '#fffef2');
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 2.6 * scale;
-    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.quadraticCurveTo((sx + ex) / 2 + (ex > sx ? -22 * scale : 22 * scale), (sy + ey) / 2 + 22 * scale, ex, ey);
+    ctx.globalAlpha = 0.72;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6 * scale;
     ctx.stroke();
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 1;
     const sz = 26 * scale;
-    ctx.drawImage(this.glow('#fde047', 26), ex - sz / 2, ey - sz / 2, sz, sz);
-    ctx.restore();
+    ctx.drawImage(this.glow('#fde047', 32), ex - sz / 2, ey - sz / 2, sz, sz);
   }
 
   private drawStrobes(
@@ -1035,17 +1190,14 @@ export class NewYear3DEngine {
     scale: number
   ): void {
     if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = alpha;
-    const white = this.glow('#fffef2', 18);
+    const white = this.glow('#fffef2', 24);
     for (let i = 0; i < count; i += 1) {
       const x = 20 + rng() * (w - 40);
       const y = 18 + rng() * (h - 42);
       const sz = (5 + rng() * 8.5) * scale;
       ctx.drawImage(white, x - sz / 2, y - sz / 2, sz, sz);
     }
-    ctx.restore();
   }
 
   render({
@@ -1060,10 +1212,18 @@ export class NewYear3DEngine {
     durationMs,
     onLabel,
   }: RenderParams): void {
-    ctx.clearRect(0, 0, w, h);
+    // Paint opaque pre-baked backdrop in a single fast blit (zero dashboard alpha blending!).
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(this.getBackdrop(w, h), 0, 0);
+
+    // Entire show runs inside ONE single additive pass — zero mode switches!
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
     const p = clamp01(elapsedMs / durationMs);
     const isPortrait = h > w;
-    // Scale relative to width on portrait so tall wall displays fill symmetrically.
     const scale = isPortrait ? (w / 768) * 1.16 : Math.min(w / 768, h / 432);
     const scroll = elapsedMs / 920;
     const fadeIn = clamp01(elapsedMs / 650);
@@ -1074,10 +1234,6 @@ export class NewYear3DEngine {
     const e3 = w * 0.84;
     const sway = Math.sin(p * Math.PI * 4) * 0.22;
 
-    // Camera choreography:
-    // - 'subject': steady camera, subjects spin & showcase cleanly
-    // - 'orbit':   flying camera sweeps through 3D space around the arena
-    // - 'both':    sweeping camera orbit + counter-rotating 3D subjects
     const orbitAmp = cameraMode === 'subject' ? 0.08 : cameraMode === 'orbit' ? 0.58 : 0.36;
     const pitchAmp = cameraMode === 'subject' ? 0.03 : cameraMode === 'orbit' ? 0.16 : 0.11;
     const subjectSpin = cameraMode === 'orbit' ? 0.2 : cameraMode === 'subject' ? 1.15 : 1.0;
@@ -1088,6 +1244,8 @@ export class NewYear3DEngine {
     const padX = w * 0.5 + camYaw * w * (cameraMode === 'subject' ? 0 : 0.08);
     const padY = h * 0.905 + horizonShift * 0.35;
     const yearText = String(year);
+
+    this.drawTrussEmitters(ctx, w, scale);
 
     // 1. PURE 3D TRON LASERS
     if (mode === 'lasers') {
@@ -1112,7 +1270,7 @@ export class NewYear3DEngine {
       }
       this.drawLaserText3D(ctx, yearText, w / 2, h * (isPortrait ? 0.5 : 0.55), (isPortrait ? 112 : 94) * scale, '#fde047', t2, e1, t2 > 0 && t2 < 0.98, 4.2 * scale, -textYaw * 0.85, camPitch);
       if (t3 > 0) this.drawLaserText3D(ctx, 'CHEERS!', w / 2, h * (isPortrait ? 0.72 : 0.78), (isPortrait ? 38 : 29) * scale, '#e879f9', t3, e3, t3 < 0.98, 2.5 * scale, textYaw * 0.7, camPitch);
-      this.drawStrobes(ctx, w, h, rng, 26, 0.55 * fadeOut, scale);
+      this.drawStrobes(ctx, w, h, rng, 20, 0.55 * fadeOut, scale);
       return;
     }
 
@@ -1127,22 +1285,21 @@ export class NewYear3DEngine {
         this.drawRocket(ctx, w * 0.85, h + 8, w * 0.82, h * 0.28, '#22d3ee', scale);
         this.drawRocket(ctx, w * 0.5, h + 8, w * 0.5, h * 0.24, '#fde047', scale);
       }
-      this.drawShell3D(ctx, w * 0.5, h * (isPortrait ? 0.22 : 0.32), 118 * scale, '#fbbf24', 'willow', 54, rng, Math.max(0.14, bp), fwYaw, fwPitch);
-      this.drawShell3D(ctx, w * 0.22, h * (isPortrait ? 0.36 : 0.3), 84 * scale, '#f43f5e', 'saturn', 36, rng, Math.max(0.1, bp * 1.04), fwYaw * 1.2, fwPitch);
-      this.drawShell3D(ctx, w * 0.78, h * (isPortrait ? 0.36 : 0.29), 86 * scale, '#22d3ee', 'chrys', 42, rng, Math.max(0.1, bp * 0.98), -fwYaw, fwPitch);
-      this.drawShell3D(ctx, w * 0.32, h * (isPortrait ? 0.54 : 0.6), 72 * scale, '#e879f9', 'crossette', 28, rng, Math.max(0, (p - 0.18) / 0.76), fwYaw, fwPitch);
-      this.drawShell3D(ctx, w * 0.68, h * (isPortrait ? 0.54 : 0.59), 74 * scale, '#34d399', 'peony', 34, rng, Math.max(0, (p - 0.22) / 0.74), -fwYaw, fwPitch);
-      this.drawShell3D(ctx, w * 0.18, h * (isPortrait ? 0.7 : 0.64), 56 * scale, '#fde047', 'ring', 24, rng, Math.max(0, (p - 0.34) / 0.62), fwYaw * 1.4, fwPitch);
-      this.drawShell3D(ctx, w * 0.82, h * (isPortrait ? 0.7 : 0.64), 56 * scale, '#f472b6', 'ring', 24, rng, Math.max(0, (p - 0.34) / 0.62), -fwYaw * 1.4, fwPitch);
+      this.drawShell3D(ctx, w * 0.5, h * (isPortrait ? 0.22 : 0.32), 118 * scale, '#fbbf24', 'willow', 42, rng, Math.max(0.14, bp), fwYaw, fwPitch);
+      this.drawShell3D(ctx, w * 0.22, h * (isPortrait ? 0.36 : 0.3), 84 * scale, '#f43f5e', 'saturn', 30, rng, Math.max(0.1, bp * 1.04), fwYaw * 1.2, fwPitch);
+      this.drawShell3D(ctx, w * 0.78, h * (isPortrait ? 0.36 : 0.29), 86 * scale, '#22d3ee', 'chrys', 34, rng, Math.max(0.1, bp * 0.98), -fwYaw, fwPitch);
+      this.drawShell3D(ctx, w * 0.32, h * (isPortrait ? 0.54 : 0.6), 72 * scale, '#e879f9', 'crossette', 24, rng, Math.max(0, (p - 0.18) / 0.76), fwYaw, fwPitch);
+      this.drawShell3D(ctx, w * 0.68, h * (isPortrait ? 0.54 : 0.59), 74 * scale, '#34d399', 'peony', 28, rng, Math.max(0, (p - 0.22) / 0.74), -fwYaw, fwPitch);
+      this.drawShell3D(ctx, w * 0.18, h * (isPortrait ? 0.7 : 0.64), 56 * scale, '#fde047', 'ring', 20, rng, Math.max(0, (p - 0.34) / 0.62), fwYaw * 1.4, fwPitch);
+      this.drawShell3D(ctx, w * 0.82, h * (isPortrait ? 0.7 : 0.64), 56 * scale, '#f472b6', 'ring', 20, rng, Math.max(0, (p - 0.34) / 0.62), -fwYaw * 1.4, fwPitch);
       if (isPortrait) {
-        // Fill the tall top crown on 9:16 wall displays
-        this.drawShell3D(ctx, w * 0.5, h * 0.44, 90 * scale, '#fde047', 'saturn', 32, rng, Math.max(0, (p - 0.28) / 0.68), -fwYaw * 1.3, fwPitch);
+        this.drawShell3D(ctx, w * 0.5, h * 0.44, 90 * scale, '#fde047', 'saturn', 26, rng, Math.max(0, (p - 0.28) / 0.68), -fwYaw * 1.3, fwPitch);
       }
-      this.drawStrobes(ctx, w, h, rng, 46, fadeOut, scale);
+      this.drawStrobes(ctx, w, h, rng, 34, fadeOut, scale);
       return;
     }
 
-    // 3. PURE 3D ROTATING DRONES (single launch pad -> curved flight paths -> morph)
+    // 3. PURE 3D ROTATING DRONES
     if (mode === 'drones') {
       const morphShape: NewYearDroneShape = shape === 'year' ? 'star' : 'year';
       const rawA = this.getFormation3D(shape, year);
@@ -1153,49 +1310,50 @@ export class NewYear3DEngine {
           ? Math.sin(p * Math.PI * 2.2 - 0.6) * 0.52 * subjectSpin
           : p * Math.PI * 2.2 * subjectSpin);
       const pitch = camPitch + 0.06 + Math.sin(p * Math.PI * 3) * 0.1 * subjectSpin;
-      const projA = this.projectFormation(rawA, w * 0.5, h * 0.46, 1.06 * scale, yaw, pitch);
-      const projTargets = projA.map((pt) => ({ x: pt.x, y: pt.y }));
 
       this.drawTronGrid(ctx, w, h, h * 0.76 + horizonShift * 0.6, scroll * 0.65, 0.46 * fadeIn * fadeOut, '#22d3ee', '#818cf8', false, false, 0, camYaw);
       this.drawLaunchPad(ctx, padX, padY, scale, 0.95 * fadeIn * fadeOut, p * 4);
 
       if (p < 0.3) {
         onLabel?.('3D Drone Launch');
-        const rise = p / 0.3;
-        const flying: Projected[] = projA.map((pt) => {
-          const fp = this.droneFlightPoint(padX, padY, pt.idx, projA.length, pt.x, pt.y, rise, scale);
-          return { ...pt, x: fp.x, y: fp.y };
-        });
-        this.drawDroneTrails(ctx, padX, padY, projTargets, 28, 0.88, scale);
-        this.drawDrones3D(ctx, flying, p * 2.2, 12 * scale, 1, scale);
+        const count = this.projectFormationIntoBuffers(rawA, w * 0.5, h * 0.46, 1.06 * scale, yaw, pitch);
+        this.drawDroneTrails(ctx, padX, padY, count, 22, 0.85, scale);
+        this.drawDrones3D(ctx, rawA, count, p * 2.2, 13 * scale, 1, scale, { padX, padY, rise: p / 0.3 });
       } else if (p < 0.6) {
         onLabel?.(shape === 'year' ? `3D ${year}` : `3D ${shape.toUpperCase()}`);
-        const aura = ctx.createRadialGradient(w / 2, h * 0.46, 20, w / 2, h * 0.46, 280 * scale);
-        aura.addColorStop(0, 'rgba(34,211,238,0.22)');
-        aura.addColorStop(0.5, 'rgba(232,121,249,0.12)');
-        aura.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = aura;
-        ctx.fillRect(0, 0, w, h);
-        this.drawDroneTrails(ctx, padX, padY, projTargets, 20, 0.34, scale);
-        this.drawDrones3D(ctx, projA, p * 2.6, 13.5 * scale, 1, scale);
+        const aura = this.getAuraCanvas(260 * scale);
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(aura, w / 2 - aura.width / 2, h * 0.46 - aura.height / 2);
+        const count = this.projectFormationIntoBuffers(rawA, w * 0.5, h * 0.46, 1.06 * scale, yaw, pitch);
+        this.drawDroneTrails(ctx, padX, padY, count, 18, 0.34, scale);
+        this.drawDrones3D(ctx, rawA, count, p * 2.6, 14.5 * scale, 1, scale);
       } else {
         onLabel?.(`Morph → ${morphShape === 'year' ? year : morphShape.toUpperCase()}`);
         const eased = smoothstep((p - 0.6) / 0.28);
-        const morphed: Vec3[] =
-          rawB.length === 0
-            ? rawA
-            : rawA.map((a, i) => {
-                const b = rawB[i % rawB.length]!;
-                return [
-                  a[0] + (b[0] - a[0]) * eased,
-                  a[1] + (b[1] - a[1]) * eased,
-                  a[2] + (b[2] - a[2]) * eased,
-                ];
-              });
-        const projM = this.projectFormation(morphed, w * 0.5, h * 0.46, 1.04 * scale, p * Math.PI * 2.1, pitch);
-        this.drawDrones3D(ctx, projM, p * 3.1, 13.5 * scale, fadeOut, scale);
+        const n = rawA.length;
+        this.ensureDroneBuffers(n);
+        const morphYaw = p * Math.PI * 2.1;
+        const cosY = Math.cos(morphYaw);
+        const sinY = Math.sin(morphYaw);
+        const cosX = Math.cos(pitch);
+        const sinX = Math.sin(pitch);
+        const fov = 580 * Math.max(0.75, 1.04 * scale);
+        const sc = 1.04 * scale;
+        for (let i = 0; i < n; i += 1) {
+          const a = rawA[i]!;
+          const b = rawB.length > 0 ? rawB[i % rawB.length]! : a;
+          const mx = (a[0] + (b[0] - a[0]) * eased) * sc;
+          const my = (a[1] + (b[1] - a[1]) * eased) * sc;
+          const mz = (a[2] + (b[2] - a[2]) * eased) * sc;
+          this.projectInto(mx, my, mz, w * 0.5, h * 0.46, cosY, sinY, cosX, sinX, fov);
+          this.projX[i] = this.px;
+          this.projY[i] = this.py;
+          this.projZ[i] = this.pz;
+          this.projP[i] = this.pp;
+        }
+        this.drawDrones3D(ctx, rawA, n, p * 3.1, 14.5 * scale, fadeOut, scale);
       }
-      this.drawStrobes(ctx, w, h, rng, 26, 0.65 * fadeOut, scale);
+      this.drawStrobes(ctx, w, h, rng, 20, 0.65 * fadeOut, scale);
       return;
     }
 
@@ -1224,13 +1382,9 @@ export class NewYear3DEngine {
       this.drawRocket(ctx, w * 0.85, h + 8, w * 0.83, h * (0.6 - lp * 0.34), '#22d3ee', scale);
 
       const raw = this.getFormation3D(shape, year);
-      const proj = this.projectFormation(raw, w * 0.5, h * 0.55, 0.94 * scale, -0.32, 0.14);
-      const rising: Projected[] = proj.map((pt) => {
-        const fp = this.droneFlightPoint(padX, padY, pt.idx, proj.length, pt.x, pt.y, lp, scale);
-        return { ...pt, x: fp.x, y: fp.y };
-      });
-      this.drawDroneTrails(ctx, padX, padY, proj.map((pt) => ({ x: pt.x, y: pt.y })), 26, 0.85, scale);
-      this.drawDrones3D(ctx, rising, p * 2.5, 11.8 * scale, 1, scale);
+      const count = this.projectFormationIntoBuffers(raw, w * 0.5, h * 0.55, 0.94 * scale, -0.32, 0.14);
+      this.drawDroneTrails(ctx, padX, padY, count, 20, 0.85, scale);
+      this.drawDrones3D(ctx, raw, count, p * 2.5, 13 * scale, 1, scale, { padX, padY, rise: lp });
       return;
     }
 
@@ -1241,64 +1395,62 @@ export class NewYear3DEngine {
       this.drawLaserFan3D(ctx, e3, '#34d399', -0.5, 0.62, 5, h * 1.08, 0.48, sway * 0.8, p * 3);
 
       const fwP = clamp01((p - 0.26) / 0.48);
-      this.drawShell3D(ctx, w * 0.15, h * 0.34, 78 * scale, '#f43f5e', 'saturn', 32, rng, Math.max(0.25, fwP), camYaw * 1.5, 0.18);
-      this.drawShell3D(ctx, w * 0.85, h * 0.33, 84 * scale, '#22d3ee', 'chrys', 38, rng, Math.max(0.25, fwP * 0.96), -camYaw * 1.3, 0.16);
-      this.drawShell3D(ctx, w * 0.21, h * 0.7, 56 * scale, '#fbbf24', 'willow', 30, rng, Math.max(0.2, fwP * 0.9), camYaw, 0.15);
-      this.drawShell3D(ctx, w * 0.79, h * 0.69, 60 * scale, '#fbbf24', 'willow', 32, rng, Math.max(0.2, fwP * 0.9), -camYaw, 0.15);
+      this.drawShell3D(ctx, w * 0.15, h * 0.34, 78 * scale, '#f43f5e', 'saturn', 26, rng, Math.max(0.25, fwP), camYaw * 1.5, 0.18);
+      this.drawShell3D(ctx, w * 0.85, h * 0.33, 84 * scale, '#22d3ee', 'chrys', 30, rng, Math.max(0.25, fwP * 0.96), -camYaw * 1.3, 0.16);
+      this.drawShell3D(ctx, w * 0.21, h * 0.7, 56 * scale, '#fbbf24', 'willow', 24, rng, Math.max(0.2, fwP * 0.9), camYaw, 0.15);
+      this.drawShell3D(ctx, w * 0.79, h * 0.69, 60 * scale, '#fbbf24', 'willow', 26, rng, Math.max(0.2, fwP * 0.9), -camYaw, 0.15);
 
       const raw = this.getFormation3D(shape, year);
       const secondary: NewYearDroneShape = shape === 'year' ? 'star' : 'year';
-      let activePts = raw;
-      if (isFull && p > 0.46 && p < 0.64) {
-        const m = smoothstep((p - 0.46) / 0.1);
-        const returnM = smoothstep((p - 0.56) / 0.08);
-        const mix = p < 0.56 ? m : 1 - returnM;
-        const other = this.getFormation3D(secondary, year);
-        if (other.length > 0) {
-          activePts = raw.map((a, i) => {
-            const b = other[i % other.length]!;
-            return [a[0] + (b[0] - a[0]) * mix, a[1] + (b[1] - a[1]) * mix, a[2] + (b[2] - a[2]) * mix];
-          });
-        }
-      }
+      const n = raw.length;
       const yaw =
         camYaw +
         (shape === 'year'
           ? Math.sin((p - 0.32) * Math.PI * 3.0 - 0.55) * 0.44 * subjectSpin
           : (p - 0.32) * Math.PI * 3.2 * subjectSpin);
-      const proj = this.projectFormation(activePts, w * 0.5, h * 0.55, 0.94 * scale, yaw, camPitch + 0.06);
 
-      const aura = ctx.createRadialGradient(w / 2, h * 0.55, 16, w / 2, h * 0.55, 240 * scale);
-      aura.addColorStop(0, 'rgba(34,211,238,0.16)');
-      aura.addColorStop(0.5, 'rgba(232,121,249,0.08)');
-      aura.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, w, h);
+      if (isFull && p > 0.46 && p < 0.64) {
+        const mix = p < 0.56 ? smoothstep((p - 0.46) / 0.1) : 1 - smoothstep((p - 0.56) / 0.08);
+        const other = this.getFormation3D(secondary, year);
+        this.ensureDroneBuffers(n);
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const pitch = camPitch + 0.06;
+        const cosX = Math.cos(pitch);
+        const sinX = Math.sin(pitch);
+        const sc = 0.94 * scale;
+        const fov = 580 * Math.max(0.75, sc);
+        for (let i = 0; i < n; i += 1) {
+          const a = raw[i]!;
+          const b = other.length > 0 ? other[i % other.length]! : a;
+          const mx = (a[0] + (b[0] - a[0]) * mix) * sc;
+          const my = (a[1] + (b[1] - a[1]) * mix) * sc;
+          const mz = (a[2] + (b[2] - a[2]) * mix) * sc;
+          this.projectInto(mx, my, mz, w * 0.5, h * 0.55, cosY, sinY, cosX, sinX, fov);
+          this.projX[i] = this.px;
+          this.projY[i] = this.py;
+          this.projZ[i] = this.pz;
+          this.projP[i] = this.pp;
+        }
+      } else {
+        this.projectFormationIntoBuffers(raw, w * 0.5, h * 0.55, 0.94 * scale, yaw, camPitch + 0.06);
+      }
 
-      this.drawDroneTrails(ctx, padX, padY, proj.map((pt) => ({ x: pt.x, y: pt.y })), 20, 0.28, scale);
-      this.drawDrones3D(ctx, proj, p * 2.4, 12.2 * scale, 1, scale);
+      const aura = this.getAuraCanvas(220 * scale);
+      ctx.globalAlpha = 0.8;
+      ctx.drawImage(aura, w / 2 - aura.width / 2, h * 0.55 - aura.height / 2);
+
+      this.drawDroneTrails(ctx, padX, padY, n, 16, 0.28, scale);
+      this.drawDrones3D(ctx, raw, n, p * 2.4, 13.5 * scale, 1, scale);
 
       const laserDraw = clamp01((p - 0.32) / 0.24);
       if (isPortrait) {
         this.drawLaserText3D(ctx, 'HAPPY', w / 2, h * 0.16, 56 * scale, '#22d3ee', clamp01(laserDraw * 1.6), e2, laserDraw < 0.62, 3.0 * scale, camYaw * 0.5, camPitch * 0.6);
         this.drawLaserText3D(ctx, 'NEW YEAR', w / 2, h * 0.23, 50 * scale, '#22d3ee', clamp01((laserDraw - 0.35) / 0.65), e2, laserDraw >= 0.35 && laserDraw < 0.98, 2.9 * scale, camYaw * 0.5, camPitch * 0.6);
       } else {
-        this.drawLaserText3D(
-          ctx,
-          'HAPPY NEW YEAR',
-          w / 2,
-          h * 0.22,
-          39 * scale,
-          '#22d3ee',
-          laserDraw,
-          e2,
-          laserDraw < 0.98,
-          2.8 * scale,
-          camYaw * 0.5,
-          camPitch * 0.6
-        );
+        this.drawLaserText3D(ctx, 'HAPPY NEW YEAR', w / 2, h * 0.22, 39 * scale, '#22d3ee', laserDraw, e2, laserDraw < 0.98, 2.8 * scale, camYaw * 0.5, camPitch * 0.6);
       }
-      this.drawStrobes(ctx, w, h, rng, 36, 0.85, scale);
+      this.drawStrobes(ctx, w, h, rng, 28, 0.85, scale);
       return;
     }
 
@@ -1310,13 +1462,13 @@ export class NewYear3DEngine {
     this.drawLaserFan3D(ctx, e2, '#fde047', 0, 1.25, 7, h * 1.1, 0.45 * fadeOut, -sway * 0.5, p * 3.5);
     this.drawLaserFan3D(ctx, e3, '#22d3ee', -0.42, 0.78, 6, h * 1.12, 0.62 * fadeOut, sway, p * 3.5);
 
-    this.drawShell3D(ctx, w * 0.19, h * 0.31, 98 * scale, '#fde047', 'willow', 46, rng, 0.65 + sp * 0.35, camYaw * 1.6, 0.18);
-    this.drawShell3D(ctx, w * 0.81, h * 0.3, 98 * scale, '#22d3ee', 'chrys', 44, rng, 0.62 + sp * 0.38, -camYaw * 1.6, 0.18);
-    this.drawShell3D(ctx, w * 0.5, h * 0.41, 122 * scale, '#e879f9', 'saturn', 40, rng, 0.58 + sp * 0.42, sp * 1.2, 0.22);
-    this.drawShell3D(ctx, w * 0.33, h * 0.63, 72 * scale, '#f472b6', 'crossette', 28, rng, 0.72, camYaw, 0.14);
-    this.drawShell3D(ctx, w * 0.67, h * 0.62, 72 * scale, '#34d399', 'crossette', 28, rng, 0.72, -camYaw, 0.14);
+    this.drawShell3D(ctx, w * 0.19, h * 0.31, 98 * scale, '#fde047', 'willow', 34, rng, 0.65 + sp * 0.35, camYaw * 1.6, 0.18);
+    this.drawShell3D(ctx, w * 0.81, h * 0.3, 98 * scale, '#22d3ee', 'chrys', 34, rng, 0.62 + sp * 0.38, -camYaw * 1.6, 0.18);
+    this.drawShell3D(ctx, w * 0.5, h * 0.41, 122 * scale, '#e879f9', 'saturn', 32, rng, 0.58 + sp * 0.42, sp * 1.2, 0.22);
+    this.drawShell3D(ctx, w * 0.33, h * 0.63, 72 * scale, '#f472b6', 'crossette', 22, rng, 0.72, camYaw, 0.14);
+    this.drawShell3D(ctx, w * 0.67, h * 0.62, 72 * scale, '#34d399', 'crossette', 22, rng, 0.72, -camYaw, 0.14);
 
-    // Drones themselves explode outward in 3D space seamlessly from the last formation angle!
+    // Drones explode outward in 3D space (batched lines + sprites, zero allocations!)
     const raw = this.getFormation3D(shape, year);
     const blastYaw =
       camYaw +
@@ -1324,21 +1476,26 @@ export class NewYear3DEngine {
         ? Math.sin((startP - 0.32) * Math.PI * 3.0 - 0.55) * 0.44 * subjectSpin
         : (startP - 0.32) * Math.PI * 3.2 * subjectSpin);
     const blastPitch = camPitch + 0.06;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    const cosY = Math.cos(blastYaw);
+    const sinY = Math.sin(blastYaw);
+    const cosX = Math.cos(blastPitch);
+    const sinX = Math.sin(blastPitch);
     const cx = w * 0.5;
     const cy = h * 0.55;
-    // Brief radial supernova shockwave ring right as detonation begins
+    const fov = 580 * scale;
+
     if (sp < 0.38) {
-      const ringAlpha = (1 - sp / 0.38) * 0.45 * fadeOut;
-      ctx.globalAlpha = ringAlpha;
+      ctx.globalAlpha = (1 - sp / 0.38) * 0.45 * fadeOut;
       ctx.strokeStyle = '#e0f2fe';
       ctx.lineWidth = Math.max(1.5, (1 - sp / 0.38) * 6 * scale);
       ctx.beginPath();
       ctx.arc(cx, cy, (20 + sp * 420) * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.globalAlpha = fadeOut;
+
+    const goldSp = this.glow('#fde047', 32);
+    const cyanSp = this.glow('#22d3ee', 32);
+    ctx.beginPath();
     for (let i = 0; i < raw.length; i += 1) {
       const p3 = raw[i]!;
       const len = Math.hypot(p3[0], p3[1], p3[2]) || 1;
@@ -1346,19 +1503,20 @@ export class NewYear3DEngine {
       const ex3 = p3[0] + (p3[0] / len) * blast;
       const ey3 = p3[1] + (p3[1] / len) * blast + 58 * sp * sp;
       const ez3 = p3[2] + (p3[2] / len) * blast;
-      const prS = this.project(p3[0] * scale, p3[1] * scale, p3[2] * scale, cx, cy, blastYaw, blastPitch, 580 * scale);
-      const prE = this.project(ex3 * scale, ey3 * scale, ez3 * scale, cx, cy, blastYaw, blastPitch, 580 * scale);
-      const col = i % 3 === 0 ? '#fde047' : PALETTE[i % PALETTE.length]!;
-      ctx.strokeStyle = `${col}77`;
-      ctx.lineWidth = 1.6 * scale * prE.persp;
-      ctx.beginPath();
-      ctx.moveTo(prS.x, prS.y);
-      ctx.lineTo(prE.x, prE.y);
-      ctx.stroke();
-      const sz = (11 + rng() * 7) * scale * prE.persp;
-      ctx.drawImage(this.glow(col, 40), prE.x - sz / 2, prE.y - sz / 2, sz, sz);
+      this.projectInto(p3[0] * scale, p3[1] * scale, p3[2] * scale, cx, cy, cosY, sinY, cosX, sinX, fov);
+      const sx = this.px;
+      const sy = this.py;
+      this.projectInto(ex3 * scale, ey3 * scale, ez3 * scale, cx, cy, cosY, sinY, cosX, sinX, fov);
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(this.px, this.py);
+      const sz = (12 + rng() * 7) * scale * this.pp;
+      ctx.globalAlpha = fadeOut;
+      ctx.drawImage(i % 2 === 0 ? goldSp : cyanSp, this.px - sz / 2, this.py - sz / 2, sz, sz);
     }
-    ctx.restore();
+    ctx.globalAlpha = fadeOut * 0.52;
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+    ctx.stroke();
 
     if (isPortrait) {
       this.drawLaserText3D(ctx, 'HAPPY', w / 2, h * 0.16, 56 * scale, '#22d3ee', 1, e2, false, 3.0 * scale, camYaw * 0.4, camPitch * 0.5);
@@ -1366,6 +1524,6 @@ export class NewYear3DEngine {
     } else {
       this.drawLaserText3D(ctx, 'HAPPY NEW YEAR', w / 2, h * 0.22, 39 * scale, '#22d3ee', 1, e2, false, 2.8 * scale, camYaw * 0.4, camPitch * 0.5);
     }
-    this.drawStrobes(ctx, w, h, rng, 54, fadeOut, scale);
+    this.drawStrobes(ctx, w, h, rng, 36, fadeOut, scale);
   }
 }

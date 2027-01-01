@@ -53,11 +53,23 @@ type ActiveShow = {
   year: number;
   durationMs: number;
   startedAt: number;
+  confettiArmed: boolean;
   confettiFired: boolean;
   blackoutClosing: boolean;
 };
 
 const CONFETTI_COLORS = ['#fde047', '#f59e0b', '#22d3ee', '#e879f9', '#f472b6', '#34d399', '#ffffff'];
+// Target ~880K pixels on Pi 5 (approx 704x1252 on a 1440x2560 portrait wall):
+// crisp glowing neon lines at ~4.2x lower GPU fill rate than native 1440p.
+const BASE_MAX_PIXELS = 880_000;
+const LOW_MAX_PIXELS = 540_000;
+
+function computeCanvasSize(vw: number, vh: number, maxPixels: number): [number, number] {
+  const safeW = Math.max(1, vw);
+  const safeH = Math.max(1, vh);
+  const cap = safeW * safeH > maxPixels ? Math.sqrt(maxPixels / (safeW * safeH)) : 1;
+  return [Math.max(1, Math.round(safeW * cap)), Math.max(1, Math.round(safeH * cap))];
+}
 
 export function NewYearCelebration({
   random = Math.random,
@@ -76,6 +88,7 @@ export function NewYearCelebration({
   const shapeIndexRef = useRef(0);
   const labelRef = useRef('');
   const [running, setRunning] = useState(false);
+  const [confettiMounted, setConfettiMounted] = useState(false);
   const [blackoutOn, setBlackoutOn] = useState(false);
   const [actLabel, setActLabel] = useState('');
   // Match BirthdayCelebration: respect OS prefers-reduced-motion, but do not
@@ -111,6 +124,7 @@ export function NewYearCelebration({
     activeRef.current = null;
     labelRef.current = '';
     setBlackoutOn(false);
+    setConfettiMounted(false);
     setRunning(false);
     setActLabel('');
   }, []);
@@ -167,9 +181,11 @@ export function NewYearCelebration({
         year: getNewYearTargetYear(now, tz),
         durationMs,
         startedAt: performance.now(),
+        confettiArmed: false,
         confettiFired: false,
         blackoutClosing: false,
       };
+      setConfettiMounted(false);
       setRunning(true);
       setBlackoutOn(false);
       // Let the scrim mount at opacity 0 first so CSS smoothly fades to dark
@@ -227,9 +243,13 @@ export function NewYearCelebration({
   }, [skipMotion]);
 
   useEffect(() => {
-    if (!running || skipMotion || !confettiCanvasRef.current) return;
-    const instance = confetti.create(confettiCanvasRef.current, {
-      resize: true,
+    if (!confettiMounted || skipMotion || !confettiCanvasRef.current) return;
+    const canvas = confettiCanvasRef.current;
+    const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, BASE_MAX_PIXELS);
+    canvas.width = cw;
+    canvas.height = ch;
+    const instance = confetti.create(canvas, {
+      resize: false,
       useWorker: true,
       disableForReducedMotion: true,
     });
@@ -238,25 +258,27 @@ export function NewYearCelebration({
       instance.reset();
       confettiRef.current = null;
     };
-  }, [running, skipMotion]);
+  }, [confettiMounted, skipMotion]);
 
-  // Animation loop — deliberately 1x DPR for silky 60fps on Raspberry Pi 5.
+  // Animation loop — opaque single-layer canvas with adaptive pixel budget for Pi 5.
   useEffect(() => {
     if (!running || skipMotion) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    // alpha: false lets Chromium blit RGB straight to screen without blending the dashboard behind it.
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
 
+    let maxPixels = BASE_MAX_PIXELS;
+    let lastFrameAt = 0;
+    let emaFrameMs = 16.7;
+    let slowFrames = 0;
+    let steppedDown = false;
+
     const resize = () => {
-      // Deliberately 1x DPR capped to ~1.55M pixels so even a 1440x2560 portrait
-      // Pi 5 kiosk stays locked near 60fps with crisp additive neon visuals.
-      const vw = Math.max(1, window.innerWidth);
-      const vh = Math.max(1, window.innerHeight);
-      const maxPixels = 1_550_000;
-      const cap = vw * vh > maxPixels ? Math.sqrt(maxPixels / (vw * vh)) : 1;
-      canvas.width = Math.max(1, Math.round(vw * cap));
-      canvas.height = Math.max(1, Math.round(vh * cap));
+      const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, maxPixels);
+      canvas.width = cw;
+      canvas.height = ch;
     };
     resize();
     window.addEventListener('resize', resize);
@@ -265,6 +287,25 @@ export function NewYearCelebration({
       const show = activeRef.current;
       const engine = engineRef.current;
       if (!show || !engine) return;
+
+      // Adaptive safety net: if a busy Pi averages >28ms/frame, step buffer down once to stay smooth.
+      if (lastFrameAt > 0 && !steppedDown) {
+        const dt = now - lastFrameAt;
+        if (dt > 0 && dt < 200) {
+          emaFrameMs = emaFrameMs * 0.8 + dt * 0.2;
+          if (emaFrameMs > 28) {
+            slowFrames += 1;
+            if (slowFrames >= 8) {
+              steppedDown = true;
+              maxPixels = LOW_MAX_PIXELS;
+              resize();
+            }
+          } else {
+            slowFrames = 0;
+          }
+        }
+      }
+      lastFrameAt = now;
 
       const elapsed = now - show.startedAt;
       if (elapsed >= show.durationMs) {
@@ -279,11 +320,16 @@ export function NewYearCelebration({
         setBlackoutOn(false);
       }
 
+      const progress = elapsed / show.durationMs;
       const confettiTrigger =
         show.mode === 'full' ? 0.78 :
         show.mode === 'combo' ? 0.72 :
         show.mode === 'fireworks' ? 0.62 : 2;
-      if (!show.confettiFired && elapsed / show.durationMs >= confettiTrigger) {
+      if (!show.confettiArmed && progress >= confettiTrigger - 0.14) {
+        show.confettiArmed = true;
+        setConfettiMounted(true);
+      }
+      if (!show.confettiFired && progress >= confettiTrigger && confettiRef.current) {
         show.confettiFired = true;
         fireConfettiVolley(show.mode);
       }
@@ -382,58 +428,22 @@ export function NewYearCelebration({
       className="pointer-events-none fixed inset-0 z-[85] overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
-      {/* Smooth theater blackout wipe — forces pitch-dark arena even in Light Mode */}
-      <div
-        className="absolute inset-0 transition-opacity duration-700 ease-out"
-        style={{
-          opacity: blackoutOn ? 0.985 : 0,
-          background:
-            'radial-gradient(92% 42% at 50% 62%, rgba(34, 211, 238, 0.14) 0%, rgba(192, 38, 211, 0.09) 34%, rgba(2, 4, 14, 0) 68%), radial-gradient(125% 100% at 50% 42%, rgba(2, 5, 16, 0.975) 0%, rgba(1, 2, 7, 0.996) 100%)',
-        }}
+      {/* Single opaque 3D canvas — fades smoothly over Light or Dark mode, then occludes dashboard */}
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 h-full w-full bg-[#020510] transition-opacity duration-700 ease-out"
+        style={{ opacity: blackoutOn ? 1 : 0, willChange: 'opacity' }}
       />
 
-      {/* Overhead physical laser projector truss aligned to 16%, 50%, 84% */}
-      <div
-        className="absolute inset-x-0 top-0 h-3 transition-opacity duration-500"
-        style={{ opacity: blackoutOn ? 0.96 : 0 }}
-      >
-        <span
-          className="absolute top-0 h-1.5 w-5 -translate-x-1/2 rounded-b-md border border-white/35 bg-slate-950"
-          style={{ left: '16%', boxShadow: '0 2px 14px #e879f9' }}
-        />
-        <span
-          className="absolute top-0 h-1.5 w-5 -translate-x-1/2 rounded-b-md border border-white/35 bg-slate-950"
-          style={{ left: '50%', boxShadow: '0 2px 14px #22d3ee' }}
-        />
-        <span
-          className="absolute top-0 h-1.5 w-5 -translate-x-1/2 rounded-b-md border border-white/35 bg-slate-950"
-          style={{ left: '84%', boxShadow: '0 2px 14px #34d399' }}
-        />
-      </div>
-
-      {/* Main 1x DPR 3D canvas: Tron grid, lasers, 3D drones, 3D fireworks */}
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-
-      {/* Off-thread foil confetti worker layer */}
-      <canvas ref={confettiCanvasRef} className="absolute inset-0 h-full w-full" />
-
-      {/* Subtle scanline texture (zero runtime JS cost) */}
-      <div
-        className="absolute inset-0 transition-opacity duration-500"
-        style={{
-          opacity: blackoutOn ? 0.36 : 0,
-          backgroundImage:
-            'repeating-linear-gradient(to bottom, rgba(255,255,255,0) 0px, rgba(255,255,255,0) 3px, rgba(2,6,23,0.18) 4px)',
-        }}
-      />
+      {/* Off-thread confetti worker mounted only for the finale burst */}
+      {confettiMounted ? (
+        <canvas ref={confettiCanvasRef} className="absolute inset-0 h-full w-full" />
+      ) : null}
 
       {actLabel ? (
         <div
-          className="absolute bottom-4 right-4 rounded-full border border-cyan-300/40 bg-slate-950/80 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-300"
-          style={{
-            opacity: blackoutOn ? 1 : 0,
-            boxShadow: '0 0 14px rgba(34,211,238,0.22)',
-          }}
+          className="absolute bottom-4 right-4 rounded-full border border-cyan-300/40 bg-slate-950/90 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-300"
+          style={{ opacity: blackoutOn ? 1 : 0 }}
         >
           {actLabel}
         </div>
