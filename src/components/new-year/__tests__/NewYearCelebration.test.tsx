@@ -75,8 +75,8 @@ describe('NewYearCelebration & NewYearButton', () => {
     fireEvent.click(btn);
     expect(container.querySelectorAll('canvas').length).toBeGreaterThanOrEqual(1);
 
-    // Tap-to-close on dialog
-    fireEvent.click(screen.getByRole('dialog', { name: /New Year celebration/i }));
+    // Close pill button dismisses the show without swallowing dashboard taps
+    fireEvent.click(screen.getByRole('button', { name: 'Close New Year celebration' }));
     expect(container.querySelector('canvas')).toBeNull();
 
     // Relaunch and dismiss with Escape

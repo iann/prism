@@ -631,11 +631,10 @@ export function NewYearCelebration({
 
   return (
     <div
-      role="dialog"
-      aria-label="New Year celebration — tap to close"
+      role="region"
+      aria-label="New Year celebration"
       data-auto-hide-keep
-      onClick={handleDismiss}
-      className="fixed inset-0 z-[85] cursor-pointer overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-[85] overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
       {/* Smooth Light/Dark → midnight blackout curtain (keeps WebGL canvas un-blended for desynchronized 60fps) */}
@@ -661,12 +660,19 @@ export function NewYearCelebration({
         className="pointer-events-none absolute bottom-4 right-4 flex items-center gap-2 transition-opacity duration-300"
         style={{ opacity: canvasVisible ? 1 : 0 }}
       >
-        <span className="rounded-full border border-white/15 bg-slate-950/75 px-2.5 py-1 font-mono text-xs text-slate-300">
-          Tap to close
-        </span>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Close New Year celebration"
+          data-auto-hide-keep
+          className="pointer-events-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/85 px-3 py-1.5 font-mono text-xs font-semibold text-slate-100 transition-colors hover:bg-slate-800/90 active:bg-slate-700/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          <span aria-hidden="true">×</span>
+          <span>Close</span>
+        </button>
         {actLabel ? (
           <div
-            className="rounded-full border border-cyan-300/40 bg-slate-950/90 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-200"
+            className="rounded-full border border-cyan-300/40 bg-slate-950/90 px-3 py-1.5 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-200"
             style={{ opacity: labelVisible ? 1 : 0 }}
           >
             {actLabel}
