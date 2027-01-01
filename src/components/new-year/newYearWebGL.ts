@@ -787,6 +787,215 @@ export class NewYearWebGLEngine {
     }
   }
 
+  /** Daft Punk Alive 2007 inspired glowing 3D nested pyramid with pulsing equalizer tiers. */
+  private drawDaftPyramid(
+    cx: number, horizonY: number, size: number, timeSec: number, alpha: number,
+    scale: number, camYaw: number, primary: RGB, accent: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const halfW = size * 1.12;
+    const height = size * 1.18;
+    const apexX = cx + Math.sin(camYaw) * size * 0.18;
+    const apexY = horizonY - height;
+    const hw = Math.max(1.8, 2.3 * scale);
+    // Outer glowing triangle ridges
+    this.addGlowLine(cx - halfW, horizonY, apexX, apexY, hw, primary, alpha * 0.82);
+    this.addGlowLine(cx + halfW, horizonY, apexX, apexY, hw, primary, alpha * 0.82);
+    // Inner 3D facet depth ridge
+    const midX = cx - Math.sin(camYaw) * size * 0.24;
+    this.addGlowLine(midX, horizonY, apexX, apexY, hw * 0.72, accent, alpha * 0.46);
+    // Animated pulsing horizontal equalizer bars climbing up the pyramid
+    const tiers = 9;
+    for (let i = 1; i < tiers; i += 1) {
+      const t = i / tiers;
+      const y = horizonY - height * t;
+      const span = halfW * (1 - t);
+      const pulse = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(timeSec * 6.0 - t * 5.2), 2);
+      const col = i % 2 === 0 ? primary : accent;
+      const ax = cx + (apexX - cx) * t;
+      this.addGlowLine(ax - span, y, ax + span, y, hw * (0.55 + pulse * 0.45), col, alpha * (0.2 + pulse * 0.58));
+    }
+    this.addPoint(apexX, apexY, 22 * scale, WHITE_WARM, alpha * 0.9);
+  }
+
+  /** Vaulting Gothic concert laser arches turning the 9:16 portrait screen into a cathedral of light. */
+  private drawLaserCathedral(
+    w: number, h: number, horizonY: number, timeSec: number, alpha: number,
+    scale: number, colA: RGB, colB: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const ribs = 4;
+    const segs = 10;
+    const hw = Math.max(1.4, 1.9 * scale);
+    for (let r = 0; r < ribs; r += 1) {
+      const t = r / (ribs - 1);
+      const baseY = horizonY - t * h * 0.28;
+      const zenithY = h * (0.04 + t * 0.1);
+      const col = r % 2 === 0 ? colA : colB;
+      const pulse = 0.68 + 0.32 * Math.sin(timeSec * 3.4 - r * 0.9);
+      const a = alpha * pulse * (0.24 + (1 - t) * 0.2);
+      for (const side of [-1, 1] as const) {
+        const startX = side < 0 ? 0 : w;
+        const endX = w * 0.5;
+        let px = startX, py = baseY;
+        for (let s = 1; s <= segs; s += 1) {
+          const u = s / segs;
+          // Pointed Gothic arch curve
+          const easeX = 1 - Math.pow(1 - u, 1.35);
+          const easeY = Math.sin(u * Math.PI * 0.5);
+          const nx = startX + (endX - startX) * easeX;
+          const ny = baseY + (zenithY - baseY) * easeY;
+          this.addGlowLine(px, py, nx, ny, hw, col, a * (0.45 + 0.55 * Math.sin(u * Math.PI)));
+          px = nx;
+          py = ny;
+        }
+      }
+    }
+  }
+
+  /** Rotating 3D Midnight Celestial Astrolabe / clockwork orrery floating in the portrait zenith. */
+  private drawCelestialAstrolabe(
+    cx: number, cy: number, radius: number, timeSec: number, alpha: number,
+    scale: number, camYaw: number, colA: RGB, colB: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const hw = Math.max(1.2, 1.55 * scale);
+    const segs = 28;
+    const rings: ReadonlyArray<readonly [number, number, number, number, RGB]> = [
+      [1.0, 0.24, timeSec * 0.22 + camYaw * 0.5, 0.25, colA],
+      [0.78, -0.52, -timeSec * 0.35 - camYaw * 0.4, 0.62, colB],
+      [0.54, 0.72, timeSec * 0.48, -0.45, GOLD_BRIGHT],
+    ];
+    for (const [rFrac, tiltX, yaw, roll, col] of rings) {
+      const r = radius * rFrac;
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const cosX = Math.cos(tiltX), sinX = Math.sin(tiltX);
+      const cR = Math.cos(roll), sR = Math.sin(roll);
+      let px = 0, py = 0;
+      for (let i = 0; i <= segs; i += 1) {
+        const a = (i / segs) * Math.PI * 2;
+        const bx = Math.cos(a) * r;
+        const by = Math.sin(a) * r;
+        const rx = bx * cR - by * sR;
+        const ry0 = bx * sR + by * cR;
+        this.projectInto(rx, ry0, 0, cx, cy, cosY, sinY, cosX, sinX, 540 * Math.max(0.7, scale));
+        if (i > 0) {
+          this.addGlowLine(px, py, this.px, this.py, hw, col, alpha * (0.2 + 0.3 * this.pp));
+        }
+        px = this.px;
+        py = this.py;
+      }
+    }
+    // 12 gleaming clock-hour star ticks + 12 minor ticks on outer orbit
+    for (let hIdx = 0; hIdx < 24; hIdx += 1) {
+      const a = (hIdx / 24) * Math.PI * 2 - Math.PI / 2 + timeSec * 0.06;
+      const isMajor = hIdx % 2 === 0;
+      const isCardinal = hIdx % 6 === 0;
+      const rIn = radius * (isCardinal ? 0.9 : isMajor ? 0.95 : 0.98);
+      const rOut = radius * 1.04;
+      const c = isCardinal ? GOLD_BRIGHT : colA;
+      this.addGlowLine(
+        cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn * 0.98,
+        cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut * 0.98,
+        hw * (isCardinal ? 1.15 : 0.72), c, alpha * (isCardinal ? 0.85 : isMajor ? 0.55 : 0.3)
+      );
+      if (isMajor) {
+        this.addPoint(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut * 0.98, (isCardinal ? 12 : 6.5) * scale, c, alpha * 0.72);
+      }
+    }
+    // Delicate 4-point celestial star flare at the orrery heart
+    const fLen = radius * 0.24;
+    this.addGlowLine(cx - fLen, cy, cx + fLen, cy, hw * 0.8, GOLD_BRIGHT, alpha * 0.45);
+    this.addGlowLine(cx, cy - fLen, cx, cy + fLen, hw * 0.8, CYAN_SOFT, alpha * 0.45);
+    this.addPoint(cx, cy, 20 * scale, WHITE_WARM, alpha * 0.65);
+  }
+
+  /** Silky luminous DNA double-helix energy tower spiraling from the single takeoff pad to the sky sculpture. */
+  private drawDoubleHelix(
+    padX: number, padY: number, topY: number, timeSec: number, alpha: number,
+    scale: number, colA: RGB, colB: RGB
+  ): void {
+    if (alpha <= 0.01 || topY >= padY) return;
+    const steps = 24;
+    const hw = Math.max(1.5, 2.2 * scale);
+    let ax0 = 0, ay0 = 0, bx0 = 0, by0 = 0;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const y = padY + (topY - padY) * t;
+      const rad = (24 + Math.sin(t * Math.PI) * 20) * scale * (1 - t * 0.22);
+      const ang = t * Math.PI * 4.5 - timeSec * 3.4;
+      const ax = padX + Math.cos(ang) * rad;
+      const bx = padX - Math.cos(ang) * rad;
+      const env = Math.sin(t * Math.PI) * alpha;
+      if (i > 0) {
+        this.addGlowLine(ax0, ay0, ax, y, hw, colA, env * 0.72);
+        this.addGlowLine(bx0, by0, bx, y, hw, colB, env * 0.72);
+        if (i % 3 === 0) {
+          this.addGlowLine(ax, y, bx, y, hw * 0.7, WHITE_WARM, env * 0.34);
+        }
+      }
+      if (i % 3 === 0) {
+        this.addPoint(ax, y, 8.5 * scale, colA, env * 0.85);
+        this.addPoint(bx, y, 8.5 * scale, colB, env * 0.85);
+      }
+      ax0 = ax; ay0 = y;
+      bx0 = bx; by0 = y;
+    }
+  }
+
+  /** Radial 3D hyperspace warp star streaks radiating from the vanishing point. */
+  private drawWarpStarfield(
+    w: number, h: number, vpX: number, vpY: number, timeSec: number,
+    count: number, alpha: number, scale: number, col: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const rng = mulberry32(4242);
+    const maxR = Math.hypot(w, h) * 0.62;
+    for (let i = 0; i < count; i += 1) {
+      const ang = rng() * Math.PI * 2;
+      const speed = 0.35 + rng() * 0.65;
+      const phase = rng();
+      const z = (timeSec * speed + phase) % 1;
+      const r0 = Math.pow(z, 2.2) * maxR;
+      const r1 = Math.pow(Math.min(1, z + 0.09), 2.2) * maxR;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const x0 = vpX + ca * r0;
+      const y0 = vpY + sa * r0;
+      const x1 = vpX + ca * r1;
+      const y1 = vpY + sa * r1;
+      if (y0 > vpY + 60 * scale && y1 > vpY + 60 * scale) continue;
+      const saAlpha = z * alpha * 0.78;
+      this.addGlowLine(x0, y0, x1, y1, Math.max(1.2, (1.2 + z * 1.4) * scale), col, 0, WHITE_WARM, saAlpha);
+    }
+  }
+
+  /** Dubai Burj Khalifa style golden sparkling launch fountain erupting off the central spire. */
+  private drawSpireFountain(
+    cx: number, horizonY: number, height: number, timeSec: number, count: number,
+    alpha: number, scale: number
+  ): void {
+    if (alpha <= 0.01) return;
+    const rng = mulberry32(2027_77);
+    const segs = 4;
+    for (let i = 0; i < count; i += 1) {
+      const spread = (i / Math.max(1, count - 1) - 0.5) * 1.3;
+      const life = (timeSec * (0.48 + rng() * 0.36) + rng()) % 1;
+      const lift = height * (0.72 + rng() * 0.42);
+      let px = cx, py = horizonY;
+      for (let s = 1; s <= segs; s += 1) {
+        const u = (s / segs) * life;
+        const nx = cx + spread * height * 0.62 * u;
+        const ny = horizonY - lift * u + lift * 0.52 * u * u;
+        const a = (1 - life * 0.55) * alpha * (s / segs) * 0.85;
+        const col = s === segs ? WHITE_WARM : lerpRgb(EMBER_ORANGE, GOLD_BRIGHT, s / segs);
+        this.addGlowLine(px, py, nx, ny, Math.max(1.4, 2.0 * scale), EMBER_RED, a * 0.4, col, a);
+        px = nx; py = ny;
+      }
+      this.addPoint(px, py, 9 * scale, GOLD_BRIGHT, (1 - life * 0.6) * alpha);
+    }
+    this.addPoint(cx, horizonY - 6 * scale, 48 * scale, GOLD_BRIGHT, alpha * 0.42);
+  }
+
   /** Subtle undulating horizontal laser sheet ribbons painted in haze. */
   private drawLiquidSky(
     w: number, yCenter: number, amp: number, timeSec: number, alpha: number, scale: number,
@@ -1493,24 +1702,27 @@ export class NewYearWebGLEngine {
     const yearText = String(year);
 
     if (mode === 'lasers') {
-      onLabel?.(p < 0.28 ? 'Tron Hyperdrive' : '3D Laser Trace');
+      onLabel?.(p < 0.28 ? 'Tron Hyperdrive' : 'Cathedral Laser Peak');
       const horizonY = h * 0.62 + horizonShift;
+      const vpX = w / 2 + camYaw * w * 0.08;
       this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 0.95 * masterFade, scale, NEBULA_VIOLET);
+      this.drawWarpStarfield(w, h, vpX, horizonY, timeSec * 1.1, 30, 0.72 * masterFade, scale, CYAN_SOFT);
+      this.drawCelestialAstrolabe(w * 0.5, h * 0.27, 175 * scale, timeSec, 0.52 * masterFade, scale, camYaw, CYAN, MAGENTA);
+      this.drawLaserCathedral(w, h, horizonY, timeSec, 0.56 * masterFade, scale, CYAN, MAGENTA);
       this.drawSynthMountains(w, h, horizonY, camYaw, 0.92 * masterFade, scale, MAGENTA, CYAN);
-      this.drawSkyline(w, h, horizonY, camYaw, 0.68 * masterFade, scale, timeSec);
-      this.drawCyberRing(w / 2 + camYaw * w * 0.08, horizonY, 128 * scale, 0.46 * masterFade, scale);
+      this.drawSkyline(w, h, horizonY, camYaw, 0.56 * masterFade, scale, timeSec);
+      // Iconic Daft Punk Alive 2007 glowing 3D Pyramid behind 2027!
+      this.drawDaftPyramid(vpX, horizonY, 182 * scale, timeSec, 0.88 * masterFade, scale, camYaw, CYAN, MAGENTA);
       this.drawTronGrid(w, h, horizonY, scroll * 1.42, masterFade, CYAN, MAGENTA, true, true, p * 2.2, camYaw, scale);
       // Double crossed Liquid Sky concert curtains
       this.drawLiquidSky(w, horizonY - h * 0.2, 18 * scale, timeSec, 0.72 * masterFade, scale, CYAN, MAGENTA);
       this.drawLiquidSky(w, horizonY - h * 0.14, 14 * scale, -timeSec * 0.9, 0.44 * masterFade, scale, EMERALD, CYAN_SOFT);
-      this.drawLaserFan3D(e1, MAGENTA, 0.48, 0.72, 5, h * 1.12, 0.62 * masterFade, sway, p * 3 + camYaw, scale);
-      this.drawLaserFan3D(e2, CYAN, 0, 1.15, 5, h * 1.08, 0.46 * masterFade, -sway * 0.5, p * 3 - camYaw, scale);
-      this.drawLaserFan3D(e3, EMERALD, -0.48, 0.72, 5, h * 1.12, 0.62 * masterFade, sway, p * 3 + camYaw, scale);
-      // Sweeping floor-mounted concert uplight beams
+      this.drawLaserFan3D(e1, MAGENTA, 0.48, 0.72, 4, h * 1.12, 0.6 * masterFade, sway, p * 3 + camYaw, scale);
+      this.drawLaserFan3D(e2, CYAN, 0, 1.15, 5, h * 1.08, 0.44 * masterFade, -sway * 0.5, p * 3 - camYaw, scale);
+      this.drawLaserFan3D(e3, EMERALD, -0.48, 0.72, 4, h * 1.12, 0.6 * masterFade, sway, p * 3 + camYaw, scale);
       this.drawLaserFan3D(w * 0.04, CYAN, -0.45, 0.36, 2, h * 0.92, 0.34 * masterFade, -sway * 0.8, p * 2, scale, horizonY + 12, -1);
       this.drawLaserFan3D(w * 0.96, MAGENTA, 0.45, 0.36, 2, h * 0.92, 0.34 * masterFade, sway * 0.8, p * 2, scale, horizonY + 12, -1);
 
-      // Sweeping horizontal laser scanner bar crossing behind 2027
       const scanY = h * (0.4 + Math.sin(timeSec * 2.6) * 0.09);
       this.drawAnamorphicFlare(w * 0.5, scanY, w * 0.46, GOLD_BRIGHT, 0.36 * masterFade, scale);
 
@@ -1535,6 +1747,7 @@ export class NewYearWebGLEngine {
       this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 1.0 * masterFade, scale, EMBER_RED);
       this.drawSkyline(w, h, horizonY, camYaw, 0.95 * masterFade, scale, timeSec);
       this.drawTronGrid(w, h, horizonY, scroll * 0.35, 0.52 * masterFade, GOLD, ROSE, false, false, 0, camYaw, scale, 0.58, GOLD_BRIGHT);
+      this.drawSpireFountain(w * 0.5 + camYaw * w * 0.034, horizonY, 265 * scale, timeSec + 0.3, 30, 0.95 * masterFade, scale);
       this.drawEmberMotes(w, h, horizonY, timeSec, 26, 0.68 * masterFade, GOLD_BRIGHT, scale);
 
       const bp = clamp01((p - 0.08) / 0.82);
@@ -1545,7 +1758,8 @@ export class NewYearWebGLEngine {
         this.drawRocket(w * 0.85, h + 8, w * 0.82, h * 0.28, CYAN, scale, masterFade);
         this.drawRocket(w * 0.5, h + 8, w * 0.5, h * 0.22, GOLD_BRIGHT, scale, masterFade);
       }
-      this.drawShell3D(w * 0.5, h * (isPortrait ? 0.21 : 0.3), 132 * scale, GOLD, 'willow', 46, rng, Math.max(0.14, bp), fwYaw, fwPitch, masterFade, horizonY);
+      // Hero grand asymmetrical scale crowning the tall 9:16 night sky (clean separation from Saturn)!
+      this.drawShell3D(w * 0.5, h * (isPortrait ? 0.17 : 0.3), 160 * scale, GOLD, 'willow', 50, rng, Math.max(0.14, bp), fwYaw, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.21, h * (isPortrait ? 0.36 : 0.3), 90 * scale, ROSE, 'saturn', 40, rng, Math.max(0.1, bp * 1.04), fwYaw * 1.2, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.79, h * (isPortrait ? 0.35 : 0.29), 94 * scale, CYAN, 'tourbillon', 22, rng, Math.max(0.1, bp * 0.98), -fwYaw, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.3, h * (isPortrait ? 0.54 : 0.6), 78 * scale, MAGENTA, 'crossette', 32, rng, Math.max(0, (p - 0.18) / 0.76), fwYaw, fwPitch, masterFade, horizonY);
@@ -1553,7 +1767,7 @@ export class NewYearWebGLEngine {
       this.drawShell3D(w * 0.17, h * (isPortrait ? 0.61 : 0.62), 108 * scale, GOLD_BRIGHT, 'horsetail', 22, rng, Math.max(0, (p - 0.16) / 0.74), fwYaw * 1.1, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.83, h * (isPortrait ? 0.61 : 0.62), 108 * scale, GOLD, 'horsetail', 22, rng, Math.max(0, (p - 0.18) / 0.72), -fwYaw * 1.1, fwPitch, masterFade, horizonY);
       if (isPortrait) {
-        this.drawShell3D(w * 0.5, h * 0.44, 96 * scale, GOLD_BRIGHT, 'saturn', 34, rng, Math.max(0, (p - 0.28) / 0.68), -fwYaw * 1.3, fwPitch, masterFade, horizonY);
+        this.drawShell3D(w * 0.5, h * 0.47, 96 * scale, GOLD_BRIGHT, 'saturn', 34, rng, Math.max(0, (p - 0.28) / 0.68), -fwYaw * 1.3, fwPitch, masterFade, horizonY);
       }
       this.drawStrobes(w, h, rng, 46, masterFade, scale);
     } else if (mode === 'drones') {
@@ -1564,14 +1778,17 @@ export class NewYearWebGLEngine {
       const yaw = camYaw + (shape === 'year' ? Math.sin(p * Math.PI * 2.2 - 0.6) * 0.52 * subjectSpin : p * Math.PI * 2.2 * subjectSpin);
       const pitch = camPitch + 0.06 + Math.sin(p * Math.PI * 3) * 0.1 * subjectSpin;
       this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 1.0 * masterFade, scale, NEBULA_TEAL);
-      // Distinct Aurora Borealis sky curtains for the drone symphony!
-      this.drawAurora(w, h * 0.06, h * 0.24, timeSec, 0.9 * masterFade, EMERALD, INDIGO);
-      this.drawAurora(w, h * 0.14, h * 0.18, -timeSec * 0.75 + 1.4, 0.68 * masterFade, CYAN, MAGENTA);
+      // Distinct Aurora Borealis sky curtains + Celestial Astrolabe clockwork!
+      this.drawAurora(w, h * 0.05, h * 0.24, timeSec, 0.92 * masterFade, EMERALD, INDIGO);
+      this.drawAurora(w, h * 0.13, h * 0.18, -timeSec * 0.75 + 1.4, 0.72 * masterFade, CYAN, MAGENTA);
+      this.drawCelestialAstrolabe(w * 0.5, h * 0.2, 130 * scale, timeSec, 0.58 * masterFade, scale, camYaw, CYAN_SOFT, INDIGO);
       this.drawSkyline(w, h, horizonY, camYaw, 0.72 * masterFade, scale, timeSec);
       this.drawCyberRing(w * 0.5 + camYaw * w * 0.05, horizonY, 92 * scale, 0.28 * masterFade, scale);
       this.drawTronGrid(w, h, horizonY, scroll * 0.65, 0.68 * masterFade, CYAN, INDIGO, false, false, 0, camYaw, scale);
       this.drawEmberMotes(w, h, horizonY, timeSec, 18, 0.52 * masterFade, CYAN_SOFT, scale);
       this.drawLaunchPad(padX, padY, scale, 0.96 * masterFade, p * 4, p < 0.34 ? 1 - p / 0.34 : 0);
+      // Luminous double-helix DNA energy tower uniting launch pad & floating sculpture!
+      this.drawDoubleHelix(padX, padY - 10 * scale, h * 0.52, timeSec, (p < 0.32 ? 0.9 : 0.45) * masterFade, scale, CYAN, MAGENTA);
 
       if (p < 0.3) {
         onLabel?.('3D Drone Launch');
@@ -1627,16 +1844,24 @@ export class NewYearWebGLEngine {
       if (p < (isFull ? 0.1 : 0.14)) {
         onLabel?.('Grid Awakens');
         const lp = p / (isFull ? 0.1 : 0.14);
+        const vpX = w / 2 + camYaw * w * 0.08;
+        this.drawWarpStarfield(w, h, vpX, horizonY, timeSec * 1.4, 42, lp * 0.92 * masterFade, scale, CYAN_SOFT);
+        this.drawCelestialAstrolabe(w * 0.5, h * 0.32, 165 * scale, timeSec, lp * 0.68 * masterFade, scale, camYaw, CYAN, MAGENTA);
         this.drawSkyline(w, h, horizonY, camYaw, lp * 0.7 * masterFade, scale, timeSec);
+        this.drawDaftPyramid(vpX, horizonY, 175 * scale, timeSec, lp * 0.85 * masterFade, scale, camYaw, CYAN, MAGENTA);
         this.drawTronGrid(w, h, horizonY, scroll, lp * masterFade, CYAN, MAGENTA, false, true, p * 2.4, camYaw, scale);
         this.drawLaserFan3D(e2, CYAN, 0, 0.9, 5, h, lp * 0.55 * masterFade, sway * 0.5, p * 3, scale);
       } else {
-        this.drawSkyline(w, h, horizonY, camYaw, 0.78 * masterFade, scale, timeSec);
-        this.drawCyberRing(w / 2 + camYaw * w * 0.06, horizonY, 96 * scale, 0.24 * masterFade, scale);
+        const vpX = w / 2 + camYaw * w * 0.06;
+        this.drawLaserCathedral(w, h, horizonY, timeSec, 0.58 * masterFade, scale, CYAN, MAGENTA);
+        this.drawCelestialAstrolabe(w * 0.5, h * 0.2, 148 * scale, timeSec, 0.44 * masterFade, scale, camYaw, CYAN_SOFT, GOLD_BRIGHT);
+        this.drawSkyline(w, h, horizonY, camYaw, 0.72 * masterFade, scale, timeSec);
+        this.drawDaftPyramid(vpX, horizonY, 142 * scale, timeSec, 0.56 * masterFade, scale, camYaw, CYAN, MAGENTA);
         this.drawTronGrid(w, h, horizonY, scroll * 1.15, 0.92 * masterFade, CYAN, MAGENTA, true, false, p * 1.8, camYaw, scale);
         this.drawEmberMotes(w, h, horizonY, timeSec, 16, 0.45 * masterFade, GOLD_BRIGHT, scale);
         const launchAct = p < (isFull ? 0.28 : 0.34);
         this.drawLaunchPad(padX, padY, scale, 0.96 * masterFade, p * 4, launchAct ? 1 : 0);
+        this.drawDoubleHelix(padX, padY - 10 * scale, h * 0.58, timeSec, (launchAct ? 0.82 : 0.36) * masterFade, scale, CYAN, MAGENTA);
 
         if (launchAct) {
           onLabel?.('Single-Pad 3D Launch');
