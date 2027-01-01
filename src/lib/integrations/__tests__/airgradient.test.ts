@@ -17,7 +17,7 @@ afterAll(() => {
 });
 
 describe('AirGradient integration', () => {
-  it('reads the local temperature, humidity, and air-quality values', async () => {
+  it('prefers compensated temperature and humidity over raw readings', async () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -35,8 +35,8 @@ describe('AirGradient integration', () => {
 
     const { fetchAirGradientMeasurement } = await import('../airgradient');
     await expect(fetchAirGradientMeasurement()).resolves.toEqual({
-      temperatureC: 25.99,
-      humidity: 68.57,
+      temperatureC: 25.59,
+      humidity: 93.67,
       airQuality: {
         pm25: 27,
         pm10: 27.8,
@@ -55,10 +55,10 @@ describe('AirGradient integration', () => {
     );
   });
 
-  it('falls back to compensated readings when raw values are invalid', async () => {
+  it('falls back to raw readings when compensated values are missing or invalid', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
-      json: async () => ({ atmp: null, atmpCompensated: 20.5, rhum: 140, rhumCompensated: 55 }),
+      json: async () => ({ atmp: 20.5, atmpCompensated: null, rhum: 55, rhumCompensated: 140 }),
     } as never);
 
     const { fetchAirGradientMeasurement } = await import('../airgradient');
