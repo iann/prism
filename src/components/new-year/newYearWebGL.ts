@@ -16,6 +16,7 @@ import {
 } from './newYearEngine';
 
 type RGB = readonly [number, number, number];
+type WebGLShellType = ShellType | 'tourbillon' | 'horsetail';
 
 const PALETTE_RGB: readonly RGB[] = PALETTE.map(hexToRgb);
 const CYAN: RGB = hexToRgb('#22d3ee');
@@ -31,6 +32,8 @@ const INDIGO: RGB = hexToRgb('#818cf8');
 const DEEP_BLUE: RGB = hexToRgb('#0b1636');
 const NEBULA_VIOLET: RGB = hexToRgb('#3b0a5e');
 const NEBULA_TEAL: RGB = hexToRgb('#083344');
+const EMBER_ORANGE: RGB = hexToRgb('#f97316');
+const EMBER_RED: RGB = hexToRgb('#dc2626');
 
 function hexToRgb(hex: string): RGB {
   const clean = hex.replace('#', '');
@@ -648,10 +651,202 @@ export class NewYearWebGLEngine {
       const edgeFade = 1 - Math.max(0, (s.y - 0.78) / 0.22);
       this.addPoint(sx, sy, s.size * scale * 0.9, s.col, alpha * twinkle * edgeFade * 0.74);
     }
+
+    // Occasional diagonal shooting comets streaking across the upper sky
+    for (let c = 0; c < 2; c += 1) {
+      const cyc = (timeSec * (0.28 + c * 0.11) + c * 0.57) % 1;
+      if (cyc > 0.38) continue;
+      const t = cyc / 0.38;
+      const ease = t;
+      const startX = c === 0 ? w * 0.08 : w * 0.88;
+      const dir = c === 0 ? 1 : -1;
+      const hx = startX + dir * ease * w * 0.52;
+      const hy = skyH * (0.08 + c * 0.14) + ease * skyH * 0.26;
+      const tx = hx - dir * 88 * scale;
+      const ty = hy - 44 * scale;
+      const ca = Math.sin(t * Math.PI) * alpha * 0.85;
+      const col = c === 0 ? CYAN_SOFT : GOLD_BRIGHT;
+      this.addGlowLine(tx, ty, hx, hy, Math.max(1.5, 2.0 * scale), col, 0, WHITE_WARM, ca);
+      this.addPoint(hx, hy, 10 * scale, WHITE_WARM, ca);
+    }
   }
 
-  /** Subtle glowing cyber-city skyline silhouettes anchored on the horizon. */
-  private drawSkyline(w: number, h: number, horizonY: number, camYaw: number, alpha: number, scale: number): void {
+  /** Thin stretched Panavision-style horizontal anamorphic lens flare (1 quad + crisp core). */
+  private drawAnamorphicFlare(cx: number, cy: number, halfSpan: number, col: RGB, alpha: number, scale: number): void {
+    if (alpha <= 0.01) return;
+    const hw = Math.max(2.2, 3.6 * scale);
+    this.addGlowLine(cx - halfSpan, cy, cx, cy, hw, col, 0, WHITE_WARM, alpha * 0.85);
+    this.addGlowLine(cx, cy, cx + halfSpan, cy, hw, WHITE_WARM, alpha * 0.85, col, 0);
+  }
+
+  /** Silky feathery Aurora Borealis vertical curtains (zero hard polygon edges!). */
+  private drawAurora(
+    w: number, yTop: number, bandH: number, timeSec: number, alpha: number,
+    colA: RGB, colB: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const cols = 18;
+    for (let i = 0; i < cols; i += 1) {
+      const u0 = i / cols;
+      const u1 = (i + 1) / cols;
+      const x0 = u0 * w;
+      const x1 = u1 * w;
+      const shimmer0 = 0.55 + 0.45 * Math.sin(u0 * 24.0 + timeSec * 1.9);
+      const shimmer1 = 0.55 + 0.45 * Math.sin(u1 * 24.0 + timeSec * 1.9);
+      const wave0 = Math.sin(u0 * Math.PI * 2.4 + timeSec * 0.85) * bandH * 0.22;
+      const wave1 = Math.sin(u1 * Math.PI * 2.4 + timeSec * 0.85) * bandH * 0.22;
+      const top0 = yTop + wave0;
+      const top1 = yTop + wave1;
+      const mid0 = top0 + bandH * 0.58;
+      const mid1 = top1 + bandH * 0.58;
+      const bot0 = top0 + bandH * 1.05;
+      const bot1 = top1 + bandH * 1.05;
+      const edge0 = Math.sin(u0 * Math.PI) * shimmer0;
+      const edge1 = Math.sin(u1 * Math.PI) * shimmer1;
+      const c0 = lerpRgb(colA, colB, u0);
+      const c1 = lerpRgb(colA, colB, u1);
+      const a0 = alpha * edge0 * 0.24;
+      const a1 = alpha * edge1 * 0.24;
+      // Top feather fade (0 -> peak)
+      this.addTri(x0, top0, c0, 0, x1, top1, c1, 0, x1, mid1, c1, a1);
+      this.addTri(x0, top0, c0, 0, x1, mid1, c1, a1, x0, mid0, c0, a0);
+      // Bottom feather fade (peak -> 0)
+      this.addTri(x0, mid0, c0, a0, x1, mid1, c1, a1, x1, bot1, c1, 0);
+      this.addTri(x0, mid0, c0, a0, x1, bot1, c1, 0, x0, bot0, c0, 0);
+    }
+  }
+
+  /** Retro-futuristic 1980s Tron wireframe mountain peaks flanking the outer horizon. */
+  private drawSynthMountains(
+    w: number, h: number, horizonY: number, camYaw: number, alpha: number, scale: number,
+    ridgeCol: RGB, meshCol: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const shift = camYaw * w * 0.055;
+    const hw = Math.max(1.3, 1.8 * scale);
+    // Left and right flanking mountain ranges (keeps center spire/sun unobstructed)
+    const peaks: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+      [[-0.04, 0], [0.06, 0.075], [0.14, 0.042], [0.23, 0.095], [0.32, 0.025], [0.38, 0]],
+      [[0.62, 0], [0.68, 0.028], [0.77, 0.098], [0.86, 0.045], [0.94, 0.078], [1.04, 0]],
+    ];
+    for (const range of peaks) {
+      for (let i = 0; i < range.length - 1; i += 1) {
+        const a = range[i]!;
+        const b = range[i + 1]!;
+        const x0 = a[0] * w + shift;
+        const y0 = horizonY - a[1] * h;
+        const x1 = b[0] * w + shift;
+        const y1 = horizonY - b[1] * h;
+        this.addGlowLine(x0, y0, x1, y1, hw, ridgeCol, alpha * 0.58);
+        // Wireframe facet rib down to horizon
+        if (b[1] > 0.02) {
+          this.addGlowLine(x1, y1, x1 + (b[0] < 0.5 ? 28 : -28) * scale, horizonY, hw * 0.72, meshCol, alpha * 0.32, meshCol, alpha * 0.06);
+        }
+      }
+    }
+  }
+
+  /** Rippling Sydney Harbour / Dubai Marina water reflection bars beneath firework bursts. */
+  private drawWaterReflection(
+    cx: number, cy: number, radius: number, col: RGB, horizonY: number,
+    timeSec: number, alpha: number, scale: number
+  ): void {
+    if (alpha <= 0.01 || cy >= horizonY) return;
+    const dist = horizonY - cy;
+    const refFade = Math.max(0, 1 - dist / (760 * Math.max(0.5, radius / 80)));
+    if (refFade <= 0.02) return;
+    const baseY = horizonY + dist * 0.14;
+    const bars = 5;
+    for (let r = 0; r < bars; r += 1) {
+      const t = r / bars;
+      const y = baseY + r * 20 * scale;
+      const wave = Math.sin(timeSec * 4.6 + r * 1.9 + cx * 0.02) * 14 * scale;
+      const halfW = radius * (0.68 - t * 0.32) * (0.85 + 0.15 * Math.sin(timeSec * 3.2 + r));
+      const ba = alpha * refFade * (1 - t * 0.75) * 0.44;
+      this.addGlowLine(cx + wave - halfW, y, cx + wave, y, Math.max(1.8, 2.8 * scale), col, 0, col, ba);
+      this.addGlowLine(cx + wave, y, cx + wave + halfW, y, Math.max(1.8, 2.8 * scale), col, ba, col, 0);
+    }
+  }
+
+  /** Gently rising golden/cyan ember motes floating near the horizon for atmospheric depth. */
+  private drawEmberMotes(
+    w: number, h: number, horizonY: number, timeSec: number, count: number,
+    alpha: number, col: RGB, scale: number
+  ): void {
+    if (alpha <= 0.01) return;
+    const rng = mulberry32(9907);
+    for (let i = 0; i < count; i += 1) {
+      const bx = rng() * w;
+      const speed = 0.08 + rng() * 0.14;
+      const phase = rng();
+      const life = (timeSec * speed + phase) % 1;
+      const x = bx + Math.sin(timeSec * 1.4 + i * 2.1) * 26 * scale;
+      const y = horizonY + 12 * scale - life * h * 0.44;
+      const ma = Math.sin(life * Math.PI) * alpha * (0.35 + 0.65 * rng());
+      this.addPoint(x, y, (3.6 + rng() * 4.4) * scale, col, ma);
+    }
+  }
+
+  /** Subtle undulating horizontal laser sheet ribbons painted in haze. */
+  private drawLiquidSky(
+    w: number, yCenter: number, amp: number, timeSec: number, alpha: number, scale: number,
+    colA: RGB, colB: RGB
+  ): void {
+    if (alpha <= 0.01) return;
+    const segs = 16;
+    for (let layer = 0; layer < 2; layer += 1) {
+      const yBase = yCenter + (layer === 0 ? -18 : 18) * scale;
+      const freq = layer === 0 ? 2.4 : 3.1;
+      const speed = layer === 0 ? 2.8 : -2.2;
+      const col = layer === 0 ? colA : colB;
+      let prevX = 0;
+      let prevY = yBase + Math.sin(timeSec * speed) * amp;
+      for (let i = 1; i <= segs; i += 1) {
+        const u = i / segs;
+        const x = u * w;
+        const y = yBase + Math.sin(u * Math.PI * freq + timeSec * speed + layer) * amp
+          + Math.sin(u * Math.PI * 5.2 - timeSec * 1.9) * (amp * 0.28);
+        const edgeFade = Math.sin(u * Math.PI);
+        this.addGlowLine(prevX, prevY, x, y, Math.max(2.0, 3.1 * scale), col, alpha * edgeFade * 0.62);
+        prevX = x;
+        prevY = y;
+      }
+    }
+  }
+
+  /** Orbiting 3D chase drone halo spiraling around the centerpiece formation. */
+  private drawOrbitingDrones(
+    cx: number, cy: number, rx: number, rz: number, tilt: number,
+    timeSec: number, count: number, alpha: number, scale: number, horizonY: number
+  ): void {
+    if (alpha <= 0.01) return;
+    const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2 + timeSec * 1.55;
+      const lx = Math.cos(a) * rx;
+      const lz = Math.sin(a) * rz;
+      const ly = Math.sin(a * 2 + timeSec * 2) * 14 * scale;
+      const ry = ly * cosT - lz * sinT;
+      const rz2 = ly * sinT + lz * cosT;
+      const depth = clamp01(0.55 - rz2 / Math.max(120, rz * 1.8));
+      const sx = cx + lx;
+      const sy = cy + ry;
+      const col = i % 2 === 0 ? CYAN_SOFT : GOLD_BRIGHT;
+      const sz = (7 + depth * 9) * scale;
+      this.addPoint(sx, sy, sz, col, alpha * (0.3 + depth * 0.7));
+      // Mirror glint on wet floor
+      if (i % 3 === 0 && sy < horizonY) {
+        const dist = horizonY - sy;
+        const refY = horizonY + dist * 0.56;
+        if (refY < horizonY + 320 * scale) {
+          this.addPoint(sx, refY, sz * 1.4, col, alpha * 0.14);
+        }
+      }
+    }
+  }
+
+  /** Futuristic Dubai-style skyline with blinking window pixels and vertical architectural spire beams. */
+  private drawSkyline(w: number, h: number, horizonY: number, camYaw: number, alpha: number, scale: number, timeSec = 0): void {
     if (alpha <= 0.01) return;
     const shift = camYaw * w * 0.04;
     const hw = Math.max(1.2, 1.45 * scale);
@@ -662,21 +857,31 @@ export class NewYearWebGLEngine {
       if (x1 < 0 || x0 > w) continue;
       const topY = horizonY - b.h * h;
       this.addGlowLine(x0, horizonY, x0, topY, hw, b.col, alpha * 0.08, b.col, alpha * 0.28);
-      this.addGlowLine(x0, topY, x1, topY, hw, b.col, alpha * 0.32);
+      this.addGlowLine(x0, topY, x1, topY, hw, b.col, alpha * 0.34);
       this.addGlowLine(x1, topY, x1, horizonY, hw, b.col, alpha * 0.28, b.col, alpha * 0.08);
       if (b.antenna) {
         const ax = (x0 + x1) * 0.5;
         const aTop = topY - Math.max(16, 28 * scale);
-        this.addGlowLine(ax, topY, ax, aTop, hw * 0.75, b.col, alpha * 0.26);
-        this.addPoint(ax, aTop, 7 * scale, ROSE, alpha * 0.55);
+        this.addGlowLine(ax, topY, ax, aTop, hw * 0.75, b.col, alpha * 0.28);
+        const blink = 0.45 + 0.55 * Math.sin(timeSec * 3.8 + i * 1.7);
+        this.addPoint(ax, aTop, 7.5 * scale, ROSE, alpha * blink * 0.72);
+        // Subtle architectural vertical uplight spire into the mist
+        this.addGlowLine(ax, aTop, ax, aTop - 135 * scale, hw * 1.15, b.col, alpha * 0.14, b.col, 0);
       }
     }
+    // Iconic central needle spire (Dubai Burj vibe) right on the horizon axis
+    const cx = w * 0.5 + shift * 0.85;
+    const spireTop = horizonY - h * 0.115;
+    this.addGlowLine(cx - 10 * scale, horizonY, cx, spireTop, hw * 0.9, CYAN_SOFT, alpha * 0.26);
+    this.addGlowLine(cx + 10 * scale, horizonY, cx, spireTop, hw * 0.9, CYAN_SOFT, alpha * 0.26);
+    this.addPoint(cx, spireTop, 9 * scale, WHITE_WARM, alpha * 0.55);
   }
 
   private drawTronGrid(
     w: number, h: number, horizonY: number, scroll: number, alpha: number,
     primary: RGB, accent: RGB, includeCeiling: boolean, includePortal: boolean,
-    portalPhase: number, yawShift: number, scale: number, density = 1.0
+    portalPhase: number, yawShift: number, scale: number, density = 1.0,
+    railCol: RGB = CYAN_SOFT
   ): void {
     if (alpha <= 0.01) return;
     const vpX = w * 0.5 + yawShift * w * 0.08;
@@ -745,29 +950,31 @@ export class NewYearWebGLEngine {
       }
     }
 
-    // Receding 3D rotating diamond portal tunnel gates
+    // Receding 3D twisting hexagonal vortex laser tunnel gates
     if (includePortal) {
-      for (let k = 0; k < 4; k += 1) {
-        const tz = (portalPhase * 0.9 + k * 0.25) % 1;
-        const rad = (36 + Math.pow(tz, 1.95) * 350) * (w / 768);
-        const pAlpha = Math.sin(tz * Math.PI) * 0.56 * alpha;
-        const spin = yawShift * 0.35 + k * 0.08;
+      const sides = 6;
+      for (let k = 0; k < 6; k += 1) {
+        const tz = (portalPhase * 0.85 + k / 6) % 1;
+        const rad = (28 + Math.pow(tz, 1.92) * 365) * (w / 768);
+        const pAlpha = Math.sin(tz * Math.PI) * 0.58 * alpha;
+        const spin = yawShift * 0.4 + portalPhase * 1.15 + tz * 0.92;
         const col = k % 2 === 0 ? primary : accent;
-        const hw = Math.max(1.8, (1.8 + tz * 2.2) * scale * 0.7);
-        for (let v = 0; v < 4; v += 1) {
-          const a1 = spin + v * (Math.PI / 2);
-          const a2 = spin + (v + 1) * (Math.PI / 2);
+        const hw = Math.max(1.7, (1.6 + tz * 2.1) * scale * 0.7);
+        for (let v = 0; v < sides; v += 1) {
+          const a1 = spin + v * ((Math.PI * 2) / sides);
+          const a2 = spin + (v + 1) * ((Math.PI * 2) / sides);
           this.addGlowLine(
-            vpX + Math.cos(a1) * rad, horizonY + Math.sin(a1) * rad * 0.58,
-            vpX + Math.cos(a2) * rad, horizonY + Math.sin(a2) * rad * 0.58,
+            vpX + Math.cos(a1) * rad, horizonY + Math.sin(a1) * rad * 0.6,
+            vpX + Math.cos(a2) * rad, horizonY + Math.sin(a2) * rad * 0.6,
             hw, col, pAlpha
           );
         }
       }
     }
 
-    // Razor-sharp glowing horizon rail
-    this.addGlowLine(0, horizonY, w, horizonY, Math.max(4.5, 4.4 * scale), CYAN_SOFT, alpha * 0.98);
+    // Razor-sharp glowing horizon rail + subtle anamorphic center flare
+    this.addGlowLine(0, horizonY, w, horizonY, Math.max(4.5, 4.4 * scale), railCol, alpha * 0.98);
+    this.drawAnamorphicFlare(vpX, horizonY, w * 0.34, railCol, alpha * 0.48, scale);
   }
 
   private drawCyberRing(cx: number, horizonY: number, radius: number, alpha: number, scale: number): void {
@@ -989,7 +1196,7 @@ export class NewYearWebGLEngine {
   private drawLaserText3D(
     text: string, cx: number, cy: number, charH: number, col: RGB, progress: number,
     emitterX: number, showBeam: boolean, lineW: number, yaw: number, pitch: number,
-    alpha = 1.0
+    alpha = 1.0, chromaOffset = 0
   ): void {
     if (progress <= 0.005 || alpha <= 0.01) return;
     const { segments, totalLen } = this.getLaserSegments(text, charH);
@@ -1001,6 +1208,7 @@ export class NewYearWebGLEngine {
     let drawn = 0;
     let tipX = cx, tipY = cy;
     const hw = Math.max(2.9, lineW * 2.35);
+    const doChroma = chromaOffset > 0.2 && progress >= 0.99;
     for (let i = 0; i < segments.length; i += 1) {
       if (drawn >= targetLen) break;
       const seg = segments[i]!;
@@ -1010,6 +1218,11 @@ export class NewYearWebGLEngine {
       this.projectInto(seg.x1, seg.y1, 0, cx, cy, cosY, sinY, cosX, sinX, fov);
       const x1 = this.px, y1 = this.py;
       this.projectInto(ex, ey, 0, cx, cy, cosY, sinY, cosX, sinX, fov);
+      if (doChroma) {
+        // Subtle RGB anamorphic dispersion edge ghosts on locked hero laser text
+        this.addGlowLine(x1 - chromaOffset, y1, this.px - chromaOffset, this.py, hw * 0.72, MAGENTA, alpha * 0.26);
+        this.addGlowLine(x1 + chromaOffset, y1, this.px + chromaOffset, this.py, hw * 0.72, CYAN_SOFT, alpha * 0.26);
+      }
       this.addGlowLine(x1, y1, this.px, this.py, hw, col, alpha);
       tipX = this.px;
       tipY = this.py;
@@ -1023,7 +1236,7 @@ export class NewYearWebGLEngine {
   }
 
   private drawShell3D(
-    cx: number, cy: number, radius: number, col: RGB, type: ShellType,
+    cx: number, cy: number, radius: number, col: RGB, type: WebGLShellType,
     count: number, rng: () => number, progress: number, yaw: number, pitch: number,
     masterFade: number, horizonY: number
   ): void {
@@ -1036,19 +1249,84 @@ export class NewYearWebGLEngine {
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const cosX = Math.cos(pitch), sinX = Math.sin(pitch);
 
-    // Compact blooming detonation sky flash (capped to protect Pi 5 fillrate)
+    // Compact blooming detonation sky flash + Panavision anamorphic flare on burst!
     const flashT = Math.max(0, 1 - progress / 0.48);
     if (flashT > 0.01) {
       this.addPoint(cx, cy, Math.min(126, radius * 1.28) * (0.65 + ease * 0.32), col, flashT * flashT * 0.38 * masterFade);
+      if (progress < 0.36 && radius > 68 * shellScale * 0.9) {
+        this.drawAnamorphicFlare(cx, cy, radius * 1.65 * (0.4 + ease * 0.6), col, flashT * 0.62 * masterFade, shellScale);
+      }
     }
     this.addPoint(cx, cy, (progress < 0.25 ? 58 : 28) * shellScale, WHITE_WARM, fade * 0.9);
 
-    // Soft colored shimmer reflection pooled onto the wet-glass floor below horizon
+    // Rippling water/harbour reflection streaks pooled onto the mirror plane
     if (cy < horizonY) {
-      const dist = horizonY - cy;
-      const refY = horizonY + dist * 0.44;
-      const refFade = Math.max(0, 1 - dist / (760 * shellScale));
-      this.addPoint(cx, refY, Math.min(120, radius * 1.25) * (0.5 + ease * 0.5), col, fade * refFade * 0.24);
+      this.drawWaterReflection(cx, cy, radius, col, horizonY, progress * 3.5 + cx * 0.005, fade, shellScale);
+    }
+
+    // Silky corkscrew spiral Tourbillon shell (7-segment smooth 3D helix stars!)
+    if (type === 'tourbillon') {
+      const dirs = getSphereDirections(count);
+      const segs = 7;
+      for (let i = 0; i < dirs.length; i += 1) {
+        const dir = dirs[i]!;
+        const ux = Math.abs(dir[1]) < 0.8 ? -dir[2] : 1;
+        const uy = 0;
+        const uz = Math.abs(dir[1]) < 0.8 ? dir[0] : -dir[1];
+        const uLen = Math.hypot(ux, uy, uz) || 1;
+        const u1x = ux / uLen, u1y = uy / uLen, u1z = uz / uLen;
+        const u2x = dir[1] * u1z - dir[2] * u1y;
+        const u2y = dir[2] * u1x - dir[0] * u1z;
+        const u2z = dir[0] * u1y - dir[1] * u1x;
+        let px0 = cx, py0 = cy;
+        for (let s = 0; s <= segs; s += 1) {
+          const frac = s / segs;
+          const st = Math.max(0.08, (0.3 + 0.7 * frac) * ease);
+          const dist = radius * st;
+          const spin = st * 9.5 + i * 1.1;
+          const helixR = 11.0 * shellScale * st;
+          const hx = dir[0] * dist + (Math.cos(spin) * u1x + Math.sin(spin) * u2x) * helixR;
+          const hy = dir[1] * dist + (Math.cos(spin) * u1y + Math.sin(spin) * u2y) * helixR + 10 * shellScale * st * st;
+          const hz = dir[2] * dist + (Math.cos(spin) * u1z + Math.sin(spin) * u2z) * helixR;
+          this.projectInto(hx, hy, hz, cx, cy, cosY, sinY, cosX, sinX, shellFov);
+          if (s > 0) {
+            const segCol = s === segs ? WHITE_WARM : lerpRgb(col, CYAN_SOFT, frac * 0.5);
+            this.addGlowLine(px0, py0, this.px, this.py, Math.max(1.4, 2.1 * shellScale * this.pp), col, fade * ((s - 1) / segs) * 0.58, segCol, fade * frac * 0.96);
+          }
+          px0 = this.px;
+          py0 = this.py;
+        }
+        this.addPoint(px0, py0, 12 * shellScale * this.pp, GOLD_BRIGHT, fade);
+      }
+      return;
+    }
+
+    // Dramatic wide cascading Horsetail waterfall plume
+    if (type === 'horsetail') {
+      const segs = 5;
+      for (let i = 0; i < count; i += 1) {
+        const fan = (i / Math.max(1, count - 1) - 0.5) * 1.65;
+        const speed = 0.65 + rng() * 0.5;
+        const side = Math.sin(fan) * radius * 0.72 * speed;
+        const lift = -Math.cos(fan) * radius * 0.42 * speed;
+        let px0 = cx, py0 = cy;
+        for (let s = 0; s <= segs; s += 1) {
+          const frac = s / segs;
+          const st = Math.max(0.05, (0.2 + 0.8 * frac) * ease);
+          const lx = side * st;
+          const ly = lift * st + radius * 1.55 * st * st;
+          const lz = (rng() - 0.5) * 20 * shellScale * st;
+          this.projectInto(lx, ly, lz, cx, cy, cosY, sinY, cosX, sinX, shellFov);
+          if (s > 0) {
+            const tailC = s === segs ? GOLD_BRIGHT : lerpRgb(EMBER_ORANGE, GOLD, frac);
+            this.addGlowLine(px0, py0, this.px, this.py, Math.max(1.4, 2.1 * shellScale * this.pp), EMBER_RED, fade * ((s - 1) / segs) * 0.48, tailC, fade * frac * 0.94);
+          }
+          px0 = this.px;
+          py0 = this.py;
+        }
+        this.addPoint(px0, py0, 10.5 * shellScale * this.pp, GOLD_BRIGHT, fade * 0.92);
+      }
+      return;
     }
 
     if (type === 'saturn' || type === 'ring') {
@@ -1093,7 +1371,10 @@ export class NewYearWebGLEngine {
             : 6 * shellScale * ease * ease;
 
       if (type === 'willow') {
-        // 3-segment gracefully drooping golden silk willow plume (less clipping + faster)
+        // 3-segment gracefully drooping Kamuro brocade plume with blackbody cooling!
+        const coolT = clamp01((progress - 0.35) / 0.65);
+        const emberCol = lerpRgb(col, EMBER_ORANGE, coolT * 0.72);
+        const tailCol = lerpRgb(GOLD, EMBER_RED, coolT * 0.55);
         let px0 = cx, py0 = cy;
         const segs = 3;
         for (let s = 0; s <= segs; s += 1) {
@@ -1102,23 +1383,24 @@ export class NewYearWebGLEngine {
           const sDroop = droop * st * st;
           this.projectInto(dir[0] * sd, dir[1] * sd + sDroop, dir[2] * sd, cx, cy, cosY, sinY, cosX, sinX, shellFov);
           if (s > 0) {
-            const segCol = s === segs ? GOLD_BRIGHT : col;
-            const prevCol = s === 1 ? col : GOLD;
+            const segCol = s === segs ? GOLD_BRIGHT : emberCol;
+            const prevCol = s === 1 ? tailCol : emberCol;
             this.addGlowLine(
               px0, py0, this.px, this.py,
-              Math.max(1.4, (1.5 + (s / segs) * 0.9) * shellScale * this.pp),
+              Math.max(1.4, (1.5 + (s / segs) * 0.95) * shellScale * this.pp),
               prevCol, fade * ((s - 1) / segs) * 0.72,
-              segCol, fade * (s / segs) * 0.9
+              segCol, fade * (s / segs) * 0.92
             );
           }
           px0 = this.px;
           py0 = this.py;
         }
-        this.addPoint(px0, py0, 11.5 * shellScale * this.pp, GOLD_BRIGHT, fade * 0.92);
-        // Twinkling secondary glitter crackle at willow tips
-        if (progress > 0.32 && i % 3 === 0) {
-          const tw = 0.4 + 0.6 * Math.abs(Math.sin(progress * 26 + i));
-          this.addPoint(px0 + (rng() - 0.5) * 14 * shellScale, py0 + 8 * shellScale * progress, 6.5 * shellScale * this.pp, WHITE_WARM, fade * tw * 0.85);
+        const tipTwinkle = 0.75 + 0.25 * Math.sin(progress * 32 + i * 7.3);
+        this.addPoint(px0, py0, 11.5 * shellScale * this.pp, GOLD_BRIGHT, fade * tipTwinkle);
+        // Twinkling secondary glitter crackle at Kamuro tips
+        if (progress > 0.3 && i % 3 === 0) {
+          const tw = 0.4 + 0.6 * Math.abs(Math.sin(progress * 28 + i));
+          this.addPoint(px0 + (rng() - 0.5) * 14 * shellScale, py0 + 8 * shellScale * progress, 6.5 * shellScale * this.pp, WHITE_WARM, fade * tw * 0.88);
         }
         continue;
       }
@@ -1211,38 +1493,49 @@ export class NewYearWebGLEngine {
     const yearText = String(year);
 
     if (mode === 'lasers') {
-      onLabel?.(p < 0.28 ? 'Tron Grid Online' : '3D Laser Trace');
+      onLabel?.(p < 0.28 ? 'Tron Hyperdrive' : '3D Laser Trace');
       const horizonY = h * 0.62 + horizonShift;
       this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 0.95 * masterFade, scale, NEBULA_VIOLET);
-      this.drawSkyline(w, h, horizonY, camYaw, 0.75 * masterFade, scale);
-      this.drawCyberRing(w / 2 + camYaw * w * 0.08, horizonY, 128 * scale, 0.44 * masterFade, scale);
-      this.drawTronGrid(w, h, horizonY, scroll * 1.35, masterFade, CYAN, MAGENTA, true, true, p * 2.2, camYaw, scale);
-      this.drawLaserFan3D(e1, MAGENTA, 0.48, 0.72, 6, h * 1.12, 0.62 * masterFade, sway, p * 3 + camYaw, scale);
-      this.drawLaserFan3D(e2, CYAN, 0, 1.15, 7, h * 1.08, 0.46 * masterFade, -sway * 0.5, p * 3 - camYaw, scale);
-      this.drawLaserFan3D(e3, EMERALD, -0.48, 0.72, 6, h * 1.12, 0.62 * masterFade, sway, p * 3 + camYaw, scale);
+      this.drawSynthMountains(w, h, horizonY, camYaw, 0.92 * masterFade, scale, MAGENTA, CYAN);
+      this.drawSkyline(w, h, horizonY, camYaw, 0.68 * masterFade, scale, timeSec);
+      this.drawCyberRing(w / 2 + camYaw * w * 0.08, horizonY, 128 * scale, 0.46 * masterFade, scale);
+      this.drawTronGrid(w, h, horizonY, scroll * 1.42, masterFade, CYAN, MAGENTA, true, true, p * 2.2, camYaw, scale);
+      // Double crossed Liquid Sky concert curtains
+      this.drawLiquidSky(w, horizonY - h * 0.2, 18 * scale, timeSec, 0.72 * masterFade, scale, CYAN, MAGENTA);
+      this.drawLiquidSky(w, horizonY - h * 0.14, 14 * scale, -timeSec * 0.9, 0.44 * masterFade, scale, EMERALD, CYAN_SOFT);
+      this.drawLaserFan3D(e1, MAGENTA, 0.48, 0.72, 5, h * 1.12, 0.62 * masterFade, sway, p * 3 + camYaw, scale);
+      this.drawLaserFan3D(e2, CYAN, 0, 1.15, 5, h * 1.08, 0.46 * masterFade, -sway * 0.5, p * 3 - camYaw, scale);
+      this.drawLaserFan3D(e3, EMERALD, -0.48, 0.72, 5, h * 1.12, 0.62 * masterFade, sway, p * 3 + camYaw, scale);
       // Sweeping floor-mounted concert uplight beams
-      this.drawLaserFan3D(w * 0.04, CYAN, -0.45, 0.36, 3, h * 0.92, 0.32 * masterFade, -sway * 0.8, p * 2, scale, horizonY + 12, -1);
-      this.drawLaserFan3D(w * 0.96, MAGENTA, 0.45, 0.36, 3, h * 0.92, 0.32 * masterFade, sway * 0.8, p * 2, scale, horizonY + 12, -1);
+      this.drawLaserFan3D(w * 0.04, CYAN, -0.45, 0.36, 2, h * 0.92, 0.34 * masterFade, -sway * 0.8, p * 2, scale, horizonY + 12, -1);
+      this.drawLaserFan3D(w * 0.96, MAGENTA, 0.45, 0.36, 2, h * 0.92, 0.34 * masterFade, sway * 0.8, p * 2, scale, horizonY + 12, -1);
+
+      // Sweeping horizontal laser scanner bar crossing behind 2027
+      const scanY = h * (0.4 + Math.sin(timeSec * 2.6) * 0.09);
+      this.drawAnamorphicFlare(w * 0.5, scanY, w * 0.46, GOLD_BRIGHT, 0.36 * masterFade, scale);
 
       const t1 = clamp01((p - 0.1) / 0.34);
       const t2 = clamp01((p - 0.36) / 0.3);
       const t3 = clamp01((p - 0.62) / 0.22);
       const textYaw = camYaw * (cameraMode === 'subject' ? 0.5 : 0.95);
+      const chroma = 2.6 * scale;
       if (isPortrait) {
-        this.drawLaserText3D('HAPPY', w / 2, h * 0.22, 62 * scale, CYAN, clamp01(t1 * 1.6), e2, t1 < 0.62, 3.4 * scale, textYaw, camPitch, masterFade);
-        this.drawLaserText3D('NEW YEAR', w / 2, h * 0.32, 56 * scale, CYAN, clamp01((t1 - 0.35) / 0.65), e2, t1 >= 0.35 && t1 < 0.98, 3.3 * scale, textYaw, camPitch, masterFade);
+        this.drawLaserText3D('HAPPY', w / 2, h * 0.22, 62 * scale, CYAN, clamp01(t1 * 1.6), e2, t1 < 0.62, 3.4 * scale, textYaw, camPitch, masterFade, chroma);
+        this.drawLaserText3D('NEW YEAR', w / 2, h * 0.32, 56 * scale, CYAN, clamp01((t1 - 0.35) / 0.65), e2, t1 >= 0.35 && t1 < 0.98, 3.3 * scale, textYaw, camPitch, masterFade, chroma);
       } else {
-        this.drawLaserText3D('HAPPY NEW YEAR', w / 2, h * 0.32, 48 * scale, CYAN, t1, e2, t1 < 0.98, 3.2 * scale, textYaw, camPitch, masterFade);
+        this.drawLaserText3D('HAPPY NEW YEAR', w / 2, h * 0.32, 48 * scale, CYAN, t1, e2, t1 < 0.98, 3.2 * scale, textYaw, camPitch, masterFade, chroma);
       }
-      this.drawLaserText3D(yearText, w / 2, h * (isPortrait ? 0.48 : 0.54), (isPortrait ? 114 : 96) * scale, GOLD_BRIGHT, t2, e1, t2 > 0 && t2 < 0.98, 4.6 * scale, -textYaw * 0.85, camPitch, masterFade);
-      if (t3 > 0) this.drawLaserText3D('CHEERS!', w / 2, h * (isPortrait ? 0.77 : 0.81), (isPortrait ? 40 : 30) * scale, MAGENTA, t3, e3, t3 < 0.98, 2.8 * scale, textYaw * 0.7, camPitch, masterFade);
+      this.drawLaserText3D(yearText, w / 2, h * (isPortrait ? 0.48 : 0.54), (isPortrait ? 114 : 96) * scale, GOLD_BRIGHT, t2, e1, t2 > 0 && t2 < 0.98, 4.6 * scale, -textYaw * 0.85, camPitch, masterFade, chroma);
+      if (t3 > 0) this.drawLaserText3D('CHEERS!', w / 2, h * (isPortrait ? 0.77 : 0.81), (isPortrait ? 40 : 30) * scale, MAGENTA, t3, e3, t3 < 0.98, 2.8 * scale, textYaw * 0.7, camPitch, masterFade, chroma * 0.7);
       this.drawStrobes(w, h, rng, 28, 0.58 * masterFade, scale);
     } else if (mode === 'fireworks') {
-      onLabel?.(p < 0.24 ? '3D Pyro Launch' : p < 0.72 ? '3D Aerial Bouquet' : 'Willow Finale');
+      onLabel?.(p < 0.24 ? 'Royal Pyro Launch' : p < 0.72 ? 'Harbour Symphony' : 'Kamuro Finale');
       const horizonY = h * 0.78 + horizonShift * 0.5;
-      this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 1.0 * masterFade, scale, NEBULA_VIOLET);
-      this.drawSkyline(w, h, horizonY, camYaw, 0.92 * masterFade, scale);
-      this.drawTronGrid(w, h, horizonY, scroll * 0.45, 0.48 * masterFade, CYAN, INDIGO, false, false, 0, camYaw, scale, 0.62);
+      // Distinct warm Royal Gold & Crimson harbour identity!
+      this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 1.0 * masterFade, scale, EMBER_RED);
+      this.drawSkyline(w, h, horizonY, camYaw, 0.95 * masterFade, scale, timeSec);
+      this.drawTronGrid(w, h, horizonY, scroll * 0.35, 0.52 * masterFade, GOLD, ROSE, false, false, 0, camYaw, scale, 0.58, GOLD_BRIGHT);
+      this.drawEmberMotes(w, h, horizonY, timeSec, 26, 0.68 * masterFade, GOLD_BRIGHT, scale);
 
       const bp = clamp01((p - 0.08) / 0.82);
       const fwYaw = camYaw + (p * 0.95 - 0.45) * subjectSpin;
@@ -1254,11 +1547,11 @@ export class NewYearWebGLEngine {
       }
       this.drawShell3D(w * 0.5, h * (isPortrait ? 0.21 : 0.3), 132 * scale, GOLD, 'willow', 46, rng, Math.max(0.14, bp), fwYaw, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.21, h * (isPortrait ? 0.36 : 0.3), 90 * scale, ROSE, 'saturn', 40, rng, Math.max(0.1, bp * 1.04), fwYaw * 1.2, fwPitch, masterFade, horizonY);
-      this.drawShell3D(w * 0.79, h * (isPortrait ? 0.35 : 0.29), 94 * scale, CYAN, 'chrys', 46, rng, Math.max(0.1, bp * 0.98), -fwYaw, fwPitch, masterFade, horizonY);
+      this.drawShell3D(w * 0.79, h * (isPortrait ? 0.35 : 0.29), 94 * scale, CYAN, 'tourbillon', 22, rng, Math.max(0.1, bp * 0.98), -fwYaw, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.3, h * (isPortrait ? 0.54 : 0.6), 78 * scale, MAGENTA, 'crossette', 32, rng, Math.max(0, (p - 0.18) / 0.76), fwYaw, fwPitch, masterFade, horizonY);
       this.drawShell3D(w * 0.7, h * (isPortrait ? 0.53 : 0.59), 80 * scale, EMERALD, 'peony', 38, rng, Math.max(0, (p - 0.22) / 0.74), -fwYaw, fwPitch, masterFade, horizonY);
-      this.drawShell3D(w * 0.19, h * (isPortrait ? 0.67 : 0.64), 60 * scale, GOLD_BRIGHT, 'ring', 28, rng, Math.max(0, (p - 0.34) / 0.62), fwYaw * 1.4, fwPitch, masterFade, horizonY);
-      this.drawShell3D(w * 0.81, h * (isPortrait ? 0.67 : 0.64), 60 * scale, PINK, 'ring', 28, rng, Math.max(0, (p - 0.34) / 0.62), -fwYaw * 1.4, fwPitch, masterFade, horizonY);
+      this.drawShell3D(w * 0.17, h * (isPortrait ? 0.61 : 0.62), 108 * scale, GOLD_BRIGHT, 'horsetail', 22, rng, Math.max(0, (p - 0.16) / 0.74), fwYaw * 1.1, fwPitch, masterFade, horizonY);
+      this.drawShell3D(w * 0.83, h * (isPortrait ? 0.61 : 0.62), 108 * scale, GOLD, 'horsetail', 22, rng, Math.max(0, (p - 0.18) / 0.72), -fwYaw * 1.1, fwPitch, masterFade, horizonY);
       if (isPortrait) {
         this.drawShell3D(w * 0.5, h * 0.44, 96 * scale, GOLD_BRIGHT, 'saturn', 34, rng, Math.max(0, (p - 0.28) / 0.68), -fwYaw * 1.3, fwPitch, masterFade, horizonY);
       }
@@ -1271,9 +1564,13 @@ export class NewYearWebGLEngine {
       const yaw = camYaw + (shape === 'year' ? Math.sin(p * Math.PI * 2.2 - 0.6) * 0.52 * subjectSpin : p * Math.PI * 2.2 * subjectSpin);
       const pitch = camPitch + 0.06 + Math.sin(p * Math.PI * 3) * 0.1 * subjectSpin;
       this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 1.0 * masterFade, scale, NEBULA_TEAL);
-      this.drawSkyline(w, h, horizonY, camYaw, 0.7 * masterFade, scale);
+      // Distinct Aurora Borealis sky curtains for the drone symphony!
+      this.drawAurora(w, h * 0.06, h * 0.24, timeSec, 0.9 * masterFade, EMERALD, INDIGO);
+      this.drawAurora(w, h * 0.14, h * 0.18, -timeSec * 0.75 + 1.4, 0.68 * masterFade, CYAN, MAGENTA);
+      this.drawSkyline(w, h, horizonY, camYaw, 0.72 * masterFade, scale, timeSec);
       this.drawCyberRing(w * 0.5 + camYaw * w * 0.05, horizonY, 92 * scale, 0.28 * masterFade, scale);
       this.drawTronGrid(w, h, horizonY, scroll * 0.65, 0.68 * masterFade, CYAN, INDIGO, false, false, 0, camYaw, scale);
+      this.drawEmberMotes(w, h, horizonY, timeSec, 18, 0.52 * masterFade, CYAN_SOFT, scale);
       this.drawLaunchPad(padX, padY, scale, 0.96 * masterFade, p * 4, p < 0.34 ? 1 - p / 0.34 : 0);
 
       if (p < 0.3) {
@@ -1282,9 +1579,12 @@ export class NewYearWebGLEngine {
         this.drawDroneTrails(padX, padY, count, 28, 0.86 * masterFade, scale);
         this.drawDrones3D(rawA, count, p * 2.2, 13.5 * scale, masterFade, scale, horizonY, { padX, padY, p: p / 0.3 });
       } else if (p < 0.6) {
-        onLabel?.(shape === 'year' ? `3D ${year}` : `3D ${shape.toUpperCase()}`);
+        onLabel?.(shape === 'year' ? `Aurora 3D ${year}` : `Aurora 3D ${shape.toUpperCase()}`);
         const count = this.projectFormation(rawA, w * 0.5, h * 0.45, 1.08 * scale, yaw, pitch);
         this.drawDroneTrails(padX, padY, count, 20, 0.34 * masterFade, scale);
+        // Counter-rotating twin orbital chase rings around centerpiece
+        this.drawOrbitingDrones(w * 0.5, h * 0.45, 290 * scale, 110 * scale, 0.26, timeSec, 18, masterFade * 0.92, scale, horizonY);
+        this.drawOrbitingDrones(w * 0.5, h * 0.45, 250 * scale, 92 * scale, -0.34, -timeSec * 0.85, 12, masterFade * 0.72, scale, horizonY);
         this.drawDrones3D(rawA, count, p * 2.6, 15 * scale, masterFade, scale, horizonY);
       } else {
         onLabel?.(`Morph → ${morphShape === 'year' ? year : morphShape.toUpperCase()}`);
@@ -1321,17 +1621,20 @@ export class NewYearWebGLEngine {
       const horizonY = h * 0.68 + horizonShift * 0.7;
       const isFull = mode === 'full';
       this.drawAtmosphere(w, h, horizonY, camYaw, timeSec, 0.95 * masterFade, scale, NEBULA_VIOLET);
+      this.drawAurora(w, h * 0.04, h * 0.16, timeSec * 0.85, 0.58 * masterFade, CYAN, MAGENTA);
+      this.drawSynthMountains(w, h, horizonY, camYaw, 0.72 * masterFade, scale, INDIGO, CYAN);
 
       if (p < (isFull ? 0.1 : 0.14)) {
-        onLabel?.('Grid Blackout');
+        onLabel?.('Grid Awakens');
         const lp = p / (isFull ? 0.1 : 0.14);
-        this.drawSkyline(w, h, horizonY, camYaw, lp * 0.7 * masterFade, scale);
+        this.drawSkyline(w, h, horizonY, camYaw, lp * 0.7 * masterFade, scale, timeSec);
         this.drawTronGrid(w, h, horizonY, scroll, lp * masterFade, CYAN, MAGENTA, false, true, p * 2.4, camYaw, scale);
         this.drawLaserFan3D(e2, CYAN, 0, 0.9, 5, h, lp * 0.55 * masterFade, sway * 0.5, p * 3, scale);
       } else {
-        this.drawSkyline(w, h, horizonY, camYaw, 0.78 * masterFade, scale);
+        this.drawSkyline(w, h, horizonY, camYaw, 0.78 * masterFade, scale, timeSec);
         this.drawCyberRing(w / 2 + camYaw * w * 0.06, horizonY, 96 * scale, 0.24 * masterFade, scale);
         this.drawTronGrid(w, h, horizonY, scroll * 1.15, 0.92 * masterFade, CYAN, MAGENTA, true, false, p * 1.8, camYaw, scale);
+        this.drawEmberMotes(w, h, horizonY, timeSec, 16, 0.45 * masterFade, GOLD_BRIGHT, scale);
         const launchAct = p < (isFull ? 0.28 : 0.34);
         this.drawLaunchPad(padX, padY, scale, 0.96 * masterFade, p * 4, launchAct ? 1 : 0);
 
@@ -1398,18 +1701,22 @@ export class NewYearWebGLEngine {
             this.projectFormation(raw, w * 0.5, h * 0.52, 0.96 * scale, yaw, camPitch + 0.06);
           }
 
-          // Pulsing prism diamond portal framing the 3D centerpiece at peak
+          // Pulsing prism diamond portal + twin counter-rotating chase rings
           const framePulse = 0.24 + 0.14 * Math.sin(timeSec * 5.2);
           this.drawPrismFrame(w * 0.5, h * 0.52, 252 * scale, 118 * scale, CYAN, framePulse * masterFade, scale, camYaw * 0.12);
+          this.drawLiquidSky(w, horizonY - h * 0.04, 11 * scale, timeSec, 0.58 * masterFade, scale, CYAN, MAGENTA);
+          this.drawOrbitingDrones(w * 0.5, h * 0.52, 265 * scale, 96 * scale, 0.22, timeSec, 14, masterFade * 0.85, scale, horizonY);
+          this.drawOrbitingDrones(w * 0.5, h * 0.52, 230 * scale, 82 * scale, -0.32, -timeSec * 0.9, 10, masterFade * 0.65, scale, horizonY);
           this.drawDroneTrails(padX, padY, n, 16, 0.28 * masterFade, scale);
           this.drawDrones3D(raw, n, p * 2.4, 14 * scale, masterFade, scale, horizonY, undefined, tetherAlpha);
 
           const laserDraw = clamp01((p - 0.32) / 0.24);
+          const chroma = 2.4 * scale;
           if (isPortrait) {
-            this.drawLaserText3D('HAPPY', w / 2, h * 0.16, 56 * scale, CYAN, clamp01(laserDraw * 1.6), e2, laserDraw < 0.62, 3.1 * scale, camYaw * 0.5, camPitch * 0.6, masterFade);
-            this.drawLaserText3D('NEW YEAR', w / 2, h * 0.23, 50 * scale, CYAN, clamp01((laserDraw - 0.35) / 0.65), e2, laserDraw >= 0.35 && laserDraw < 0.98, 3.0 * scale, camYaw * 0.5, camPitch * 0.6, masterFade);
+            this.drawLaserText3D('HAPPY', w / 2, h * 0.16, 56 * scale, CYAN, clamp01(laserDraw * 1.6), e2, laserDraw < 0.62, 3.1 * scale, camYaw * 0.5, camPitch * 0.6, masterFade, chroma);
+            this.drawLaserText3D('NEW YEAR', w / 2, h * 0.23, 50 * scale, CYAN, clamp01((laserDraw - 0.35) / 0.65), e2, laserDraw >= 0.35 && laserDraw < 0.98, 3.0 * scale, camYaw * 0.5, camPitch * 0.6, masterFade, chroma);
           } else {
-            this.drawLaserText3D('HAPPY NEW YEAR', w / 2, h * 0.22, 39 * scale, CYAN, laserDraw, e2, laserDraw < 0.98, 2.9 * scale, camYaw * 0.5, camPitch * 0.6, masterFade);
+            this.drawLaserText3D('HAPPY NEW YEAR', w / 2, h * 0.22, 39 * scale, CYAN, laserDraw, e2, laserDraw < 0.98, 2.9 * scale, camYaw * 0.5, camPitch * 0.6, masterFade, chroma);
           }
           this.drawStrobes(w, h, rng, 28, 0.85 * masterFade, scale);
         } else {
@@ -1421,7 +1728,7 @@ export class NewYearWebGLEngine {
           this.drawLaserFan3D(e3, CYAN, -0.42, 0.78, 6, h * 1.12, 0.64 * masterFade, sway, p * 3.5, scale);
 
           this.drawShell3D(w * 0.19, h * 0.31, 100 * scale, GOLD_BRIGHT, 'willow', 38, rng, 0.65 + sp * 0.35, camYaw * 1.6, 0.18, masterFade, horizonY);
-          this.drawShell3D(w * 0.81, h * 0.3, 102 * scale, CYAN, 'chrys', 44, rng, 0.62 + sp * 0.38, -camYaw * 1.6, 0.18, masterFade, horizonY);
+          this.drawShell3D(w * 0.81, h * 0.3, 102 * scale, CYAN, 'tourbillon', 22, rng, 0.62 + sp * 0.38, -camYaw * 1.6, 0.18, masterFade, horizonY);
           this.drawShell3D(w * 0.5, h * 0.41, 128 * scale, MAGENTA, 'saturn', 42, rng, 0.58 + sp * 0.42, sp * 1.2, 0.22, masterFade, horizonY);
           this.drawShell3D(w * 0.28, h * 0.59, 76 * scale, PINK, 'crossette', 28, rng, 0.72, camYaw, 0.14, masterFade, horizonY);
           this.drawShell3D(w * 0.72, h * 0.58, 76 * scale, EMERALD, 'crossette', 28, rng, 0.72, -camYaw, 0.14, masterFade, horizonY);
@@ -1433,17 +1740,17 @@ export class NewYearWebGLEngine {
           const cosX = Math.cos(blastPitch), sinX = Math.sin(blastPitch);
           const cx = w * 0.5, cy = h * 0.55, fov = 580 * scale;
 
-          // Double expanding shockwave rings + compact supernova core flash
-          if (sp < 0.46) {
-            const flashA = Math.max(0, 1 - sp / 0.35);
+          // Triple chromatic expanding shockwave rings + anamorphic supernova streak!
+          if (sp < 0.54) {
+            const flashA = Math.max(0, 1 - sp / 0.36);
             this.addPoint(cx, cy, Math.min(180, 210 * scale) * (0.45 + sp * 1.1), GOLD_BRIGHT, flashA * flashA * 0.42 * masterFade);
-            for (const offset of [0, 0.12]) {
-              const rp = clamp01((sp - offset) / 0.36);
+            this.drawAnamorphicFlare(cx, cy, w * 0.48 * (0.5 + sp * 0.9), CYAN_SOFT, flashA * 0.88 * masterFade, scale * 1.3);
+            for (const [offset, rCol] of [[0, CYAN_SOFT], [0.1, GOLD_BRIGHT], [0.2, MAGENTA]] as const) {
+              const rp = clamp01((sp - offset) / 0.34);
               if (rp <= 0 || rp >= 1) continue;
               const rad = (20 + rp * 440) * scale;
-              const ringA = (1 - rp) * 0.65 * masterFade;
-              const rCol = offset === 0 ? CYAN_SOFT : GOLD_BRIGHT;
-              const segs = 40;
+              const ringA = (1 - rp) * 0.68 * masterFade;
+              const segs = 36;
               for (let i = 0; i < segs; i += 1) {
                 const a1 = (i / segs) * Math.PI * 2;
                 const a2 = ((i + 1) / segs) * Math.PI * 2;
