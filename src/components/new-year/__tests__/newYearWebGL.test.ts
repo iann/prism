@@ -56,7 +56,8 @@ function createMockGL(): {
     uniform2f: jest.fn(),
     uniform1f: jest.fn(),
     bindBuffer: jest.fn(),
-    bufferData: (_target: number, data: Float32Array) => {
+    bufferData: jest.fn(),
+    bufferSubData: (_target: number, _offset: number, data: Float32Array) => {
       for (let i = 0; i < data.length; i += 1) {
         if (!Number.isFinite(data[i])) badValues += 1;
       }

@@ -57,6 +57,7 @@ type ActiveShow = {
   confettiArmed: boolean;
   confettiFired: boolean;
   blackoutClosing: boolean;
+  canvasRevealed: boolean;
 };
 
 const CONFETTI_COLORS = ['#fde047', '#f59e0b', '#22d3ee', '#e879f9', '#f472b6', '#34d399', '#ffffff'];
@@ -65,6 +66,7 @@ const CONFETTI_COLORS = ['#fde047', '#f59e0b', '#22d3ee', '#e879f9', '#f472b6', 
 const FALLBACK_MAX_PIXELS = 880_000;
 const FALLBACK_LOW_PIXELS = 540_000;
 const CONFETTI_MAX_PIXELS = 1_550_000;
+const BLACKOUT_MS = 500;
 
 function computeCanvasSize(vw: number, vh: number, maxPixels: number): [number, number] {
   const safeW = Math.max(1, vw);
@@ -94,6 +96,7 @@ export function NewYearCelebration({
   const [useCanvas2D, setUseCanvas2D] = useState(false);
   const [confettiMounted, setConfettiMounted] = useState(false);
   const [blackoutOn, setBlackoutOn] = useState(false);
+  const [canvasVisible, setCanvasVisible] = useState(false);
   const [actLabel, setActLabel] = useState('');
   // Match BirthdayCelebration: respect OS prefers-reduced-motion, but do not
   // let Prism's backdrop-filter perf-mode silence a zero-blur canvas show
@@ -128,6 +131,7 @@ export function NewYearCelebration({
     activeRef.current = null;
     labelRef.current = '';
     setBlackoutOn(false);
+    setCanvasVisible(false);
     setConfettiMounted(false);
     setRunning(false);
     setActLabel('');
@@ -188,8 +192,10 @@ export function NewYearCelebration({
         confettiArmed: false,
         confettiFired: false,
         blackoutClosing: false,
+        canvasRevealed: false,
       };
       setConfettiMounted(false);
+      setCanvasVisible(false);
       setRunning(true);
       setBlackoutOn(false);
       // Let the scrim mount at opacity 0 first so CSS smoothly fades to dark
@@ -346,20 +352,32 @@ export function NewYearCelebration({
       }
       lastFrameAt = now;
 
-      const elapsed = now - show.startedAt;
-      if (elapsed >= show.durationMs) {
+      const rawElapsed = now - show.startedAt;
+      const showElapsed = Math.max(0, rawElapsed - BLACKOUT_MS);
+      const totalMs = show.durationMs + BLACKOUT_MS * 2;
+      if (rawElapsed >= totalMs) {
         stopShow();
         onCompleteRef.current?.();
         scheduleNextAutoRef.current();
         return;
       }
 
-      if (!show.blackoutClosing && elapsed >= show.durationMs - 700) {
+      // Phase 1 (0..BLACKOUT_MS): CSS scrim fades dashboard to pitch midnight
+      // while WebGL compiles shaders silently behind it — zero startup hitch!
+      if (!show.canvasRevealed && rawElapsed >= BLACKOUT_MS) {
+        show.canvasRevealed = true;
+        setCanvasVisible(true);
+      }
+
+      // Phase 3 (last BLACKOUT_MS): WebGL has faded back to #020510; hide the
+      // desynchronized canvas and smoothly fade the scrim back to the dashboard.
+      if (!show.blackoutClosing && rawElapsed >= show.durationMs + BLACKOUT_MS) {
         show.blackoutClosing = true;
+        setCanvasVisible(false);
         setBlackoutOn(false);
       }
 
-      const progress = elapsed / show.durationMs;
+      const progress = showElapsed / show.durationMs;
       const confettiTrigger =
         show.mode === 'full' ? 0.78 :
         show.mode === 'combo' ? 0.72 :
@@ -373,31 +391,33 @@ export function NewYearCelebration({
         fireConfettiVolley(show.mode);
       }
 
-      if (glEngine) {
-        glEngine.render({
-          width: canvas.width,
-          height: canvas.height,
-          mode: show.mode,
-          shape: show.shape,
-          cameraMode: show.cameraMode,
-          year: show.year,
-          elapsedMs: elapsed,
-          durationMs: show.durationMs,
-          onLabel,
-        });
-      } else if (ctx2d && engineRef.current) {
-        engineRef.current.render({
-          ctx: ctx2d,
-          width: canvas.width,
-          height: canvas.height,
-          mode: show.mode,
-          shape: show.shape,
-          cameraMode: show.cameraMode,
-          year: show.year,
-          elapsedMs: elapsed,
-          durationMs: show.durationMs,
-          onLabel,
-        });
+      if (!show.blackoutClosing) {
+        if (glEngine) {
+          glEngine.render({
+            width: canvas.width,
+            height: canvas.height,
+            mode: show.mode,
+            shape: show.shape,
+            cameraMode: show.cameraMode,
+            year: show.year,
+            elapsedMs: showElapsed,
+            durationMs: show.durationMs,
+            onLabel,
+          });
+        } else if (ctx2d && engineRef.current) {
+          engineRef.current.render({
+            ctx: ctx2d,
+            width: canvas.width,
+            height: canvas.height,
+            mode: show.mode,
+            shape: show.shape,
+            cameraMode: show.cameraMode,
+            year: show.year,
+            elapsedMs: showElapsed,
+            durationMs: show.durationMs,
+            onLabel,
+          });
+        }
       }
 
       rafRef.current = requestAnimationFrame(tick);
@@ -481,12 +501,18 @@ export function NewYearCelebration({
       className="pointer-events-none fixed inset-0 z-[85] overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
+      {/* Smooth Light/Dark → midnight blackout curtain (keeps WebGL canvas un-blended for desynchronized 60fps) */}
+      <div
+        className="absolute inset-0 bg-[#020510] transition-opacity duration-500 ease-out"
+        style={{ opacity: blackoutOn ? 1 : 0 }}
+      />
+
       {/* Single opaque 3D canvas (keyed so WebGL→2D fallback gets a fresh element) */}
       <canvas
         key={useCanvas2D ? '2d' : 'webgl'}
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full bg-[#020510] transition-opacity duration-700 ease-out"
-        style={{ opacity: blackoutOn ? 1 : 0, willChange: 'opacity' }}
+        className="absolute inset-0 h-full w-full bg-[#020510]"
+        style={{ visibility: canvasVisible ? 'visible' : 'hidden' }}
       />
 
       {/* Off-thread confetti worker mounted only for the finale burst */}
@@ -497,7 +523,7 @@ export function NewYearCelebration({
       {actLabel ? (
         <div
           className="absolute bottom-4 right-4 rounded-full border border-cyan-300/40 bg-slate-950/90 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-300"
-          style={{ opacity: blackoutOn ? 1 : 0 }}
+          style={{ opacity: canvasVisible ? 1 : 0 }}
         >
           {actLabel}
         </div>
