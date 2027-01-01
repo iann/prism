@@ -101,6 +101,34 @@ describe('FrigateAlertOverlay', () => {
     }
   });
 
+  it('closes the MJPEG feed when the alert card unmounts', () => {
+    const { unmount } = renderWithProvider(<FrigateAlertOverlay />);
+    const img = screen.getByAltText('Side Door camera feed') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('/api/frigate/cameras/side_door/stream?t=0');
+
+    unmount();
+    expect(img.getAttribute('src')).toBe('');
+  });
+
+  it('closes the previous MJPEG feed before retrying the stream', () => {
+    jest.useFakeTimers();
+    try {
+      renderWithProvider(<FrigateAlertOverlay />);
+      const firstImage = screen.getByAltText('Side Door camera feed') as HTMLImageElement;
+      fireEvent.error(firstImage);
+
+      act(() => {
+        jest.advanceTimersByTime(2_000);
+      });
+
+      expect(firstImage.getAttribute('src')).toBe('');
+      const retriedImage = screen.getByAltText('Side Door camera feed') as HTMLImageElement;
+      expect(retriedImage.getAttribute('src')).toBe('/api/frigate/cameras/side_door/stream?t=1');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('renders nothing while suppressed on settings', () => {
     jest.mocked(usePathname).mockReturnValue('/settings');
     jest.mocked(useFrigateAlerts).mockReturnValue({ alerts: [doorbellAlert], dismiss: jest.fn() });

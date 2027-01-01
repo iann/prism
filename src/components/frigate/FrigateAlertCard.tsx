@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BellRing, Camera, Video, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ const FRAME_RETRY_MS = 2_000;
 function LiveCameraFrame({ camera, active }: { camera: string; active: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const imageRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (!active || !failed) return;
@@ -30,13 +31,27 @@ function LiveCameraFrame({ camera, active }: { camera: string; active: boolean }
 
   const src = `/api/frigate/cameras/${encodeURIComponent(camera)}/stream?t=${attempt}`;
 
+  useEffect(() => {
+    const image = imageRef.current;
+    if (!image) return;
+    image.src = src;
+    return () => {
+      // Chromium keeps a multipart/x-mixed-replace image request running after
+      // the <img> is removed from the DOM. Clearing src closes the MJPEG stream
+      // so an expired alert does not keep streaming into the Kitchen kiosk and
+      // saturating its Wi-Fi link.
+      image.src = '';
+    };
+  }, [src]);
+
   return (
     <div
       className="h-full w-full"
       data-testid="frigate-camera-frame"
     >
       <img
-        src={src}
+        key={attempt}
+        ref={imageRef}
         alt={`${formatCameraName(camera)} camera feed`}
         className={cn(
           'h-full w-full object-contain transition-opacity duration-150',
