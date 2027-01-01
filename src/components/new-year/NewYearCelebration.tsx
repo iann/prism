@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
 import {
   NEW_YEAR_SHOW_CANCEL_EVENT,
   NEW_YEAR_SHOW_EVENT,
@@ -21,13 +20,56 @@ import {
 import type { RandomSource } from '@/lib/birthdayCelebration';
 import { usePrefersReducedMotion } from '@/lib/hooks/usePrefersReducedMotion';
 import { useDisplayToday } from '@/components/providers/TimeFormatProvider';
+import { NewYearAudioEngine } from './newYearAudio';
 import { NEW_YEAR_SHOW_DURATIONS_MS, NewYear3DEngine } from './newYearEngine';
 import { NewYearWebGLEngine } from './newYearWebGL';
+
+export const NEW_YEAR_SOUND_KEY = 'prism:new-year-sound';
+const NEW_YEAR_SHAPE_INDEX_KEY = 'prism:new-year-shape-index';
+
+export function isNewYearSoundEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(NEW_YEAR_SOUND_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setNewYearSoundEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(NEW_YEAR_SOUND_KEY, enabled ? '1' : '0');
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+}
+
+function readStoredShapeIndex(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(NEW_YEAR_SHAPE_INDEX_KEY);
+    const parsed = raw ? Number.parseInt(raw, 10) : 0;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeStoredShapeIndex(index: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(NEW_YEAR_SHAPE_INDEX_KEY, String(index));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 export type NewYearTriggerDetail = {
   mode?: NewYearShowMode;
   shape?: NewYearDroneShape;
   cameraMode?: NewYearCameraMode;
+  sound?: boolean;
 };
 
 export function triggerNewYearShow(detail: NewYearTriggerDetail = {}): boolean {
@@ -61,15 +103,20 @@ type ActiveShow = {
 };
 
 const CONFETTI_COLORS = ['#fde047', '#f59e0b', '#22d3ee', '#e879f9', '#f472b6', '#34d399', '#ffffff'];
-// WebGL caps at 2.2M px (100% native on 1080p; 0.90x = 1107x1967 on the Pi 5
-// 1230x2185 portrait viewport), keeping SDF lines razor-sharp while pushing
-// Pi 5 Xorg/xcompmgr from 52 fps (85% t1) → 58.5 fps (97.4% t1, p95 17.1 ms).
-const WEBGL_MAX_PIXELS = 2_200_000;
+// WebGL caps at 2.8M px (100% native 1.0x = 1230x2185 on Pi 5 with xcompmgr
+// disabled, while capping ultra-high 4K viewports safely).
+const WEBGL_MAX_PIXELS = 2_800_000;
 // These lower caps apply only to the Canvas 2D fallback and confetti worker.
 const FALLBACK_MAX_PIXELS = 880_000;
 const FALLBACK_LOW_PIXELS = 540_000;
 const CONFETTI_MAX_PIXELS = 1_550_000;
 const BLACKOUT_MS = 500;
+const LABEL_FADE_MS = 220;
+
+type ConfettiInstance = {
+  (options: Record<string, unknown>): Promise<null> | null;
+  reset: () => void;
+};
 
 function computeCanvasSize(vw: number, vh: number, maxPixels: number): [number, number] {
   const safeW = Math.max(1, vw);
@@ -84,16 +131,19 @@ export function NewYearCelebration({
 }: NewYearCelebrationProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const confettiCanvasRef = useRef<HTMLCanvasElement>(null);
-  const confettiRef = useRef<ReturnType<typeof confetti.create> | null>(null);
+  const confettiRef = useRef<ConfettiInstance | null>(null);
   const engineRef = useRef<NewYear3DEngine | null>(null);
   const webglRef = useRef<NewYearWebGLEngine | null>(null);
+  const audioRef = useRef<NewYearAudioEngine | null>(null);
   const activeRef = useRef<ActiveShow | null>(null);
   const rafRef = useRef(0);
   const blackoutRafRef = useRef(0);
   const scheduleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const labelSwapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const randomRef = useRef(random);
   const onCompleteRef = useRef(onComplete);
-  const shapeIndexRef = useRef(0);
+  const shapeIndexRef = useRef<number | null>(null);
+  const lastAutoModeRef = useRef<Exclude<NewYearShowMode, 'full'> | null>(null);
   const labelRef = useRef('');
   const [running, setRunning] = useState(false);
   const [useCanvas2D, setUseCanvas2D] = useState(false);
@@ -101,6 +151,7 @@ export function NewYearCelebration({
   const [blackoutOn, setBlackoutOn] = useState(false);
   const [canvasVisible, setCanvasVisible] = useState(false);
   const [actLabel, setActLabel] = useState('');
+  const [labelVisible, setLabelVisible] = useState(false);
   // Match BirthdayCelebration: respect OS prefers-reduced-motion, but do not
   // let Prism's backdrop-filter perf-mode silence a zero-blur canvas show
   // (the Kitchen Pi runs with prism-perf-mode="true").
@@ -130,6 +181,11 @@ export function NewYearCelebration({
       cancelAnimationFrame(blackoutRafRef.current);
       blackoutRafRef.current = 0;
     }
+    if (labelSwapTimerRef.current) {
+      clearTimeout(labelSwapTimerRef.current);
+      labelSwapTimerRef.current = null;
+    }
+    audioRef.current?.stop();
     confettiRef.current?.reset();
     activeRef.current = null;
     labelRef.current = '';
@@ -137,6 +193,7 @@ export function NewYearCelebration({
     setCanvasVisible(false);
     setConfettiMounted(false);
     setRunning(false);
+    setLabelVisible(false);
     setActLabel('');
   }, []);
 
@@ -179,12 +236,29 @@ export function NewYearCelebration({
       const allowed = isManual ? isNewYearManualWindow(now, tz) : isNewYearAutoWindow(now, tz);
       if (!allowed) return;
 
-      const mode: NewYearShowMode = detail.mode ?? (isManual ? 'full' : selectNewYearAutoMode(randomRef.current));
+      if (shapeIndexRef.current === null) {
+        shapeIndexRef.current = readStoredShapeIndex();
+      }
+      const mode: NewYearShowMode =
+        detail.mode ??
+        (isManual ? 'full' : selectNewYearAutoMode(randomRef.current, lastAutoModeRef.current));
+      if (!isManual && mode !== 'full') lastAutoModeRef.current = mode;
       const shape: NewYearDroneShape = detail.shape ?? selectNewYearDroneShape(shapeIndexRef.current);
       const cameraMode: NewYearCameraMode = detail.cameraMode ?? selectNewYearCameraMode(randomRef.current);
-      if (!detail.shape) shapeIndexRef.current += 1;
+      if (!detail.shape) {
+        shapeIndexRef.current += 1;
+        writeStoredShapeIndex(shapeIndexRef.current);
+      }
 
       const durationMs = NEW_YEAR_SHOW_DURATIONS_MS[mode];
+      // Optional Web Audio soundscape (muted by default; opt-in on manual trigger).
+      const wantSound = isManual && (detail.sound ?? isNewYearSoundEnabled());
+      if (wantSound) {
+        if (!audioRef.current) audioRef.current = new NewYearAudioEngine();
+        audioRef.current.startShow(mode, durationMs);
+      } else {
+        audioRef.current?.stop();
+      }
       activeRef.current = {
         mode,
         shape,
@@ -245,30 +319,44 @@ export function NewYearCelebration({
     scheduleNextAutoRef.current = scheduleNextAuto;
   }, [scheduleNextAuto]);
 
-  // Create/dispose reusable 3D engine and off-thread confetti worker while mounted.
+  // Create/dispose reusable 3D engine & audio while mounted.
   useEffect(() => {
     if (skipMotion) return;
     engineRef.current = new NewYear3DEngine();
     return () => {
+      audioRef.current?.dispose();
+      audioRef.current = null;
       engineRef.current?.dispose();
       engineRef.current = null;
     };
   }, [skipMotion]);
 
+  // Lazy-load canvas-confetti ONLY when the Canvas 2D fallback actually mounts.
   useEffect(() => {
     if (!confettiMounted || skipMotion || !confettiCanvasRef.current) return;
     const canvas = confettiCanvasRef.current;
     const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, CONFETTI_MAX_PIXELS);
     canvas.width = cw;
     canvas.height = ch;
-    const instance = confetti.create(canvas, {
-      resize: false,
-      useWorker: true,
-      disableForReducedMotion: true,
-    });
-    confettiRef.current = instance;
+    let cancelled = false;
+    let instance: ConfettiInstance | null = null;
+    void import('canvas-confetti')
+      .then((mod) => {
+        if (cancelled) return;
+        const created = mod.default.create(canvas, {
+          resize: false,
+          useWorker: true,
+          disableForReducedMotion: true,
+        }) as unknown as ConfettiInstance;
+        instance = created;
+        confettiRef.current = created;
+      })
+      .catch(() => {
+        // Confetti fallback is non-critical.
+      });
     return () => {
-      instance.reset();
+      cancelled = true;
+      instance?.reset();
       confettiRef.current = null;
     };
   }, [confettiMounted, skipMotion]);
@@ -330,10 +418,27 @@ export function NewYearCelebration({
     window.addEventListener('resize', resize);
 
     const onLabel = (next: string) => {
-      if (labelRef.current !== next) {
-        labelRef.current = next;
-        setActLabel(next);
+      if (labelRef.current === next) return;
+      const isFirst = !labelRef.current;
+      labelRef.current = next;
+      if (labelSwapTimerRef.current) {
+        clearTimeout(labelSwapTimerRef.current);
+        labelSwapTimerRef.current = null;
       }
+      if (isFirst) {
+        setActLabel(next);
+        setLabelVisible(true);
+        return;
+      }
+      // Smooth 220ms fade-out → swap → fade-in to match WebGL act crossfades.
+      setLabelVisible(false);
+      labelSwapTimerRef.current = setTimeout(() => {
+        labelSwapTimerRef.current = null;
+        if (labelRef.current === next) {
+          setActLabel(next);
+          setLabelVisible(true);
+        }
+      }, LABEL_FADE_MS);
     };
 
     const tick = (now: number) => {
@@ -504,17 +609,38 @@ export function NewYearCelebration({
     };
   }, [clearSchedule, scheduleNextAuto, skipMotion, startShow, stopShow, timeZone]);
 
+  // Allow Escape key to dismiss a running show cleanly.
+  useEffect(() => {
+    if (!running) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        stopShow();
+        scheduleNextAutoRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [running, stopShow]);
+
   if (skipMotion || !running) return null;
+
+  const handleDismiss = () => {
+    stopShow();
+    scheduleNextAutoRef.current();
+  };
 
   return (
     <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[85] overflow-hidden"
+      role="dialog"
+      aria-label="New Year celebration — tap to close"
+      data-auto-hide-keep
+      onClick={handleDismiss}
+      className="fixed inset-0 z-[85] cursor-pointer overflow-hidden"
       style={{ isolation: 'isolate' }}
     >
       {/* Smooth Light/Dark → midnight blackout curtain (keeps WebGL canvas un-blended for desynchronized 60fps) */}
       <div
-        className="absolute inset-0 bg-[#020510] transition-opacity duration-500 ease-out"
+        className="pointer-events-none absolute inset-0 bg-[#020510] transition-opacity duration-500 ease-out"
         style={{ opacity: blackoutOn ? 1 : 0 }}
       />
 
@@ -522,23 +648,31 @@ export function NewYearCelebration({
       <canvas
         key={useCanvas2D ? '2d' : 'webgl'}
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full bg-[#020510]"
+        className="pointer-events-none absolute inset-0 h-full w-full bg-[#020510]"
         style={{ visibility: canvasVisible ? 'visible' : 'hidden' }}
       />
 
-      {/* Off-thread confetti worker mounted only for the finale burst */}
+      {/* Off-thread confetti worker mounted only for the Canvas 2D fallback */}
       {confettiMounted ? (
-        <canvas ref={confettiCanvasRef} className="absolute inset-0 h-full w-full" />
+        <canvas ref={confettiCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
       ) : null}
 
-      {actLabel ? (
-        <div
-          className="absolute bottom-4 right-4 rounded-full border border-cyan-300/40 bg-slate-950/90 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-300"
-          style={{ opacity: canvasVisible ? 1 : 0 }}
-        >
-          {actLabel}
-        </div>
-      ) : null}
+      <div
+        className="pointer-events-none absolute bottom-4 right-4 flex items-center gap-2 transition-opacity duration-300"
+        style={{ opacity: canvasVisible ? 1 : 0 }}
+      >
+        <span className="rounded-full border border-white/15 bg-slate-950/75 px-2.5 py-1 font-mono text-xs text-slate-300">
+          Tap to close
+        </span>
+        {actLabel ? (
+          <div
+            className="rounded-full border border-cyan-300/40 bg-slate-950/90 px-3 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-cyan-100 transition-opacity duration-200"
+            style={{ opacity: labelVisible ? 1 : 0 }}
+          >
+            {actLabel}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
