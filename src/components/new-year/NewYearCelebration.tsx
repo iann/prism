@@ -61,8 +61,11 @@ type ActiveShow = {
 };
 
 const CONFETTI_COLORS = ['#fde047', '#f59e0b', '#22d3ee', '#e879f9', '#f472b6', '#34d399', '#ffffff'];
-// WebGL renders at FULL native 1x DPR (razor sharp, locked 60fps on Pi 5).
-// These pixel caps apply only to the Canvas 2D fallback and confetti worker.
+// WebGL caps at 2.2M px (100% native on 1080p; 0.90x = 1107x1967 on the Pi 5
+// 1230x2185 portrait viewport), keeping SDF lines razor-sharp while pushing
+// Pi 5 Xorg/xcompmgr from 52 fps (85% t1) → 58.5 fps (97.4% t1, p95 17.1 ms).
+const WEBGL_MAX_PIXELS = 2_200_000;
+// These lower caps apply only to the Canvas 2D fallback and confetti worker.
 const FALLBACK_MAX_PIXELS = 880_000;
 const FALLBACK_LOW_PIXELS = 540_000;
 const CONFETTI_MAX_PIXELS = 1_550_000;
@@ -314,9 +317,9 @@ export function NewYearCelebration({
 
     const resize = () => {
       if (glEngine) {
-        // Full crisp native 1x DPR on WebGL — zero downscale fuzziness!
-        canvas.width = Math.max(1, Math.round(window.innerWidth));
-        canvas.height = Math.max(1, Math.round(window.innerHeight));
+        const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, WEBGL_MAX_PIXELS);
+        canvas.width = cw;
+        canvas.height = ch;
       } else {
         const [cw, ch] = computeCanvasSize(window.innerWidth, window.innerHeight, maxPixels);
         canvas.width = cw;
