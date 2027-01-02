@@ -959,7 +959,12 @@ export const WeatherWidget = React.memo(function WeatherWidget({
               >
                 {shownForecast.length > 0 && (
                   <div className="shrink-0">
-                    <DayHeader days={shownForecast} units={units} />
+                    <DayHeader
+                      days={shownForecast}
+                      units={units}
+                      currentTemperature={weatherData.current.temperature}
+                      location={weatherData.location}
+                    />
                   </div>
                 )}
                 {/* The map starts immediately after the forecast and absorbs
