@@ -122,14 +122,199 @@ function localizeDayName(dayName: string, locale: string): string {
 // DayHeader — the exported component
 // ---------------------------------------------------------------------------
 
-export function DayHeader({ days, units }: { days: ForecastDay[]; units: WeatherUnits }) {
+type StoredRange = {
+  low: number;
+  high: number;
+};
+type StoredRangeMap = Record<string, StoredRange>;
+
+const RANGE_STORAGE_PREFIX = 'prism-weather-observed-range';
+const EMPTY_STORED_RANGES: StoredRangeMap = {};
+const fallbackStoredRaw = new Map<string, string>();
+
+const storedRangeListeners = new Set<() => void>();
+let cachedStorageKey: string | null = null;
+let cachedStorageRaw: string | null = null;
+let cachedStoredRanges: StoredRangeMap = EMPTY_STORED_RANGES;
+
+function parseStoredRanges(raw: string | null): StoredRangeMap {
+  if (!raw) return EMPTY_STORED_RANGES;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return EMPTY_STORED_RANGES;
+    const ranges: StoredRangeMap = {};
+    for (const [dayKey, value] of Object.entries(parsed as Record<string, unknown>)) {
+      const range = value as { low?: unknown; high?: unknown } | null;
+      if (
+        typeof range?.low === 'number' &&
+        Number.isFinite(range.low) &&
+        typeof range.high === 'number' &&
+        Number.isFinite(range.high) &&
+        range.low <= range.high
+      ) {
+        ranges[dayKey] = { low: range.low, high: range.high };
+      }
+    }
+    return Object.keys(ranges).length > 0 ? ranges : EMPTY_STORED_RANGES;
+  } catch {
+    return EMPTY_STORED_RANGES;
+  }
+}
+
+function getStoredRangesSnapshot(storageKey: string): StoredRangeMap {
+  let raw: string | null = null;
+  try {
+    if (typeof window !== 'undefined') raw = window.localStorage.getItem(storageKey);
+  } catch {
+    raw = fallbackStoredRaw.get(storageKey) ?? null;
+  }
+  if (storageKey === cachedStorageKey && raw === cachedStorageRaw) return cachedStoredRanges;
+  cachedStorageKey = storageKey;
+  cachedStorageRaw = raw;
+  cachedStoredRanges = parseStoredRanges(raw);
+  return cachedStoredRanges;
+}
+
+function getEmptyStoredRanges(): StoredRangeMap {
+  return EMPTY_STORED_RANGES;
+}
+
+function notifyStoredRangeListeners(): void {
+  for (const listener of storedRangeListeners) listener();
+}
+
+function handleStoredRangeStorage(event: StorageEvent): void {
+  if (event.key != null && !event.key.startsWith(RANGE_STORAGE_PREFIX)) return;
+  cachedStorageKey = null;
+  cachedStorageRaw = null;
+  cachedStoredRanges = EMPTY_STORED_RANGES;
+  notifyStoredRangeListeners();
+}
+
+function subscribeStoredRanges(listener: () => void): () => void {
+  storedRangeListeners.add(listener);
+  if (storedRangeListeners.size === 1 && typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStoredRangeStorage);
+  }
+  return () => {
+    storedRangeListeners.delete(listener);
+    if (storedRangeListeners.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('storage', handleStoredRangeStorage);
+    }
+  };
+}
+
+function writeStoredRanges(storageKey: string, ranges: StoredRangeMap): void {
+  const raw = JSON.stringify(ranges);
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(storageKey, raw);
+    } else {
+      fallbackStoredRaw.set(storageKey, raw);
+    }
+  } catch {
+    fallbackStoredRaw.set(storageKey, raw);
+  }
+  cachedStorageKey = storageKey;
+  cachedStorageRaw = raw;
+  cachedStoredRanges = ranges;
+  notifyStoredRangeListeners();
+}
+
+/**
+ * Expand today's range by whole degrees until it contains the current
+ * reading. Each degree outside the forecast extreme moves that end by 1°.
+ */
+function rangeIncludingCurrent(
+  low: number,
+  high: number,
+  currentTemperature?: number | null
+): { low: number; high: number } {
+  if (currentTemperature == null || !Number.isFinite(currentTemperature)) {
+    return { low, high };
+  }
+  if (currentTemperature > high) {
+    return { low, high: high + Math.ceil(currentTemperature - high) };
+  }
+  if (currentTemperature < low) {
+    return { low: low - Math.ceil(low - currentTemperature), high };
+  }
+  return { low, high };
+}
+
+function currentTickPct(
+  low: number,
+  high: number,
+  currentTemperature?: number | null
+): number | null {
+  if (currentTemperature == null || !Number.isFinite(currentTemperature)) return null;
+  const range = high - low;
+  if (range <= 0) return 50;
+  return Math.min(100, Math.max(0, ((currentTemperature - low) / range) * 100));
+}
+
+export function DayHeader({
+  days,
+  units,
+  currentTemperature,
+  location,
+}: {
+  days: ForecastDay[];
+  units: WeatherUnits;
+  /** Current temperature in the same units as `days`; renders a tick on today's bar. */
+  currentTemperature?: number | null;
+  /** Weather location used to scope persisted observed ranges. */
+  location?: string;
+}) {
   const t = useTranslations('weather');
   const locale = useLocale();
   const now = new Date();
   const todayLocalStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const storageKey = `${RANGE_STORAGE_PREFIX}:${units.temperature}:${location ?? ''}`;
+  const getStoredSnapshot = React.useCallback(
+    () => getStoredRangesSnapshot(storageKey),
+    [storageKey]
+  );
+  const storedRanges = React.useSyncExternalStore(
+    subscribeStoredRanges,
+    getStoredSnapshot,
+    getEmptyStoredRanges
+  );
 
-  const globalMin = Math.min(...days.map((d) => d.low));
-  const globalMax = Math.max(...days.map((d) => d.high));
+  const resolvedDays = days.map((day) => {
+    const d = new Date(day.date);
+    const dayKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    const isToday = dayKey === todayLocalStr;
+    const stored = isToday ? storedRanges[dayKey] : undefined;
+    const baseLow = stored ? Math.min(day.low, stored.low) : day.low;
+    const baseHigh = stored ? Math.max(day.high, stored.high) : day.high;
+    const range = rangeIncludingCurrent(baseLow, baseHigh, isToday ? currentTemperature : null);
+    return {
+      day,
+      dayKey,
+      isToday,
+      low: range.low,
+      high: range.high,
+      expanded: range.low !== baseLow || range.high !== baseHigh,
+    };
+  });
+
+  const todayExpanded = resolvedDays.find((d) => d.isToday && d.expanded);
+  const persistDayKey = todayExpanded?.dayKey;
+  const persistLow = todayExpanded?.low;
+  const persistHigh = todayExpanded?.high;
+
+  React.useEffect(() => {
+    if (persistDayKey == null || persistLow == null || persistHigh == null) return;
+    const existing = storedRanges[persistDayKey];
+    if (existing && existing.low === persistLow && existing.high === persistHigh) return;
+    writeStoredRanges(storageKey, {
+      [persistDayKey]: { low: persistLow, high: persistHigh },
+    });
+  }, [storageKey, persistDayKey, persistLow, persistHigh, storedRanges]);
+
+  const globalMin = Math.min(...resolvedDays.map((d) => d.low));
+  const globalMax = Math.max(...resolvedDays.map((d) => d.high));
   const span = globalMax - globalMin || 1;
 
   const fmt = (v: number) => Math.round(v);
@@ -137,19 +322,17 @@ export function DayHeader({ days, units }: { days: ForecastDay[]; units: Weather
 
   return (
     <div className="flex flex-col mt-1">
-      {days.map((day, i) => {
-        const d = new Date(day.date);
-        const dayLocalStr = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-        const isToday = dayLocalStr === todayLocalStr;
+      {resolvedDays.map(({ day, isToday, low, high }, i) => {
         const label = isToday ? t('today') : localizeDayName(day.dayName, locale).toUpperCase();
 
-        const leftPct  = ((day.low  - globalMin) / span) * 100;
-        const widthPct = ((day.high - day.low)   / span) * 100;
-        const rightPct = ((day.high - globalMin)  / span) * 100;
+        const leftPct  = ((low - globalMin) / span) * 100;
+        const widthPct = ((high - low)   / span) * 100;
+        const rightPct = ((high - globalMin) / span) * 100;
 
         const dayNoon = new Date(day.date);
         dayNoon.setHours(12, 0, 0, 0);
         const dayPhase = SunCalc.getMoonIllumination(dayNoon).phase;
+        const tickPct = isToday ? currentTickPct(low, high, currentTemperature) : null;
 
         return (
           <div key={i} data-day-row className="flex items-center gap-2.5 py-1.5">
@@ -178,19 +361,29 @@ export function DayHeader({ days, units }: { days: ForecastDay[]; units: Weather
             <div className="flex-1 flex items-center min-w-0">
               <div style={{ flex: leftPct }} />
               <span className="flex-none text-[15px] text-muted-foreground tabular-nums pr-1">
-                {fmt(day.low)}°
+                {fmt(low)}°
               </span>
-              <div
-                className="h-3.5 rounded-full ring-1 ring-inset ring-foreground/10"
-                data-weather-temperature-range
-                style={{
-                  flex: Math.max(widthPct, 4),
-                  background: `linear-gradient(to right, ${colorFor(day.low)}, ${colorFor(day.high)})`,
-                  filter: 'saturate(1.22) brightness(1.03)',
-                }}
-              />
+              <div className="relative h-3.5" style={{ flex: Math.max(widthPct, 4) }}>
+                <div
+                  className="h-3.5 w-full rounded-full ring-1 ring-inset ring-foreground/10"
+                  data-weather-temperature-range
+                  style={{
+                    background: `linear-gradient(to right, ${colorFor(low)}, ${colorFor(high)})`,
+                    filter: 'saturate(1.22) brightness(1.03)',
+                  }}
+                />
+                {tickPct !== null && (
+                  <span
+                    aria-hidden="true"
+                    data-weather-current-temp-tick
+                    data-tick-pct={tickPct}
+                    className="pointer-events-none absolute top-1/2 z-10 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground shadow-[0_0_0_1.5px_hsl(var(--card))]"
+                    style={{ left: `clamp(4px, ${tickPct}%, calc(100% - 4px))` }}
+                  />
+                )}
+              </div>
               <span className="flex-none text-[15px] font-semibold tabular-nums pl-1">
-                {fmt(day.high)}°
+                {fmt(high)}°
               </span>
               <div style={{ flex: Math.max(100 - rightPct, 0) }} />
             </div>
